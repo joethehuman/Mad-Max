@@ -11,7 +11,7 @@ A Game Boy Color fan game inspired by Stranger Things, made by Joe DeSapio for h
 5. **Vecna's Mind.** Solve a few puzzles that feel like Vecna's territory, not harder copies of Chapter 2. In the closing scene, Lucas plays a tape for unconscious Max in the hospital, and the music reaches her.
 6. **Final Run.** Return to the storm for a harder run using moves the player already knows. Max escapes, wakes in the hospital, and holds Lucas. Let the reunion breathe before the end.
 
-The playable cartridge currently contains Chapters 1 and 2. Cassette Side A starts the ride and leads into the cemetery; Side B starts at the cemetery. Chapters 3–6 are the direction for future work, not shipped content.
+The cartridge opens with Max's illustrated “Built for Emma by Dad.” dedication for about 2½ seconds. A or Start skips to the title. New Game starts the ride in an empty slot. Continue opens either player's tape and offers Resume and the six-track list. Track 01 leads into the cemetery. Track 02 ends at the end-of-side card. Keep later chapters visible on the list until they are ready to play. Replaying a cleared track must preserve the slot's furthest checkpoint and unlocks.
 
 ## Source and quality bar
 

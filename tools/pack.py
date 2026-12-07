@@ -26,11 +26,12 @@ for n,t in enumerate([0,.14,.30,.45,.60,.73]):
             theme.append(rgb555(c.astype(int)))
     registry+=array(f'sunset{n}',theme,'uint16_t')
 registry+='const uint16_t *const sunsets[]={'+','.join('sunset'+str(i) for i in range(6))+'};\n'
-chars=" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-:.'!+"
+chars=" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-:.'!+>#*"
 registry+='const char glyphs[]="'+chars+'";\n'
 fonts=[]
+icons={"#":"0e11111f1b1b1f", "*":"00000103160c08"}
 for c in chars:
-    rows=bytes.fromhex(GLYPHS[c]);cell=[0]*64
+    rows=bytes.fromhex(icons[c] if c in icons else GLYPHS[c]);cell=[0]*64
     for y,row in enumerate(rows):
         for x in range(5):
             if row&(16>>x):cell[y*8+x+1]=3
@@ -41,6 +42,22 @@ meta=json.loads((BUILD/'rise.json').read_text())['frames']
 frames=[rise.crop((p['frame']['x'],p['frame']['y'],p['frame']['x']+160,p['frame']['y']+144)) for p in meta]
 # Every change uploads to slots which the *currently displayed* map cannot address.
 # The hidden tilemap is patched relative to its own previous contents (two cels ago).
+def opening_tiles(image):
+    # The last four inks are also used for the live lettering on the J-card.
+    swatches = [
+        "202838 303848 485868 80b8b0", "202838 985048 e88058 f8b868",
+        "202838 407078 80b8b0 f8e0b0", "202838 985048 d8b888 f8e0b0",
+        "f8e0b0 d8b888 80b8b0 202838", "f8e0b0 d8b888 407078 786858",
+        "202838 303848 485868 f8e0b0", "202838 303848 407078 80b8b0",
+    ]
+    pals = np.array([color_table([int(c, 16) for c in row.split()]) for row in swatches])
+    tiles = []
+    for tile in tileviews(image).astype(int):
+        error = ((tile[:, None, None, :] - pals) ** 2) @ np.array([2, 3, 2])
+        palette = int(error.min(axis=2).sum(axis=0).argmin())
+        tiles.append((tilebytes(error[:, palette].argmin(axis=1)), palette))
+    return tiles, pals
+
 bank=24
 filmlist=[]
 def film(name,frames,times):
@@ -67,8 +84,10 @@ def film(name,frames,times):
                 screen[y:y+8,x:x+8]=np.array(bands[(y//8)*4+pal%4])[ix]&248
             expected.append(screen)
         np.savez_compressed(BUILD/'film-reference.npz',frames=expected)
+    elif name in ("title", "liner"):
+        tiles,pals=opening_tiles(frames[0])
     else:
-        tiles,pals=classify(frames,name in ("title","other"))
+        tiles,pals=classify(frames,name=="other")
     registry+=array(name+'_pal',[rgb555(c) for p in pals for c in p],'uint16_t')
     live={};maps=[bytes(1024),bytes(1024)];attrs=[bytes(1024),bytes(1024)]
     records=[]
@@ -114,5 +133,9 @@ def film(name,frames,times):
 film('title',[Image.open(BUILD/'title.png')],[1])
 film('rise',frames,[max(5,round(f['duration']*.06)) for f in meta])
 film('other',[Image.open(BUILD/'other.png')],[1])
+# Banks 56-60 hold gameplay and menus. Room data starts at 64.
+bank=61
+film('dedication',[Image.open(BUILD/'dedication.png')],[1])
+film('liner',[Image.open(BUILD/'liner.png')],[1])
 (GEN/'registry.c').write_text('#include "game.h"\n'+registry)
 print(f'Packed {width} road columns, {len(frames)} atomic film frames. Last bank {bank-1}.')

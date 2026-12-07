@@ -7,13 +7,14 @@ from PIL import Image
 from pyboy import PyBoy
 from coherence import MindCoherence
 from flightcheck import FlightCheck
+from openingplay import skate_home, MAIN, NEW, SLOT, LIST, END
 root=Path(__file__).resolve().parents[1]
 rom=root/'build/Mad Max - Chapters 1 and 2.gbc'
 sym={m[1]:int(m[2],16) for m in re.finditer(r'DEF _(\w+) 0x(\w+)',rom.with_suffix('.noi').read_text())}
 binary=rom.read_bytes();check=MindCoherence(root,binary,sym)
 flight=FlightCheck(root)
 stage=sys.argv[1] if len(sys.argv)>1 else 'campaign'
-review=root/'review'; review.mkdir(exist_ok=True)
+review=root/'build/replays'; review.mkdir(exist_ok=True)
 tmp=tempfile.TemporaryDirectory()
 class Clip:
     def __init__(self,name):
@@ -27,14 +28,15 @@ class Clip:
         subprocess.run([ff,'-v','error','-y','-f','rawvideo','-pixel_format','rgb24','-video_size','160x144','-framerate','262144/4389','-i',self.v.name,
             '-f','s8','-ar',str(g.sound.sample_rate),'-ac','2','-i',self.a.name,'-vf','scale=480:432:flags=neighbor','-c:v','libx264','-preset','veryfast','-crf','16','-pix_fmt','yuv420p','-c:a','aac','-shortest','-movflags','+faststart',str(review/(self.name+'.mp4'))],check=True)
 clip=Clip('Gate and gym' if stage=='opening' else 'Maxs Mind')
-cart=Path(tmp.name)/rom.name;shutil.copyfile(rom,cart);held=set();events=[];frames=0;shots={};capture=False;rooms_seen=set()
+cart=Path(tmp.name)/rom.name;shutil.copyfile(rom,cart);held=set();events=[];frames=0;max_map_cells=0;shots={};capture=False;rooms_seen=set()
 def boot():
     global g,held
-    held=set();g=PyBoy(str(cart),window='null',cgb=True,sound_emulated=True);g.set_emulation_speed(0);g.tick(155,True,True)
+    held=set();g=PyBoy(str(cart),window='null',cgb=True,sound_emulated=True);g.set_emulation_speed(0);g.tick(270,True,True)
 def byte(k):return g.memory[sym[k]]
 def m(k):return byte('mind_'+k)
-def w(k):
-    a=sym['mind_'+k];return g.memory[a]+256*g.memory[a+1]
+def word(k):
+    a=sym[k];return g.memory[a]+256*g.memory[a+1]
+def w(k):return word('mind_'+k)
 def state():return (m('room'),w('x'),m('y'),m('modal'),m('tape'),w('flags'),w('mask'),m('loss'),w('time'))
 def keys(*buttons):
     global held
@@ -43,8 +45,9 @@ def keys(*buttons):
     for k in s-held:g.button_press(k)
     held=s
 def tick():
-    global frames
+    global frames,max_map_cells
     g.tick(1,True,True);frames+=1
+    max_map_cells=max(max_map_cells,byte('mind_map_peak'))
     assert byte('mind_vblank_overrun')==0,('map upload crossed VBlank',state())
     if capture:clip.add()
     if (byte('chapter_state')==9 and m('room')<10 and m('age')>8 and not m('caught')
@@ -83,9 +86,22 @@ def record(bit,k='up'):
     step(52,k);assert m('real')&bit,state()
     step(3,k,'b');step(12)
     assert m('tape')==2,state()
+def menu_press(key):
+    step(3);step(5,key);step(12)
+
+def continue_slot():
+    assert byte('opening_page')==MAIN and byte('opening_cursor')==1
+    menu_press('start');menu_press('a')
+    assert byte('opening_page')==SLOT and byte('opening_cursor')==0
+    menu_press('a')
+
 def first_room(gym_first=True):
     global capture
-    boot();snap('title');press('start');until(lambda:byte('chapter_state')==9 and w('time')>5,[])
+    boot();snap('title');menu_press('start');assert byte('opening_page')==NEW
+    menu_press('a');assert byte('chapter_state')==1
+    skate_home(step,byte,lambda:word('world_x'))
+    menu_press('start');until(lambda:byte('chapter_state')==9 and w('time')>5,[])
+    log('cold boot, new slot, school ride and chapter handoff')
     snap('grave');go(86);settled();press('up');assert w('flags')&1;close()
     press('b');step(9);press('b');assert m('modal')==1;close()
     go(174);settled();step(24,'up');assert w('mask')&2;step(10);assert not w('mask')&2
@@ -117,7 +133,7 @@ def school(ladder=True):
     press('start');assert m('modal')==2;px=w('x');step(24,'left');assert w('x')==px
     press('select');press('start');assert m('modal')==0;press('start')
     press('b');until(lambda:byte('chapter_state')==0,[]);g.stop(save=True)
-    boot();press('start');until(lambda:byte('chapter_state')==9 and w('time')>=4,[])
+    boot();continue_slot();until(lambda:byte('chapter_state')==9 and w('time')>=4,[])
     assert m('room')==2 and w('flags')&24==24 and m('y')==76;log('pause, battery save and cold continue')
     enter_room(1,['right'])
 def theater():
@@ -193,8 +209,22 @@ def finale():
     capture=True;skate(8);capture=False
     go(182);settled();capture=True;step(22,'up');assert 0<m('reel')<64;snap('hatch')
     enter_room(10,['up']);step(148);snap('contact');check_ending_pixels();capture=False
-    assert w('flags')&1024;press('start');until(lambda:byte('chapter_state')==0,[])
-    log('service hatch, Lucas contact and return to title')
+    assert w('flags')&1024;menu_press('start');until(lambda:byte('opening_page')==END,[])
+    step(12);shots['end-of-side']=g.screen.image.convert('RGB').copy()
+    menu_press('a');assert byte('opening_page')==LIST and byte('opening_cursor')==1
+    shots['cleared-tracks']=g.screen.image.convert('RGB').copy()
+    for i in range(2,6):
+        menu_press('down');menu_press('start')
+        assert byte('opening_page')==LIST and byte('opening_cursor')==i and byte('chapter_state')==0
+    log('service hatch, contact, end of build, all four future tracks blocked')
+    g.stop(save=True);battery=cart.with_suffix('.gbc.ram').read_bytes()
+    boot();continue_slot();assert byte('opening_page')==END
+    menu_press('a');menu_press('a');until(lambda:byte('chapter_state')==9 and w('time')>=3,[])
+    assert m('room')==0 and w('flags')==0, 'cleared Chapter 2 did not replay from the cemetery'
+    menu_press('start');menu_press('b');g.stop(save=True)
+    assert cart.with_suffix('.gbc.ram').read_bytes()==battery, 'replay wrote over the completed tape'
+    boot();continue_slot();assert byte('opening_page')==END
+    log('completion and both replayable tracks survive cold restart')
 
 def check_hud():
     bank_addr=sym['font'];start=(bank_addr>>16)*16384+(bank_addr&0x3fff)
@@ -228,7 +258,7 @@ if __name__=='__main__':
         if stage=='campaign':
             assert flight.seen=={2,5} and flight.tested_poses==set(range(5))
             assert all(flight.counts[k] for k in ('Max_in_front','scrolling','creature_and_pipe_pulse'))
-        (review/(stage+' run.json')).write_text(json.dumps(dict(sha256=hashlib.sha256(rom.read_bytes()).hexdigest(),frames=frames,rooms=sorted(rooms_seen),events=events,max_vblank_map_cells=byte('mind_map_peak'),flight_band=dict(flight.counts),flight_poses=sorted(flight.tested_poses),flight_rooms=sorted(flight.seen),matched_lcd_frames=check.framebuffer_frames,poses=sorted(check.poses),directions=check.flips,max_objects_per_scanline=check.max_scanline,max_camera_step=check.camera_step),indent=2)+'\n')
+        (review/(stage+' run.json')).write_text(json.dumps(dict(sha256=hashlib.sha256(rom.read_bytes()).hexdigest(),frames=frames,rooms=sorted(rooms_seen),events=events,max_vblank_map_cells=max_map_cells,flight_band=dict(flight.counts),flight_poses=sorted(flight.tested_poses),flight_rooms=sorted(flight.seen),matched_lcd_frames=check.framebuffer_frames,poses=sorted(check.poses),directions=check.flips,max_objects_per_scanline=check.max_scanline,max_camera_step=check.camera_step),indent=2)+'\n')
     except BaseException:
         print('failure',state(),flush=True);g.screen.image.resize((480,432),0).save('/tmp/maxmind-fail.png');raise
     finally:g.stop(save=False);tmp.cleanup()

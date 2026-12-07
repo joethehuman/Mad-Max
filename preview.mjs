@@ -1,18 +1,16 @@
 // Serve the native GBDK cartridge with the installed ModRetro player's bezel and controls.
 import { createHash } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
-import { homedir } from "node:os";
+import { cp, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire, registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const project = fileURLToPath(new URL("./", import.meta.url));
-const web = path.join(project, "build/web/mad-max");
-const romPath = JSON.parse(await readFile(path.join(web, "gbstudio.json"), "utf8")).rom;
-const rom = await readFile(path.join(web, romPath));
-if (!rom.equals(await readFile(path.join(project, "build/Mad Max - Chapters 1 and 2.gbc")))) {
-  throw new Error("Rebuild the web export to match the release cartridge.");
-}
+const templates = path.join(project, "web");
+const romPath = JSON.parse(await readFile(path.join(templates, "gbstudio.json"), "utf8")).rom;
+const cartridge = process.argv[2] || path.join(project, "build/Mad Max - Chapters 1 and 2.gbc");
+const rom = await readFile(cartridge);
 const cache = path.join(homedir(), ".codex/plugins/cache/openai-curated-remote/modretro-chromatic");
 const installed = process.env.MODRETRO_PLUGIN_ROOT || path.join(cache,
   (await readdir(cache)).sort((a,b) => b.localeCompare(a, undefined, {numeric:true}))[0]);
@@ -32,19 +30,27 @@ const { WebPreviewService } = await load("dist/web-preview.js");
 const { readChromaticPackageFormat } = await load("scripts/chromatic-runtime.mjs");
 const romSha256 = createHash("sha256").update(rom).digest("hex");
 const service = new WebPreviewService();
-const preview = await service.start(web, {
-  assetsRoot: path.join(installed, "dist/web-annotations"),
-  deviceAssetsRoot: path.join(installed, "assets/devices"),
-  deviceAssetsFormat: readChromaticPackageFormat(installed),
-  projectRoot: project, romPath, romSha256, romSizeBytes: rom.length,
-  sourceRevision: "release-" + romSha256
-});
-console.log(preview.url);
-// Keep the local preview available for the player's session.
-const keepAlive = setInterval(() => {}, 60000);
-await new Promise(resolve => {
-  process.once("SIGINT", resolve);
-  process.once("SIGTERM", resolve);
-});
-clearInterval(keepAlive);
-await service.dispose();
+// Give this play session its own snapshot. A later build cannot replace the
+// ROM under a live tab or under a player who reloads the review link.
+const web = await mkdtemp(path.join(tmpdir(), "mad-max-player-"));
+try {
+  await cp(templates, web, { recursive: true });
+  await writeFile(path.join(web, romPath), rom);
+  const preview = await service.start(web, {
+    assetsRoot: path.join(installed, "dist/web-annotations"),
+    deviceAssetsRoot: path.join(installed, "assets/devices"),
+    deviceAssetsFormat: readChromaticPackageFormat(installed),
+    projectRoot: project, romPath, romSha256, romSizeBytes: rom.length,
+    // A named review cartridge gets its own player snapshots, separate from development play.
+    sourceRevision: (process.argv[2] ? path.basename(cartridge) + "@" : "release-") + romSha256
+  });
+  console.log(preview.url);
+  console.log("ROM SHA-256", romSha256);
+  await new Promise(resolve => {
+    process.once("SIGINT", resolve);
+    process.once("SIGTERM", resolve);
+  });
+} finally {
+  await service.dispose();
+  await rm(web, { recursive: true, force: true });
+}

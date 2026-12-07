@@ -1,33 +1,119 @@
 #pragma bank 59
 #include "mind.h"
+#include "campaign.h"
+#include "course.h"
 #include <string.h>
-/* Adapted from Moonwake's two-slot SRAM writer and CRC-CCITT routine.
-   MIT, copyright 2026 sdiaoune. See licenses/Moonwake-MIT.txt. */
-uint8_t mind_saved_room,mind_saved_y,mind_has_save;
-uint16_t mind_saved_x;
-static uint16_t sequence;
-static uint8_t current_slot;
-static const uint16_t nibble[]={0,0x1021,0x2042,0x3063,0x4084,0x50a5,0x60c6,0x70e7,0x8108,0x9129,0xa14a,0xb16b,0xc18c,0xd1ad,0xe1ce,0xf1ef};
-static uint16_t crc(const uint8_t *p){
-    uint16_t c=0xffff;
-    for(uint8_t i=1;i<12;i++){c^=(uint16_t)p[i]<<8;c=(c<<4)^nibble[c>>12];c=(c<<4)^nibble[c>>12];}
+
+/* The original Moonwake journal and CRC-CCITT routine are MIT licensed.
+   See licenses/Moonwake-MIT.txt. Each player has their own pair of records.
+   The two v2 records at A000/A020 stay readable and are never written. */
+enum { LEGACY_CRC = 12, RECORD_CRC = 15, RECORD_SIZE = RECORD_CRC + 2 };
+SaveGame saves[SAVE_SLOTS];
+uint8_t active_slot;
+static uint16_t sequence[SAVE_SLOTS];
+static uint8_t latest[SAVE_SLOTS];
+static const uint16_t nibble[] = {
+    0,0x1021,0x2042,0x3063,0x4084,0x50a5,0x60c6,0x70e7,
+    0x8108,0x9129,0xa14a,0xb16b,0xc18c,0xd1ad,0xe1ce,0xf1ef
+};
+
+static uint16_t crc(const uint8_t *p, uint8_t end) {
+    uint16_t c = 0xffff;
+    for (uint8_t i = 1; i < end; ++i) {
+        c ^= (uint16_t)p[i] << 8;
+        c = (c << 4) ^ nibble[c >> 12];
+        c = (c << 4) ^ nibble[c >> 12];
+    }
     return c;
 }
-static uint16_t word(const uint8_t *p){return p[0]|((uint16_t)p[1]<<8);}
-static void put(uint8_t *p,uint16_t v){p[0]=v;p[1]=v>>8;}
-static uint8_t valid(const uint8_t *p){return p[0]=='M'&&p[1]=='X'&&p[2]==2&&p[5]<=HATCH&&word(p+6)<mind_width[p[5]]&&crc(p)==word(p+12);}
-void save_load(void) BANKED {
-    uint8_t slot[2][14];ENABLE_RAM;SWITCH_RAM(0);
-    memcpy(slot[0],(const void *)0xa000,14);memcpy(slot[1],(const void *)0xa020,14);DISABLE_RAM;
-    uint8_t a=valid(slot[0]),b=valid(slot[1]);mind_has_save=a||b;
-    if(!mind_has_save){sequence=0;current_slot=0;mind_flags=0;return;}
-    current_slot=b&&(!a||(int16_t)(word(slot[1]+3)-word(slot[0]+3))>0);
-    const uint8_t *p=slot[current_slot];sequence=word(p+3);mind_saved_room=p[5];mind_saved_x=word(p+6);mind_saved_y=p[10]?p[10]:116;mind_flags=word(p+8);
+static uint16_t word(const uint8_t *p) { return p[0] | ((uint16_t)p[1] << 8); }
+static void put(uint8_t *p, uint16_t v) { p[0] = v; p[1] = v >> 8; }
+
+static uint8_t valid(const uint8_t *p, uint8_t slot, uint8_t legacy) {
+    uint8_t end = legacy ? LEGACY_CRC : RECORD_CRC;
+    if (p[0] != 'M' || p[1] != 'X' || p[2] != (legacy ? 2 : 3) ||
+        crc(p, end) != word(p + end)) return 0;
+    if (!legacy && (p[11] != slot || p[12] > TRACK_COUNT ||
+                    p[13] > MARK_COUNT || p[14] > 1)) return 0;
+    return p[5] <= HATCH && word(p + 6) < mind_width[p[5]];
 }
-void save_write(uint8_t room,uint16_t x,uint8_t y) BANKED {
-    uint8_t p[14]={0};p[0]='M';p[1]='X';p[2]=2;put(p+3,++sequence);p[5]=room;put(p+6,x);put(p+8,mind_flags);p[10]=y;put(p+12,crc(p));
-    current_slot^=1;ENABLE_RAM;SWITCH_RAM(0);
-    volatile uint8_t *to=(volatile uint8_t *)(current_slot?0xa020:0xa000);
-    to[0]=0;for(uint8_t i=1;i<14;i++)to[i]=p[i];to[0]=p[0];DISABLE_RAM;
-    mind_saved_room=room;mind_saved_x=x;mind_saved_y=y;mind_has_save=1;
+
+static uint8_t read_pair(uint8_t slot, uint8_t legacy) {
+    const uint8_t *base = (const uint8_t *)(legacy ? 0xa000u : 0xa040u + slot * 64u);
+    uint8_t records[2][RECORD_SIZE];
+    ENABLE_RAM; SWITCH_RAM(0);
+    memcpy(records[0], base, RECORD_SIZE);
+    memcpy(records[1], base + 32, RECORD_SIZE);
+    DISABLE_RAM;
+    uint8_t a = valid(records[0], slot, legacy), b = valid(records[1], slot, legacy);
+    if (!a && !b) return 0;
+    uint8_t copy = b && (!a || (int16_t)(word(records[1]+3) - word(records[0]+3)) > 0);
+    const uint8_t *p = records[copy];
+    SaveGame *s = &saves[slot];
+    s->occupied = legacy ? 1 : p[14];
+    s->room = p[5]; s->x = word(p+6); s->flags = word(p+8); s->y = p[10] ? p[10] : 116;
+    s->cleared = legacy ? ((s->flags & FINISHED) ? 2 : 1) : p[12];
+    s->ride_mark = legacy ? 0 : p[13];
+    if (!legacy) { latest[slot] = copy; sequence[slot] = word(p+3); }
+    return 1;
+}
+
+void saves_load(void) BANKED {
+    for (uint8_t slot = 0; slot < SAVE_SLOTS; ++slot) {
+        if (!read_pair(slot, 0) && slot == 0) read_pair(0, 1);
+    }
+}
+
+static void commit(uint8_t slot) {
+    const SaveGame *s = &saves[slot];
+    uint8_t p[RECORD_SIZE];
+    p[0] = 'M'; p[1] = 'X'; p[2] = 3; put(p+3, ++sequence[slot]);
+    p[5] = s->room; put(p+6, s->x); put(p+8, s->flags); p[10] = s->y;
+    p[11] = slot; p[12] = s->cleared; p[13] = s->ride_mark; p[14] = s->occupied;
+    put(p+RECORD_CRC, crc(p, RECORD_CRC));
+    latest[slot] ^= 1;
+    volatile uint8_t *dest = (volatile uint8_t *)(0xa040u + slot * 64u + latest[slot] * 32u);
+    ENABLE_RAM; SWITCH_RAM(0);
+    dest[0] = 0;
+    for (uint8_t i = 1; i < RECORD_SIZE; ++i) dest[i] = p[i];
+    dest[0] = p[0];  /* A power cut before this byte leaves the previous copy current. */
+    DISABLE_RAM;
+}
+
+uint8_t save_create(uint8_t slot) BANKED {
+    if (slot >= SAVE_SLOTS || saves[slot].occupied) return 0;
+    active_slot = slot;
+    SaveGame *s = &saves[slot];
+    memset(s, 0, sizeof(*s));
+    s->occupied = 1; s->room = GRAVE; s->x = 39; s->y = 116;
+    commit(slot);
+    return 1;
+}
+
+void save_erase(uint8_t slot) BANKED {
+    /* A newer, valid empty record also supersedes an imported legacy save. */
+    memset(&saves[slot], 0, sizeof(SaveGame));
+    commit(slot);
+}
+
+void save_ride(uint8_t next_mark) BANKED {
+    SaveGame *s = &saves[active_slot];
+    if (s->cleared || next_mark <= s->ride_mark) return;
+    s->ride_mark = next_mark;
+    commit(active_slot);
+}
+
+void save_ride_clear(void) BANKED {
+    SaveGame *s = &saves[active_slot];
+    if (s->cleared) return;
+    s->cleared = 1;
+    commit(active_slot);
+}
+
+void save_mind(uint8_t room, uint16_t x, uint8_t y) BANKED {
+    SaveGame *s = &saves[active_slot];
+    if (s->cleared != 1) return;  /* A completed track is replayed off the saved tape. */
+    s->room = room; s->x = x; s->y = y; s->flags = mind_flags;
+    if (mind_flags & FINISHED) s->cleared = 2;
+    commit(active_slot);
 }

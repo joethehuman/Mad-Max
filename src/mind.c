@@ -1,5 +1,6 @@
 #pragma bank 56
 #include "mind.h"
+#include "campaign.h"
 #include <string.h>
 
 uint8_t mind_room,mind_face,mind_modal,mind_tape,mind_y,mind_ground,mind_air,mind_age,mind_step,mind_caught;
@@ -43,7 +44,7 @@ static void tape_key(void){
     }else {mind_reset_tape();mind_tape=TAPE_REC;}
     mind_sound(0);
 }
-void mind_commit(void) BANKED {save_write(mind_room==CONTACT?HATCH:mind_room,mind_room==CONTACT?174:safe_x,mind_room==CONTACT?116:safe_y);}
+void mind_commit(void) BANKED {save_mind(mind_room==CONTACT?HATCH:mind_room,mind_room==CONTACT?174:safe_x,mind_room==CONTACT?116:safe_y);}
 static uint16_t view_x(void){
     if(mind_room==CONTACT)return 0;
     uint16_t max=mind_width[mind_room]-160;
@@ -163,7 +164,9 @@ static void footwork(uint8_t j,uint8_t hit){
 }
 void mind_play(uint8_t resume) BANKED {
     chapter_state=9;silence();uint8_t room=GRAVE;uint16_t x=39;
-    if(resume){room=mind_saved_room;x=mind_saved_x;entry_y=mind_saved_y;}else mind_flags=0;
+    const SaveGame *s = &saves[active_slot];
+    entry_y=116;mind_flags=0;
+    if(resume){room=s->room;x=s->x;entry_y=s->y;mind_flags=s->flags;}
     mind_loss=0;mind_enter(room,x);last=joypad();
     for(;;){
         uint8_t j=joypad(),e=j&~last;last=j;mind_last_keys=j;

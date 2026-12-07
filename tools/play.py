@@ -7,8 +7,9 @@ from PIL import Image
 from pyboy import PyBoy
 from coherence import Coherence
 from prepare import ROOT,ROUTE
+from openingplay import dedication_visible, MAIN, NEW
 
-ROM=ROOT/'build/Mad Max - Chapters 1 and 2.gbc';review=ROOT/'review'
+ROM=ROOT/'build/Mad Max - Chapters 1 and 2.gbc';review=ROOT/'build/replays';review.mkdir(exist_ok=True)
 symbols={m[1]:int(m[2],16) for m in re.finditer(r'DEF _(\w+) 0x(\w+)',ROM.with_suffix('.noi').read_text())}
 cart_folder=tempfile.TemporaryDirectory();cart=Path(cart_folder.name)/ROM.name;shutil.copyfile(ROM,cart)
 g=PyBoy(str(cart),window='null',cgb=True,sound_emulated=True)
@@ -47,12 +48,23 @@ try:
     reference=np.load(ROOT/'build/film-reference.npz')['frames']
     film_lookup={hashlib.sha256(f.tobytes()).digest():i for i,f in enumerate(reference)}
     film_bad=Counter();film_matches=Counter()
-    g.tick(165,True,True);snap('title')
-    for _ in range(80):tick();montage.add()
-    keys(['down']);g.tick(5,True,True);keys([]);g.tick(5,True,True)
-    keys(['start']);tick();keys([])
-    for _ in range(90):
+    opening=Movie('Opening')
+    for _ in range(220):
         tick()
+        if dedication_visible(g): break
+    else: raise AssertionError('dedication did not reach the LCD')
+    opening.add()
+    for _ in range(220): tick();opening.add()
+    assert mem('opening_page')==MAIN
+    snap('title')
+    keys(['start'])
+    for _ in range(5): tick();opening.add()
+    keys([])
+    for _ in range(62): tick();opening.add()
+    assert mem('opening_page')==NEW and mem('opening_cursor')==0
+    keys(['start']);tick();opening.add();keys([])
+    for _ in range(90):
+        tick();opening.add()
         if mem('chapter_state')==1 and mem('shown_pose')==43:break
     g.tick(2,True,True);assert mem('chapter_state')==1
     start=g.frame_count;event('ride begins')
@@ -89,6 +101,7 @@ try:
             buttons=set()
         else:buttons=set()
         keys(buttons);tick()
+        if t<95:opening.add()
         state=mem('chapter_state');x=word('world_x')
         if state in (1,2,3,4,5):
             assert g.memory[0xff40]&2,'rider layer unexpectedly disabled'
@@ -124,7 +137,7 @@ try:
     valid=list(filmpics.values());shots['rise']=valid[len(valid)//2];valid[-1].save('/tmp/lastbell-normal-apex.png')
     print('Film validation',dict(film_matches),dict(film_bad),flush=True)
     assert not film_bad and len(film_matches)==len(film_lookup)
-    montage.save();cut.save()
+    opening.save();montage.save();cut.save()
     for name in ('title','school','miss','hawk','span','rise','wake','handoff'):
         assert name in shots,name
     sheet=Image.new('RGB',(640,288))

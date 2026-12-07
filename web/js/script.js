@@ -97,6 +97,8 @@ if (sgbEnabled) {
 }
 
 // Extract stuff from the vue.js implementation in demo.js.
+const batteryKey = "mad-max.sram";
+
 class VM {
   constructor() {
     this.ticks = 0;
@@ -113,12 +115,14 @@ class VM {
       minTicks: 0,
       maxTicks: 0,
     };
-    setInterval(() => {
+    const flushBattery = () => {
       if (this.extRamUpdated) {
         this.updateExtRam();
         this.extRamUpdated = false;
       }
-    }, 1000);
+    };
+    setInterval(flushBattery, 1000);
+    window.addEventListener("pagehide", flushBattery);
   }
 
   get paused() {
@@ -146,7 +150,7 @@ class VM {
   updateExtRam() {
     if (!emulator) return;
     const extram = emulator.getExtRam();
-    localStorage.setItem("extram", JSON.stringify(Array.from(extram)));
+    localStorage.setItem(batteryKey, JSON.stringify(Array.from(extram)));
   }
 }
 
@@ -157,10 +161,21 @@ const vm = new VM();
   webConfig = await webConfigPromise;
   let response = await fetch(webConfig.rom);
   let romBuffer = await response.arrayBuffer();
-  const extRam = new Uint8Array(JSON.parse(localStorage.getItem("extram")));
+  const extRam = readBattery();
   Emulator.start(await binjgbPromise, romBuffer, extRam);
   emulator.setBuiltinPalette(vm.palIdx);
 })();
+
+function readBattery() {
+  const saved = localStorage.getItem(batteryKey);
+  if (saved !== null) return new Uint8Array(JSON.parse(saved));
+  // The old player shared a generic key. Only import a recognizable Max tape.
+  // The ROM validates the sequences and CRCs. The old key stays intact.
+  const legacy = new Uint8Array(JSON.parse(localStorage.getItem("extram")));
+  const isMaxTape = [0, 32].some(i =>
+    legacy[i] === 0x4d && legacy[i + 1] === 0x58 && legacy[i + 2] === 2);
+  return isMaxTape ? legacy : new Uint8Array();
+}
 
 function makeWasmBuffer(module, ptr, size) {
   return new Uint8Array(module.HEAP8.buffer, ptr, size);
