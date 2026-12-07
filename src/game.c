@@ -281,13 +281,11 @@ static uint8_t pose(uint8_t j){
 }
 static void end_card(void){
     // A caption in the left corner leaves the cemetery sky visible on the right.
-    const char *captions[]={"CHAPTER 2","MAX'S MIND"};
+    static const char captions[2][13]={" CHAPTER 2  "," MAX'S MIND "};
     uint8_t row[12];
     VBK_REG=1;fill_bkg_rect(1,1,12,2,15);VBK_REG=0;
     for(uint8_t y=0;y<2;y++){
-        const char *p=captions[y];
-        memset(row,208,sizeof(row));
-        for(uint8_t x=1;*p;x++)row[x]=font_id(*p++);
+        for(uint8_t x=0;x<sizeof(row);x++)row[x]=font_id(captions[y][x]);
         set_bkg_tiles(1,1+y,12,1,row);
     }
     line(0,"START  INTO THE MIND");line(1,"B  TRACK LIST");

@@ -124,6 +124,11 @@ try:
             if g.frame_count-first_wake==42:snap('wake')
         if state==8:
             for _ in range(75):tick();montage.add();cut.add()
+            # Blank caption margins must display the same empty font tile as the
+            # space inside the title. A scenery tile here appears gold in the UI palette.
+            for y,columns in ((1,(1,9,11,12)),(2,(1,7,12))):
+                for col in columns:
+                    assert g.memory[0x9800 + 32*y + col] == 208, ('caption margin',col,y)
             snap('handoff');break
     else:raise AssertionError(('route timeout',mem('chapter_state'),word('world_x'),mem('mark')))
     assert mark==len(ROUTE) and retry_at and pause_tested and stress_frames==64
