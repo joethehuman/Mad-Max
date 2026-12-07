@@ -15,9 +15,13 @@ end
 local function loop(points,color,width)
   path(points,color,width);ln(points[#points-1],points[#points],points[1],points[2],color,width)
 end
-local function star(x,y,r,c)
-  ln(x-r,y,x+r,y,c);ln(x,y-r,x,y+r,c)
-  if r>2 then box(x-1,y-1,x+1,y+1,c) end
+local function stamp(x,y,rows,inks)
+  for row,pattern in ipairs(rows) do
+    for col=1,#pattern do
+      local color=inks[pattern:sub(col,col)]
+      if color then pt(x+col-1,y+row-1,color) end
+    end
+  end
 end
 -- Uneven felt-tip downstrokes on the paper label. The two short crossbars
 -- on A are drawn separately from the long strokes of M, D and X.
@@ -39,76 +43,98 @@ end
 
 -- A palm-sized blue player, orange foam phones and the battered red deck.
 fresh("Night")
-oval(79,60,40,40,night)
-for _,y in ipairs({29,33,86,91,95}) do ln(37,y,122,y,ink) end
-for _,p in ipairs({{26,56,2},{131,42,2},{120,29,1},{28,78,1},{42,32,1},{136,81,1}}) do
-  star(p[1],p[2],p[3],p[3]==2 and sand or slate) end
+local deep,blue,metal=palette("305060 487888 a0c8c0")
+local foamLight=hex(0xf8b878)
 layer("Headband and cord")
-local arch={40,62,39,53,41,44,46,35,53,28,65,23,77,21,88,22,99,26,108,33,114,42,117,53,116,60}
-path(arch,ink,6);path(arch,slate,4);path(arch,aqua,1)
-path({42,53,44,44,50,35,57,30,65,27},teal,1)
-path({92,26,103,32,110,40,113,48},night,2)
+-- A formed band with open air beneath it. The highlight follows its outer edge.
+local band={37,51,37,49,39,41,43,34,49,28,56,24,65,21,74,20,85,20,94,21,103,24,110,28,116,34,120,41,122,49,122,51}
+path(band,deep,3)
+path({37,54,37,49,39,41,43,34,49,28,56,24,65,21,74,20,85,20,94,21,103,24,110,28,116,34,120,41,122,49},blue)
+path({43,34,49,28,56,24,65,21,74,20,85,20},metal)
+box(37,48,40,55,blue);box(121,48,124,55,blue)
+-- Each steel yoke hooks around the outer edge of its foam pad.
+path({38,52,38,54,34,58,34,63,36,65},blue,2)
+path({122,52,122,54,126,58,126,63,124,65},blue,2)
 local cord={43,74,43,78,42,80,40,83,39,85,40,88,42,91,44,92,46,92,49,90,50,87,51,85,54,85}
-path(cord,teal,2);path(cord,aqua)
+path(cord,deep,2);path(cord,metal)
 layer("Portable cassette player")
--- The front is level. Every depth edge recedes six pixels right and five up.
-local left,right,top,bottom=53,99,48,87
-local dx,dy=6,-5
+local left,right,top,bottom=52,107,44,87
+local dx,dy=4,-4
 local shell={left,top,left+dx,top+dy,right+dx,top+dy,right+dx,bottom+dy,right,bottom,left,bottom}
-poly(shell,ink);loop(shell,ink,2)
-poly({left,top,left+dx,top+dy,right+dx,top+dy,right,top},aqua)
-poly({right,top,right+dx,top+dy,right+dx,bottom+dy,right,bottom},slate)
-box(left,top,right-1,bottom-1,teal)
-ln(left,top,right-1,top,aqua);ln(left,top,left+13,top,paper)
-ln(right,top,right,bottom,night);ln(right,top,right+dx,top+dy,teal)
-ln(left+1,bottom-1,right-1,bottom-1,night)
--- The long Play key, twin wind keys and red Record key share one lip.
-local function transport(x,w,cap,face,edge)
-  poly({x,43,x+2,41,x+w+2,41,x+w+2,44,x+w,46,x,46},edge)
-  poly({x,43,x+2,41,x+w+2,41,x+w,43},cap)
-  box(x,43,x+w-1,44,face)
+poly(shell,deep);loop(shell,deep)
+poly({left,top,left+dx,top+dy,right+dx,top+dy,right,top},metal)
+box(left,top,right-1,bottom-1,blue)
+ln(left,top,right-1,top,metal)
+ln(right,top,right,bottom-1,ink);ln(right,top,right+dx,top+dy,blue)
+ln(left+1,bottom-1,right-1,bottom-1,deep)
+-- Raised keys share one top plane. Paired wind keys sit beside the longer Play key.
+local function transport(x,w,cap)
+  poly({x,39,x+2,37,x+w+2,37,x+w+2,40,x+w,42,x,42},deep)
+  poly({x,39,x+2,37,x+w+2,37,x+w,39},cap)
+  box(x,39,x+w-1,40,cap)
+  ln(x,40,x+w-1,40,blue)
 end
-transport(59,4,aqua,slate,night)
-transport(65,5,paper,teal,ink)
-transport(74,4,aqua,slate,night)
-transport(82,4,aqua,slate,night)
-transport(90,5,gold,orange,night)
--- Inset door, smoked window and two spindles on a level tape transport.
-box(56,52,95,78,night);box(57,53,94,76,aqua)
-box(60,56,91,72,night);box(61,57,90,70,slate)
-ln(68,67,84,66,night)
-oval(68,63,5,5,night);oval(84,63,3,3,night)
-for _,x in ipairs({68,84}) do
-  oval(x,63,2,2,sand);pt(x,63,ink)
+transport(59,5,metal);transport(67,8,metal)
+transport(78,4,metal);transport(85,4,metal);transport(95,5,orange)
+-- The door gasket frames a six-tile-wide inspection window.
+box(55,47,104,80,deep);box(56,48,103,79,ink)
+ln(56,80,103,80,metal)
+ln(56,83,72,83,orange)
+box(91,82,102,84,deep)
+for x=93,99,3 do ln(x,82,x,83,blue) end
+box(50,83,54,86,deep);ln(50,85,50,86,metal);ln(51,83,53,83,metal)
+
+layer("Cassette behind glass")
+local oxide=hex(0xb08058)
+-- Clipped plastic shell, paper label and the two guide-pin apertures in the
+-- tapered head well. All paired parts reflect about the cassette's center.
+box(60,49,98,76,slate);box(59,50,99,75,slate);box(58,51,100,74,slate)
+box(61,51,97,69,paper);box(60,52,98,68,paper);ln(61,69,97,69,oxide)
+ln(63,54,73,54,oxide);ln(85,54,95,54,oxide)
+stamp(77,52,{"..S..",".S.S.","S...S","SSSSS","S...S"},{S=slate})
+box(64,58,94,68,ink);box(63,59,95,67,ink);box(62,60,96,66,ink)
+-- Six slots interrupt the ivory ring around each spindle hole.
+local hub={
+  "...ttt...",".ttppptt.",".tpkpkpt.","tppkkkppt","tpkkkkkpt",
+  "tppkkkppt",".tpkpkpt.",".ttppptt.","...ttt..."
+}
+for _,x in ipairs({68,90}) do
+  stamp(x-4,59,hub,{t=oxide,p=paper,k=ink})
 end
-ln(60,75,91,75,teal)
-box(56,80,91,81,orange);ln(56,83,91,83,orange)
-box(94,80,96,83,night);ln(95,80,96,80,slate)
--- The single lead turns up into a plug seated against the case's left edge.
-box(50,83,54,86,night);box(50,84,53,85,teal)
-ln(50,85,50,86,aqua);ln(51,83,53,83,aqua);ln(53,84,53,85,slate)
+box(74,61,84,65,slate);box(75,62,76,64,oxide);box(82,62,83,64,oxide)
+ln(77,64,81,64,paper)
+ln(66,71,92,71,ink)
+for row,x in ipairs({65,64,64,63}) do pt(x,71+row,ink);pt(158-x,71+row,ink) end
+box(68,73,70,74,ink);box(88,73,90,74,ink);ln(76,75,82,75,ink)
+
 layer("Orange foam headphones")
-for _,p in ipairs({{43,64},{115,60}}) do
-  local x,y=p[1],p[2]
-  oval(x,y,7,12,ink);oval(x,y,6,10,rust);oval(x-1,y-1,5,9,orange)
-  ln(x-3,y-6,x-1,y-8,gold);ln(x-4,y-4,x-4,y,gold)
-  path({x+1,y+7,x+3,y+4,x+3,y-4},rust)
-  for j=0,2 do pt(x-2+(j%2),y+1+j*2,rust) end
+-- Contiguous warm clusters describe the foam, with light from the upper left.
+local cushion={
+  "....rrrr.....","..rooooor....",".rooooooorr..",
+  ".ooooooooorr.","rooooooooorr.","rooooooooorr.",
+  "roooooooooorr","roooooooooorr","rooooooooorrr",
+  "rooooooooorrr","rooooooooorrr","rooooooooorrr",
+  "roooooooorrrr",".oooooooorrrr",".roooooorrrr.",
+  ".roooooorrrr.","..rooooorrrr.","..rrooorrrr..",
+  "...rrrrrrr...","....rrrrr...."
+}
+for _,x in ipairs({35,114}) do
+  stamp(x,54,cushion,{r=rust,o=orange})
 end
-path({39,54,41,52,43,52},aqua,2);path({114,49,116,49,118,51},aqua,2)
--- The molded collar overlaps the foam and the first pixels of the cable.
-ln(42,73,44,73,rust);box(42,74,44,76,teal);ln(42,74,44,74,aqua);ln(43,75,43,76,aqua)
+for _,x in ipairs({40,116}) do
+  ln(x+1,57,x+3,57,foamLight);box(x,58,x+2,59,foamLight);ln(x,60,x+1,60,foamLight)
+end
+box(41,73,44,75,deep);ln(42,73,44,73,rust);ln(42,75,43,75,metal);ln(43,74,43,76,metal)
 layer("Board, trucks and wheels")
-for _,p in ipairs({{48,103},{110,97}}) do
-  local x,y=p[1],p[2];poly({x-5,y-8,x+3,y-8,x+2,y-3,x-2,y-1},slate)
-  oval(x,y,5,5,ink);oval(x,y,4,4,orange);pt(x-1,y-2,gold);box(x,y-1,x+1,y,night)
+for _,p in ipairs({{48,105},{110,99}}) do
+  local x,y=p[1],p[2];poly({x-4,y-4,x+4,y-4,x+3,y-2,x,y},rust)
+  oval(x,y,4,4,rust);oval(x-1,y-1,3,3,orange)
+  box(x-1,y-1,x+1,y+1,ink);ln(x-1,y,x,y,sand)
 end
-local deck={20,92,26,93,33,97,45,97,117,89,127,84,138,83,134,89,119,96,44,104,31,103,23,99}
-poly(deck,ink)
-poly({21,92,27,93,34,97,45,97,117,89,127,84,138,83,133,87,118,93,44,101,32,100,25,97},rust)
+local deck={21,92,27,93,34,97,45,97,117,89,127,84,138,83,133,88,118,94,44,102,32,101,25,98}
+poly(deck,rust);loop(deck,rust)
 path({21,92,27,93,34,97,45,97,117,89,127,84,137,83},orange,2)
 path({25,98,32,101,44,102,118,94,132,89},sand)
-ln(51,96,67,94,aqua);ln(84,92,97,91,aqua)
 layer("Dedication ink")
 -- Small lowercase bitmap hand, including the final period. Authored at LCD size.
 local lower={u="0000111111130d",i="04000c0404040e",l="0c04040404040e",

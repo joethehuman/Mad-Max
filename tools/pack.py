@@ -49,12 +49,13 @@ MENU_SWATCHES = (
     "f8e0b0 d8b888 80b8b0 202838", "f8e0b0 d8b888 407078 786858",
     "202838 303848 485868 f8e0b0", "202838 303848 407078 80b8b0",
 )
-# Preserve the original dedication inks when a detail on the card is redrawn.
+# Hardware inks for the steel band and blue case, warm foam and wood,
+# the paper cassette, and tiles where their edges meet.
 DEDICATION_SWATCHES = (
-    "202838 485868 d8b888 303848", "80b8b0 303848 e88058 f8e0b0",
-    "485868 e88058 202838 985048", "485868 202838 80b8b0 303848",
-    "985048 202838 e88058 d8b888", "407078 80b8b0 303848 e88058",
-    "303848 407078 202838 985048", "407078 f8e0b0 202838 80b8b0",
+    "202838 305060 487888 a0c8c0", "202838 985048 e88058 d8b888",
+    "202838 485868 b08058 f8e0b0", "202838 487888 985048 e88058",
+    "202838 305060 985048 a0c8c0", "202838 985048 e88058 f8b878",
+    "202838 305060 e88058 a0c8c0", "305060 487888 e88058 a0c8c0",
 )
 
 def opening_tiles(image, swatches):
