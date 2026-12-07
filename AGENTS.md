@@ -1,30 +1,20 @@
 # Mad Max
 
-## Project brief
-
-Mad Max is a short Game Boy Color fan-story for Emma to play on her ModRetro Chromatic. Retell Max's Stranger Things arc through six distinct, polished chapters, not a shot-for-shot remake. Choose a few memorable screens and interactions over length. The emotional progression is ordinary afternoon, trapped, fight back, false escape, one last chance, reunion. Build one requested chapter or refinement at a time.
-
-## Current baseline
-
-The starting build is **Max's Mind · Refined**, the two-chapter cartridge. Start on cassette Side A for Chapter 1 and the handoff to Chapter 2, or on Side B to start at the cemetery. Side A teaches pushing, coasting, braking, ollies, and tucking through the ride. Side B uses the Walkman to record and loop short actions to work fixtures and distract the Listener. The gym and cinema can be explored in either order; their clues converge at the clock room. Preserve quick retries and the existing room, safe-footing, and discovery saves. Read README.md for controls and build details. On Joe's Desktop, the matching source is in the Mad Max - Max's Mind - Refined subfolder; older labs, earlier builds, and review passes are not the baseline.
+A Game Boy Color fan game inspired by Stranger Things, made by Joe DeSapio for his daughter to play on the ModRetro Chromatic. It retells Max's story across six short chapters, each with distinct gameplay and a closing cutscene. It isn't a shot-for-shot recreation. Favor one memorable sequence over a long stretch of filler.
 
 ## Chapters and cutscenes
 
-1. **Mad Max:** Skate home from school through Hawkins. Keep it a believable normal afternoon before the turn. **Cutscene:** Vecna takes hold, Max rises, her friends visibly react, thunder and lightning break the scene, and Max wakes in the Upside Down.
-2. **Max's Mind:** Solve a short chain of rooms where familiar places turn strange. Preserve the refined Walkman, Listener, and clue design. The story leads toward the Snow Ball. **Cutscene direction:** Vecna corners Max on the dance floor; Eleven arrives. Review the existing Side B ending before extending or replacing it.
-3. **Piggy Back:** Play as Eleven in one punchy, readable close-range showdown with Vecna. **Cutscene:** Eleven buys Max an opening and tells her to run.
-4. **First Run:** Run through Vecna's red storm toward the sound of “Running Up That Hill.” **Cutscene:** The apparent exit fails. Vecna still has her; don't make this look like the player missed an input.
-5. **Vecna's Mind:** Solve a few puzzles that feel like Vecna's territory, not harder copies of Chapter 2. **Cutscene:** Lucas plays a tape for unconscious Max in the hospital. The music reaches her.
-6. **Final Run:** A faster, more desperate return to the storm using moves the player already knows. Max escapes. **Cutscene:** Max wakes and holds Lucas in the hospital. Give the reunion room to breathe before ending.
+1. **Mad Max.** Skate home through Hawkins after school. Teach push, coast, brake, ollie, and tuck through the route itself. At the end, Vecna takes hold of Max. She rises as her friends react, lightning breaks the scene, and she wakes in the Upside Down.
+2. **Max's Mind.** Solve puzzles in distorted versions of familiar places. Max's Walkman records and loops short actions to operate fixtures or distract the Listener. The gym and cinema can be explored in either order, with clues converging in the clock room. The intended story transition is at the Snow Ball: Vecna corners Max on the dance floor and Eleven arrives.
+3. **Piggy Back.** Play as Eleven in one short, readable fight against Vecna. Eleven buys Max an opening and tells her to run.
+4. **First Run.** Run through Vecna's red storm toward the sound of “Running Up That Hill.” The apparent escape fails: Vecna still has Max. Make it clear this is a story beat, not a missed input.
+5. **Vecna's Mind.** Solve a few puzzles that feel like Vecna's territory, not harder copies of Chapter 2. In the closing scene, Lucas plays a tape for unconscious Max in the hospital, and the music reaches her.
+6. **Final Run.** Return to the storm for a harder run using moves the player already knows. Max escapes, wakes in the hospital, and holds Lucas. Let the reunion breathe before the end.
 
-## Art and movement
+The playable cartridge currently contains Chapters 1 and 2. Cassette Side A starts the ride and leads into the cemetery; Side B starts at the cemetery. Chapters 3–6 are the direction for future work, not shipped content.
 
-- MoonWake is the benchmark for deliberate lines and silhouettes; Shantae for expressive motion and readable poses. Judge the actual in-game frame at 160×144 and in motion, not just a zoomed still. Before review, clean stray pixels, uneven facial anatomy, accidental color spill, and heavy interior outlines.
-- Use the approved player master at `art/Max-FINAL-All-Poses.ase` and its 50-pose map. Preserve Joe's teal jacket, yellow sleeve stripe, slate pants, and face work. Keep editable Aseprite masters. If using a reference, use a genuinely GBC-like underlay and refine the native pixels in the editor. Be clear about what was drawn in the editor, scripted, or generated. Don't replace approved art as a side effect of rebuilding.
-- Aim for rich color across the game. Use a high-color technique where it earns its cost and passes timing tests; don't force it over a clean scrolling scene. Preserve whole-pose VBlank swaps and transparent Listener sprites; respect OAM and palette limits. Check foot anchors and camera motion before calling a build polished.
+## Source and quality bar
 
-## Build, verify, and hand off
+See [`README.md`](README.md) for controls, the source layout, the build, and emulator replays. Keep the editable Aseprite masters and the approved [Max pose sheet](art/Max-FINAL-All-Poses.ase). MoonWake is a reference for deliberate silhouettes and Shantae for expressive movement. Judge the actual frames at 160×144 and in motion. Fix stray pixels, inconsistent anatomy, and color spill before review. Use high color where it improves the scene without sacrificing stability.
 
-- Use the ModRetro Chromatic authoring, pixel-art, and debugging skills if available. Run `./build.sh` from the active source tree (Aseprite, ModRetro GBDK and its PyBoy environment). Use `node preview.mjs` for the local preview of the same ROM. Art Lua recipes can overwrite editable paintings; run them only when deliberately re-authoring.
-- Replay the exact ROM: `tools/play.py` for Side A and the transition, and `tools/mindplay.py campaign` and `tools/mindplay.py reverse` with the toolchain Python for both Side B routes. Use `tools/flightcheck.py` through the Side B replay when touching the Listener or room effects. Check missed obstacles, quick retries, pause/resume, save/continue, fast animation during scrolling, and both endings. Check frames for missing tiles, mixed poses, palette glitches, bad anchors, and camera snaps. Never call an emulator replay a physical test.
-- Give Joe the playable preview, ROM, editable source location, a short capture, controls, and what's actually verified. Preserve old versions and personal saves. Don't flash a cartridge or overwrite a save unless asked. Keep the fan game private, retain upstream notices, and don't publish third-party art, IP, or music without clearance.
+Keep whole-pose VBlank swaps, transparent Listener sprites, readable clues, quick retries, and save/continue behavior intact. Replay affected routes and transitions against the exact ROM. Check for mixed poses, missing tiles, palette glitches, and camera snaps. Distinguish emulator or USB preview results from native hardware tests. Retain existing third-party notices.
