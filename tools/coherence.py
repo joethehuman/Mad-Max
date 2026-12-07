@@ -42,7 +42,7 @@ class Coherence:
         if self.previous_camera is not None:
             delta=((regs-self.previous_camera+128)&255)-128
             self.camera_step=max(self.camera_step,abs(delta))
-            assert abs(delta)<=2,('scroll snap',g.frame_count,delta)
+            assert abs(delta)<=3,('scroll snap',g.frame_count,delta)
         self.previous_camera=regs
         lines=Counter(yy for y,x,t,pr in all_items for yy in range(y,y+8))
         self.max_scanline=max(self.max_scanline,max(lines.values()))

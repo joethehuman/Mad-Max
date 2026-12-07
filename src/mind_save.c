@@ -31,10 +31,12 @@ static void put(uint8_t *p, uint16_t v) { p[0] = v; p[1] = v >> 8; }
 
 static uint8_t valid(const uint8_t *p, uint8_t slot, uint8_t legacy) {
     uint8_t end = legacy ? LEGACY_CRC : RECORD_CRC;
-    if (p[0] != 'M' || p[1] != 'X' || p[2] != (legacy ? 2 : 3) ||
+    uint8_t version = p[2];
+    if (legacy ? version != 2 : (version != 3 && version != 4)) return 0;
+    if (p[0] != 'M' || p[1] != 'X' ||
         crc(p, end) != word(p + end)) return 0;
     if (!legacy && (p[11] != slot || p[12] > TRACK_COUNT ||
-                    p[13] > MARK_COUNT || p[14] > 1)) return 0;
+                    (version == 3 ? p[13] >= sizeof(v3_ride_mark) : p[13] > MARK_COUNT) || p[14] > 1)) return 0;
     return p[5] <= HATCH && word(p + 6) < mind_width[p[5]];
 }
 
@@ -54,6 +56,7 @@ static uint8_t read_pair(uint8_t slot, uint8_t legacy) {
     s->room = p[5]; s->x = word(p+6); s->flags = word(p+8); s->y = p[10] ? p[10] : 116;
     s->cleared = legacy ? ((s->flags & FINISHED) ? 2 : 1) : p[12];
     s->ride_mark = legacy ? 0 : p[13];
+    if (p[2] == 3) s->ride_mark = v3_ride_mark[p[13]];
     if (!legacy) { latest[slot] = copy; sequence[slot] = word(p+3); }
     return 1;
 }
@@ -67,7 +70,7 @@ void saves_load(void) BANKED {
 static void commit(uint8_t slot) {
     const SaveGame *s = &saves[slot];
     uint8_t p[RECORD_SIZE];
-    p[0] = 'M'; p[1] = 'X'; p[2] = 3; put(p+3, ++sequence[slot]);
+    p[0] = 'M'; p[1] = 'X'; p[2] = 4; put(p+3, ++sequence[slot]);
     p[5] = s->room; put(p+6, s->x); put(p+8, s->flags); p[10] = s->y;
     p[11] = slot; p[12] = s->cleared; p[13] = s->ride_mark; p[14] = s->occupied;
     put(p+RECORD_CRC, crc(p, RECORD_CRC));

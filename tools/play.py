@@ -7,7 +7,7 @@ from PIL import Image
 from pyboy import PyBoy
 from coherence import Coherence
 from prepare import ROOT,ROUTE
-from openingplay import dedication_visible, MAIN, NEW
+from openingplay import dedication_visible, RideLine, MAIN, NEW
 
 ROM=ROOT/'build/Mad Max - Chapters 1 and 2.gbc';review=ROOT/'build/replays';review.mkdir(exist_ok=True)
 symbols={m[1]:int(m[2],16) for m in re.finditer(r'DEF _(\w+) 0x(\w+)',ROM.with_suffix('.noi').read_text())}
@@ -69,24 +69,18 @@ try:
     g.tick(2,True,True);assert mem('chapter_state')==1
     start=g.frame_count;event('ride begins')
     pause_tested=False;paused_at=0;stress_frames=0;crash_at=None;retry_at=None
-    last_state=1;first_film=None;first_wake=None;filmpics={};lastx=0;yield_pulses=set();peak_audio=0
+    last_state=1;first_film=None;first_wake=None;filmpics={};peak_audio=0;ride_line=RideLine()
     for t in range(16000):
         state=mem('chapter_state');x=word('world_x');mark=mem('mark')
         buttons={'right'}
         if state==1:
-            if 83<x<119:buttons=set()
-            if 136<=x<191 and stress_frames<64:
+            buttons = ride_line.buttons(mark,x)
+            if 46<x<63:buttons=set()
+            if x>=69 and stress_frames<64:
                 buttons=[{'right'},{'down','right'},{'left'},{'right'}][stress_frames%4];stress_frames+=1
-            if not pause_tested and x>=195:
+            if not pause_tested and stress_frames==64 and x>=126:
                 buttons={'start'};paused_at=x
-            if mark<len(ROUTE):
-                at,kind,w=ROUTE[mark];gap=at-x
-                if kind in ('log','grate') and (-8<=gap<=18) and (mark or retry_at):buttons.add('a')
-                if kind in ('flag','branch') and -w-2<=gap<=9:buttons.add('down')
-                if kind=='cross' and 0<=gap<=22 and mark not in yield_pulses:
-                    if not hasattr(check,'brake'):check.brake=0
-                    buttons={'left'};check.brake+=1
-                    if check.brake==10:yield_pulses.add(mark);check.brake=0
+            if mark==0 and retry_at is None:buttons.discard('a')
         elif state==2:
             event('pause');keys([]);hold=g.screen.ndarray.copy()
             for _ in range(24):tick()
@@ -107,7 +101,7 @@ try:
             assert g.memory[0xff40]&2,'rider layer unexpectedly disabled'
             check.frame(g,x,word('camera'))
         if state!=last_state:event('state '+str(state));last_state=state
-        if 1<=state<=5 and ((48<=x<160) or (306<=x<373) or (2850<=x<2950) or (5510<=x<5730)):montage.add()
+        if 1<=state<=5 and ((48<=x<160) or (170<=x<240) or (2850<=x<2950) or (5510<=x<5730)):montage.add()
         if state==5 or state==6 or state==7 or state==8:
             montage.add();cut.add()
         if state==1 and x>=94 and 'school' not in shots:snap('school')
@@ -149,6 +143,6 @@ try:
       'ride_seconds_including_retry':round((end-start)/59.7275,1),'ending_seconds':round((g.frame_count-end-12-75)/59.7275,1),
       'pause_frames':24,'stress_input_frames':stress_frames,'retry_frame':retry_at,'checked_OAM_and_framebuffer_frames':check.frames,
       'pose_ids':sorted(check.poses),'max_objects_on_scanline':check.max_scanline,'largest_camera_step_pixels':check.camera_step,
-      'largest_horizontal_anchor_step_pixels':check.anchor_step,'distinct_film_images':len(filmpics),'verified_film_frames':sum(film_matches.values()),'peak_film_pcm':peak_audio,'events':events}
+      'largest_horizontal_anchor_step_pixels':check.anchor_step,'distinct_film_images':len(film_matches),'verified_film_frames':sum(film_matches.values()),'peak_film_pcm':peak_audio,'events':events}
     print(json.dumps(report,indent=2));(review/'Emulator run.json').write_text(json.dumps(report,indent=2)+'\n')
 finally:g.stop(save=False);temp.cleanup();cart_folder.cleanup()

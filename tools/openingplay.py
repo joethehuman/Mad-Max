@@ -16,10 +16,38 @@ ROM = ROOT / 'build/Mad Max - Chapters 1 and 2.gbc'
 FPS = 262144 / 4389
 
 
-def skate_home(step, byte, world_x, stop_at_mark=None):
-    """Play the existing road with the same push, ollie, tuck and brake inputs as a handheld."""
-    braked = set()
-    for _ in range(14000):
+class RideLine:
+    """Controller inputs for taking the cable covers slow or ollieing the fast line."""
+    def __init__(self, fast=False):
+        self.fast = fast
+        self.brake_mark = None
+        self.brake_frames = 0
+
+    def buttons(self, mark, x):
+        if mark >= len(ROUTE):
+            return {'right'}
+        at, kind, width = ROUTE[mark]
+        gap = at - x
+        if kind in ('flag', 'branch'):
+            return {'right', 'down'} if -width-2 <= gap <= 15 else {'right'}
+        if kind == 'cross' and not self.fast:
+            if self.brake_mark != mark and 0 <= gap <= 20:
+                self.brake_mark = mark
+                self.brake_frames = 9
+            if self.brake_frames:
+                self.brake_frames -= 1
+                return {'left'}
+            # Coast into the hump at the reduced speed, then push away.
+            if self.brake_mark == mark and gap >= -4:
+                return set()
+            return {'right'}
+        release = -12 if width >= 40 else 4
+        return {'right', 'a'} if release <= gap <= 18 else {'right'}
+
+
+def skate_home(step, byte, world_x, stop_at_mark=None, fast=False):
+    line = RideLine(fast)
+    for _ in range(7000):
         state, mark = byte('chapter_state'), byte('mark')
         if stop_at_mark is not None and mark >= stop_at_mark:
             step(4)  # Let the crossing and its journal commit finish on screen.
@@ -31,19 +59,7 @@ def skate_home(step, byte, world_x, stop_at_mark=None):
             step(1)
             continue
         assert state == 1, ('unexpected ride state', state, mark, world_x())
-        buttons = ['right']
-        if mark < len(ROUTE):
-            at, kind, width = ROUTE[mark]
-            gap = at - world_x()
-            if kind in ('grate', 'log') and -8 <= gap <= 18:
-                buttons.append('a')
-            if kind in ('flag', 'branch') and -width-2 <= gap <= 9:
-                buttons.append('down')
-            if kind == 'cross' and 0 <= gap <= 22 and mark not in braked:
-                step(10, 'left')
-                braked.add(mark)
-                continue
-        step(1, *buttons)
+        step(1, *line.buttons(mark, world_x()))
     raise AssertionError('ride did not reach the handoff')
 
 
@@ -99,8 +115,8 @@ class Run:
         self.step(270)
         self.page(MAIN)
 
-    def ride(self, mark=None):
-        skate_home(self.step, self.byte, lambda: self.word('world_x'), mark)
+    def ride(self, mark=None, fast=False):
+        skate_home(self.step, self.byte, lambda: self.word('world_x'), mark, fast)
 
     def pause_and_exit(self):
         self.press('start')
@@ -196,7 +212,9 @@ def two_slots(run):
 
     run.manage(0); run.press('a')
     assert run.byte('mark') == 0
+    began = run.g.frame_count
     run.ride()
+    slow_frames = run.g.frame_count - began
     run.press('start')
     assert run.byte('chapter_state') == 9 and run.byte('mind_room') == 0
     while run.word('mind_x') < 86: run.step(1, 'right')
@@ -213,7 +231,10 @@ def two_slots(run):
     run.track_list(0); run.page(LIST, 1)
     run.press('up'); run.press('a')
     assert run.byte('mark') == 0 and run.word('world_x') == 34
-    run.ride()
+    began = run.g.frame_count
+    run.ride(fast=True)
+    fast_frames = run.g.frame_count - began
+    assert slow_frames - fast_frames > 120, (slow_frames, fast_frames)
     run.press('b')
     run.page(LIST, 1)  # The handoff's second exit leads straight to the unlocked next track.
     after_replay = run.restart()
@@ -224,6 +245,83 @@ def two_slots(run):
     run.track_list(1); run.page(LIST, 0); run.press('down'); run.press('a'); run.page(LIST, 1)
     assert original[0x80:0xc0] == advanced[0x80:0xc0] == slot_two
     return advanced
+
+
+def v3_ride_battery():
+    battery = bytearray(b'\xff' * 8192)
+    for slot, mark in enumerate((9, 22)):
+        # Slot 1 in town, Slot 2 at the last checkpoint of the original course.
+        record = bytearray(b'MX\x03\x07\x00\x00')
+        record += bytes([39, 0, 0, 0, 116, slot, 0, mark, 1])
+        record += crc_hqx(record[1:], 0xffff).to_bytes(2, 'little')
+        start = 0x40 + slot * 64
+        battery[start:start+17] = record
+    return bytes(battery)
+
+
+def migrated_ride(run, original):
+    run.title()
+    for slot, expected in enumerate((15, 35)):
+        run.manage(slot); run.press('a')
+        at, _, width = ROUTE[expected-1]
+        assert run.byte('mark') == expected and run.word('world_x') == at+width+3
+        run.ride(expected+1)
+        run.pause_and_exit()
+    written = run.restart()
+    for slot, next_mark in enumerate((16, 36)):
+        start = 0x40 + slot*64
+        assert written[start:start+17] == original[start:start+17]
+        assert written[start+32:start+35] == b'MX\x04'
+        assert written[start+45] == next_mark
+    return written
+
+
+def interrupted_migration(run, interrupted_slot):
+    run.title()
+    for slot, old_mark in enumerate((15, 35)):
+        run.manage(slot); run.press('a')
+        expected = old_mark if slot == interrupted_slot else old_mark+1
+        assert run.byte('mark') == expected
+        run.pause_and_exit()
+
+
+def missed_inputs(run):
+    """Miss a drain, overhead line, cable and wide jump, then recover each from the road."""
+    run.title(); run.press('a'); run.press('a')
+    # Re-press A four frames before touchdown, then release it. The buffered
+    # edge should launch the next ollie without a second airborne jump.
+    run.step(1, 'a'); run.step(18)
+    descent = run.byte('shown_y')
+    run.step(1, 'a'); run.step(2)
+    nearly_down = run.byte('shown_y')
+    run.step(8)
+    assert descent < nearly_down and run.byte('shown_y') < descent
+    run.step(30)
+    line = RideLine(fast=True)
+    failed = {}
+    short_pop = False
+    for _ in range(2000):
+        mark, state, x = run.byte('mark'), run.byte('chapter_state'), run.word('world_x')
+        if mark >= 6:
+            break
+        if state == 3:
+            failed.setdefault(mark, run.g.frame_count)
+            buttons = {'a'} if run.g.frame_count-failed[mark] == 9 else set()
+        elif state == 4:
+            assert run.g.frame_count-failed[mark] < 70
+            buttons = set()
+        else:
+            assert state == 1
+            buttons = line.buttons(mark, x)
+            if mark in (0,1,2) and mark not in failed:
+                buttons = {'right'}
+            if mark == 5 and mark not in failed:
+                buttons = {'right'}
+                if not short_pop and x >= ROUTE[mark][0]-16:
+                    buttons.add('a')
+                    short_pop = True
+        run.step(1, *buttons)
+    assert run.byte('mark') == 6 and set(failed) == {0,1,2,5} and short_pop
 
 
 def legacy_record(serial, room, x, flags, y):
@@ -269,6 +367,13 @@ def main():
         for key in ('a','start'):
             test('held-skip-'+key, timing, key)
         battery = test('two-slots-checkpoints-locks-and-replay', two_slots)
+        test('ride-failures-and-quick-retries', missed_inputs)
+        v3 = v3_ride_battery()
+        migrated = test('v3-town-and-last-checkpoint', migrated_ride, v3, battery=v3)
+        for slot in (0, 1):
+            damaged = bytearray(migrated)
+            damaged[0x60 + slot*64] = 0  # A power cut between the body write and commit marker.
+            test('interrupted-v4-slot-'+str(slot+1), interrupted_migration, slot, battery=damaged)
         for complete in (False, True):
             old = bytearray(b'\xff' * 8192)
             old[:14] = legacy_record(65535, 0, 39, 0, 116)
