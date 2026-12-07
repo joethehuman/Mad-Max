@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+sdk="$HOME/Library/Application Support/modretro-chromatic/toolchain/.local"
+py="$sdk/pyboy-venv/bin/python"
+ase=${ASEPRITE:-/Applications/Aseprite.app/Contents/MacOS/aseprite}
+mkdir -p build/gen
+"$py" -B tools/prepare.py
+# Editable .aseprite files are the artwork of record. Lua art recipes are for re-authoring only.
+"$ase" -b art/Max-FINAL-All-Poses.ase --save-as build/final-atlas.png
+"$ase" -b 'art/Wheel shadow.aseprite' --save-as build/shadow.png
+"$ase" -b art/Hawkins.aseprite --save-as build/ride.png
+"$ase" -b 'art/Campaign.aseprite' --save-as build/title.png
+"$ase" -b 'art/Side B.aseprite' --save-as build/other.png
+"$ase" -b 'art/The Fourth Chime.aseprite' --sheet build/rise.png --sheet-columns 5 --data build/rise.json --format json-array
+(cd build/gen && "$py" -B ../../tools/sprites.py)
+"$py" -B tools/pack.py
+"$py" -B tools/mindart.py
+./link.sh

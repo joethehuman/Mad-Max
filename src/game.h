@@ -1,0 +1,15 @@
+#ifndef LAST_BELL_H
+#define LAST_BELL_H
+#include <gb/gb.h>
+#include <gb/cgb.h>
+#include <stdint.h>
+typedef struct {uint8_t bank,count,ax,ay; const uint8_t *part,*tile;} Pose;
+typedef struct {uint8_t bank,ticks; const uint8_t *data;} Shot;
+extern const Pose poses[50];
+extern const uint16_t pal[],title_pal[],rise_pal[],other_pal[];
+extern const Shot title_shots[],rise_shots[],other_shots[];
+extern const uint8_t *const road_banks[];
+extern const uint16_t *const sunsets[];
+extern const char glyphs[];
+extern const uint8_t font[];
+#endif

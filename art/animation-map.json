@@ -1,0 +1,861 @@
+{
+  "count": 50,
+  "cell": [
+    32,
+    40
+  ],
+  "flip_for_left": true,
+  "air_motion": "Engine applies root motion; preserve the frame grid.",
+  "frames": [
+    {
+      "action": "Idle",
+      "frame": "Breathe 1",
+      "rect": [
+        0,
+        0,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 10,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Idle",
+      "frame": "Breathe 2",
+      "rect": [
+        32,
+        0,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 10,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Idle",
+      "frame": "Breathe 3",
+      "rect": [
+        64,
+        0,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 9,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Idle",
+      "frame": "Breathe 4",
+      "rect": [
+        96,
+        0,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 10,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Walk",
+      "frame": "Step 1",
+      "rect": [
+        0,
+        40,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 7,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Walk",
+      "frame": "Step 2",
+      "rect": [
+        32,
+        40,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 7,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Walk",
+      "frame": "Step 3",
+      "rect": [
+        64,
+        40,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 7,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Walk",
+      "frame": "Step 4",
+      "rect": [
+        96,
+        40,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 7,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Walk",
+      "frame": "Step 5",
+      "rect": [
+        128,
+        40,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 7,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Walk",
+      "frame": "Step 6",
+      "rect": [
+        160,
+        40,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 7,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Walk",
+      "frame": "Step 7",
+      "rect": [
+        192,
+        40,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 7,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Walk",
+      "frame": "Step 8",
+      "rect": [
+        224,
+        40,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 7,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Run",
+      "frame": "Stride 1",
+      "rect": [
+        0,
+        80,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Run",
+      "frame": "Stride 2",
+      "rect": [
+        32,
+        80,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Run",
+      "frame": "Stride 3",
+      "rect": [
+        64,
+        80,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Run",
+      "frame": "Stride 4",
+      "rect": [
+        96,
+        80,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Run",
+      "frame": "Stride 5",
+      "rect": [
+        128,
+        80,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Run",
+      "frame": "Stride 6",
+      "rect": [
+        160,
+        80,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Run",
+      "frame": "Stride 7",
+      "rect": [
+        192,
+        80,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": true,
+      "facing": "right"
+    },
+    {
+      "action": "Jump & land",
+      "frame": "Load",
+      "rect": [
+        0,
+        120,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 4,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Jump & land",
+      "frame": "Takeoff",
+      "rect": [
+        32,
+        120,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Jump & land",
+      "frame": "Rise",
+      "rect": [
+        64,
+        120,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 7,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Jump & land",
+      "frame": "Apex",
+      "rect": [
+        96,
+        120,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Jump & land",
+      "frame": "Fall",
+      "rect": [
+        128,
+        120,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 6,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Jump & land",
+      "frame": "Impact",
+      "rect": [
+        160,
+        120,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Jump & land",
+      "frame": "Stand",
+      "rect": [
+        192,
+        120,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Turn & brake",
+      "frame": "Plant",
+      "rect": [
+        0,
+        160,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 4,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Turn & brake",
+      "frame": "Brake",
+      "rect": [
+        32,
+        160,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Duck & slide",
+      "frame": "Duck",
+      "rect": [
+        0,
+        200,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 4,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Duck & slide",
+      "frame": "Hold",
+      "rect": [
+        32,
+        200,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 6,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Duck & slide",
+      "frame": "Slide",
+      "rect": [
+        64,
+        200,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 10,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Duck & slide",
+      "frame": "Rise",
+      "rect": [
+        96,
+        200,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Puzzle use",
+      "frame": "Ready",
+      "rect": [
+        0,
+        240,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Puzzle use",
+      "frame": "Reach",
+      "rect": [
+        32,
+        240,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 6,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Puzzle use",
+      "frame": "Use",
+      "rect": [
+        64,
+        240,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 8,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Puzzle use",
+      "frame": "Release",
+      "rect": [
+        96,
+        240,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 6,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Ledge & climb",
+      "frame": "Hang",
+      "rect": [
+        0,
+        280,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 8,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Ledge & climb",
+      "frame": "Brace",
+      "rect": [
+        32,
+        280,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 6,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Ledge & climb",
+      "frame": "Pull",
+      "rect": [
+        64,
+        280,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Ledge & climb",
+      "frame": "Crest",
+      "rect": [
+        96,
+        280,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 4,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Stumble & get up",
+      "frame": "Recoil",
+      "rect": [
+        0,
+        320,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Stumble & get up",
+      "frame": "Down",
+      "rect": [
+        32,
+        320,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 12,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Stumble & get up",
+      "frame": "Rise",
+      "rect": [
+        64,
+        320,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 7,
+      "anchor": [
+        16,
+        36
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Skateboard",
+      "frame": "Coast",
+      "rect": [
+        0,
+        360,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 8,
+      "anchor": [
+        16,
+        39
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Skateboard",
+      "frame": "Push",
+      "rect": [
+        32,
+        360,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        39
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Skateboard",
+      "frame": "Extend",
+      "rect": [
+        64,
+        360,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 5,
+      "anchor": [
+        16,
+        39
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Skateboard",
+      "frame": "Settle",
+      "rect": [
+        96,
+        360,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 8,
+      "anchor": [
+        16,
+        39
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Skateboard",
+      "frame": "Load",
+      "rect": [
+        128,
+        360,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 6,
+      "anchor": [
+        16,
+        39
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Skateboard",
+      "frame": "Ollie",
+      "rect": [
+        160,
+        360,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 8,
+      "anchor": [
+        16,
+        39
+      ],
+      "loop": false,
+      "facing": "right"
+    },
+    {
+      "action": "Skateboard",
+      "frame": "Brake",
+      "rect": [
+        192,
+        360,
+        32,
+        40
+      ],
+      "duration_frames_60hz": 7,
+      "anchor": [
+        16,
+        39
+      ],
+      "loop": false,
+      "facing": "right"
+    }
+  ]
+}

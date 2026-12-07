@@ -1,0 +1,1 @@
+{"version": 1, "rom": "mad-max.gbc", "colorCorrection": "default", "customControls": {"a": ["z", "j"], "b": ["x", "k"], "start": ["Enter"], "select": ["Shift"], "up": ["ArrowUp", "w"], "down": ["ArrowDown", "s"], "left": ["ArrowLeft", "a"], "right": ["ArrowRight", "d"]}}
