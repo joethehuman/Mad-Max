@@ -48,30 +48,45 @@ local arch={40,62,39,53,41,44,46,35,53,28,65,23,77,21,88,22,99,26,108,33,114,42,
 path(arch,ink,6);path(arch,slate,4);path(arch,aqua,1)
 path({42,53,44,44,50,35,57,30,65,27},teal,1)
 path({92,26,103,32,110,40,113,48},night,2)
-path({44,72,44,82,39,87,32,87,28,83,28,77,30,74,33,74,35,77,34,83,34,89,40,94,47,95,51,92},teal,2)
-path({118,68,123,77,124,84,121,88,114,89,108,85,107,77},aqua)
+local cord={43,74,43,78,42,80,40,83,39,85,40,88,42,91,44,92,46,92,49,90,50,87,51,85,54,85}
+path(cord,teal,2);path(cord,aqua)
 layer("Portable cassette player")
-poly({50,46,94,36,107,43,107,82,99,91,56,98,50,93},ink)
-poly({53,47,93,38,104,43,96,49,55,57},aqua)
-poly({55,53,96,45,96,86,55,94},teal)
-poly({96,46,104,42,104,81,96,87},slate)
-path({96,47,96,85,56,93},night,2);ln(53,50,94,41,paper)
--- Piano keys, including the red record button.
-for i=0,2 do
-  local x=58+i*8;local y=47-i*2
-  poly({x,y,x+5,y-1,x+8,y+1,x+3,y+3},i==2 and orange or slate)
+-- The front is level. Every depth edge recedes six pixels right and five up.
+local left,right,top,bottom=53,99,48,87
+local dx,dy=6,-5
+local shell={left,top,left+dx,top+dy,right+dx,top+dy,right+dx,bottom+dy,right,bottom,left,bottom}
+poly(shell,ink);loop(shell,ink,2)
+poly({left,top,left+dx,top+dy,right+dx,top+dy,right,top},aqua)
+poly({right,top,right+dx,top+dy,right+dx,bottom+dy,right,bottom},slate)
+box(left,top,right-1,bottom-1,teal)
+ln(left,top,right-1,top,aqua);ln(left,top,left+13,top,paper)
+ln(right,top,right,bottom,night);ln(right,top,right+dx,top+dy,teal)
+ln(left+1,bottom-1,right-1,bottom-1,night)
+-- The long Play key, twin wind keys and red Record key share one lip.
+local function transport(x,w,cap,face,edge)
+  poly({x,43,x+2,41,x+w+2,41,x+w+2,44,x+w,46,x,46},edge)
+  poly({x,43,x+2,41,x+w+2,41,x+w,43},cap)
+  box(x,43,x+w-1,44,face)
 end
-ln(99,59,102,57,aqua);ln(99,62,102,60,aqua);ln(99,65,102,63,aqua)
-local door={57,55,92,48,92,76,57,83}
-poly(door,ink);loop(door,night)
-poly({59,56,90,50,90,74,59,80},aqua)
-poly({61,59,87,54,87,69,61,74},night)
-poly({63,61,85,57,85,66,63,70},slate)
-for _,p in ipairs({{68,65},{80,63}}) do
-  oval(p[1],p[2],3,3,ink);pt(p[1],p[2],paper);pt(p[1]-1,p[2]-2,aqua)
+transport(59,4,aqua,slate,night)
+transport(65,5,paper,teal,ink)
+transport(74,4,aqua,slate,night)
+transport(82,4,aqua,slate,night)
+transport(90,5,gold,orange,night)
+-- Inset door, smoked window and two spindles on a level tape transport.
+box(56,52,95,78,night);box(57,53,94,76,aqua)
+box(60,56,91,72,night);box(61,57,90,70,slate)
+ln(68,67,84,66,night)
+oval(68,63,5,5,night);oval(84,63,3,3,night)
+for _,x in ipairs({68,84}) do
+  oval(x,63,2,2,sand);pt(x,63,ink)
 end
-ln(61,76,87,71,teal);ln(57,86,92,79,orange);ln(57,88,92,81,gold)
-screw(101,78)
+ln(60,75,91,75,teal)
+box(56,80,91,81,orange);ln(56,83,91,83,orange)
+box(94,80,96,83,night);ln(95,80,96,80,slate)
+-- The single lead turns up into a plug seated against the case's left edge.
+box(50,83,54,86,night);box(50,84,53,85,teal)
+ln(50,85,50,86,aqua);ln(51,83,53,83,aqua);ln(53,84,53,85,slate)
 layer("Orange foam headphones")
 for _,p in ipairs({{43,64},{115,60}}) do
   local x,y=p[1],p[2]
@@ -81,6 +96,8 @@ for _,p in ipairs({{43,64},{115,60}}) do
   for j=0,2 do pt(x-2+(j%2),y+1+j*2,rust) end
 end
 path({39,54,41,52,43,52},aqua,2);path({114,49,116,49,118,51},aqua,2)
+-- The molded collar overlaps the foam and the first pixels of the cable.
+ln(42,73,44,73,rust);box(42,74,44,76,teal);ln(42,74,44,74,aqua);ln(43,75,43,76,aqua)
 layer("Board, trucks and wheels")
 for _,p in ipairs({{48,103},{110,97}}) do
   local x,y=p[1],p[2];poly({x-5,y-8,x+3,y-8,x+2,y-3,x-2,y-1},slate)

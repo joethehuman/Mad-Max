@@ -42,14 +42,22 @@ meta=json.loads((BUILD/'rise.json').read_text())['frames']
 frames=[rise.crop((p['frame']['x'],p['frame']['y'],p['frame']['x']+160,p['frame']['y']+144)) for p in meta]
 # Every change uploads to slots which the *currently displayed* map cannot address.
 # The hidden tilemap is patched relative to its own previous contents (two cels ago).
-def opening_tiles(image):
-    # The last four inks are also used for the live lettering on the J-card.
-    swatches = [
-        "202838 303848 485868 80b8b0", "202838 985048 e88058 f8b868",
-        "202838 407078 80b8b0 f8e0b0", "202838 985048 d8b888 f8e0b0",
-        "f8e0b0 d8b888 80b8b0 202838", "f8e0b0 d8b888 407078 786858",
-        "202838 303848 485868 f8e0b0", "202838 303848 407078 80b8b0",
-    ]
+# The last four inks are also used for the live lettering on the J-card.
+MENU_SWATCHES = (
+    "202838 303848 485868 80b8b0", "202838 985048 e88058 f8b868",
+    "202838 407078 80b8b0 f8e0b0", "202838 985048 d8b888 f8e0b0",
+    "f8e0b0 d8b888 80b8b0 202838", "f8e0b0 d8b888 407078 786858",
+    "202838 303848 485868 f8e0b0", "202838 303848 407078 80b8b0",
+)
+# Preserve the original dedication inks when a detail on the card is redrawn.
+DEDICATION_SWATCHES = (
+    "202838 485868 d8b888 303848", "80b8b0 303848 e88058 f8e0b0",
+    "485868 e88058 202838 985048", "485868 202838 80b8b0 303848",
+    "985048 202838 e88058 d8b888", "407078 80b8b0 303848 e88058",
+    "303848 407078 202838 985048", "407078 f8e0b0 202838 80b8b0",
+)
+
+def opening_tiles(image, swatches):
     pals = np.array([color_table([int(c, 16) for c in row.split()]) for row in swatches])
     tiles = []
     for tile in tileviews(image).astype(int):
@@ -84,8 +92,9 @@ def film(name,frames,times):
                 screen[y:y+8,x:x+8]=np.array(bands[(y//8)*4+pal%4])[ix]&248
             expected.append(screen)
         np.savez_compressed(BUILD/'film-reference.npz',frames=expected)
-    elif name in ("title", "liner"):
-        tiles,pals=opening_tiles(frames[0])
+    elif name in ("title", "liner", "dedication"):
+        swatches = DEDICATION_SWATCHES if name == "dedication" else MENU_SWATCHES
+        tiles,pals=opening_tiles(frames[0], swatches)
     else:
         tiles,pals=classify(frames,name=="other")
     registry+=array(name+'_pal',[rgb555(c) for p in pals for c in p],'uint16_t')
