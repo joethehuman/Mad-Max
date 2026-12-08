@@ -1,17 +1,17 @@
 #pragma bank 123
 #include "mind.h"
 #include "tape.h"
+#include "vecna.h"
 #include <string.h>
 
 enum {
     BED_BANK = 124, BOULDER_BANK = 125,
     /* Holly uses the same shared OBJ palette and animation as the playable shaft. */
-    HOLLY_BANK = 96, HOLLY_TILE = 72, HOLLY_OAM = 32, HOLLY_PARTS = 6,
+    HOLLY_TILE = 72, HOLLY_OAM = 32, HOLLY_PARTS = 6,
     WIDTH = 20, HEIGHT = 18, STAGE_ROWS = 3, STAGE_PREP = HEIGHT / STAGE_ROWS,
     MINE_END = 174, BUTTON_DOWN = 84, BED_END = 218,
     PART_FIRST = 145, PART_SECOND = 172, PART_THIRD = 204, BOULDER_END = 329
 };
-extern const uint8_t holly_tiles[];
 extern const uint8_t bedside_reach[], bedside_press[], bedside_release[];
 extern const uint8_t bedside_reel0[], bedside_reel1[], bedside_reel2[], bedside_reel3[];
 extern const uint8_t shaft_listen[], shaft_bright[], shaft_dim[];
@@ -30,17 +30,40 @@ static const BoulderPosition boulder_positions[] = {
 volatile uint8_t tape_shot;
 volatile uint16_t tape_elapsed;
 
+void tape_dim_display(void) NONBANKED {
+    static const uint16_t dark[32] = {0};
+    vsync();
+    blanks();
+    flags();
+    set_bkg_palette(0, 8, dark);
+}
+
+void tape_copy_tile_block(uint16_t address, const uint8_t *data, uint8_t count) NONBANKED {
+    uint16_t source = (uint16_t)data;
+    if (source & 15u) {
+        set_data((uint8_t *)address, data, (uint16_t)count * 16u);
+        return;
+    }
+    uint8_t active = LCDC_REG & LCDCF_ON;
+    if (active && LY_REG < 144) vsync();
+    HDMA1_REG = source >> 8;
+    HDMA2_REG = (uint8_t)source;
+    HDMA3_REG = (address >> 8) & 31u;
+    HDMA4_REG = (uint8_t)address;
+    HDMA5_REG = (count - 1) | (active ? HDMA5F_MODE_HBL : HDMA5F_MODE_GP);
+    /* HALT can pause HBlank DMA. Keep the CPU awake until this bank is safe to switch. */
+    if (active) while (!(HDMA5_REG & 0x80u)) {}
+}
+
 static void load_tiles(const uint8_t *data, uint16_t count) NONBANKED {
-    uint16_t first = count < 128 ? count : 128;
-    if (first) set_data((uint8_t *)0x9000, data, first * 16u);
-    if (count > first) set_data((uint8_t *)0x8800, data + first * 16u, (count - first) * 16u);
+    uint8_t first = count < 128 ? count : 128;
+    if (first) tape_copy_tile_block(0x9000, data, first);
+    if (count > first) tape_copy_tile_block(0x8800, data + (uint16_t)first * 16u, count - first);
 }
 
 static void load_plate(uint8_t bank, const TapePlate *plate, uint8_t actors) NONBANKED {
     uint8_t caller = CURRENT_BANK;
-    DISPLAY_OFF;
-    blanks();
-    flags();
+    tape_dim_display();
     SPRITES_8x8;
     mind_map_count = 0;
     SWITCH_ROM(bank);
@@ -52,15 +75,16 @@ static void load_plate(uint8_t bank, const TapePlate *plate, uint8_t actors) NON
     load_tiles(plate->patterns + low_count * 16u, plate->count - low_count);
     set_bkg_tiles(0, 0, WIDTH, HEIGHT, plate->attrs);
     VBK_REG = 0;
-    set_bkg_palette(0, 8, plate->colors);
     if (actors) {
         set_sprite_palette(0, 8, pal);
-        SWITCH_ROM(HOLLY_BANK);
+        SWITCH_ROM(BANK(holly_tiles));
         set_sprite_data(HOLLY_TILE, 24, holly_tiles);
     }
+    SWITCH_ROM(bank);
+    vsync();
+    set_bkg_palette(0, 8, plate->colors);
     SWITCH_ROM(caller);
     SHOW_BKG;
-    DISPLAY_ON;
 }
 
 static void patch(uint8_t bank, const uint8_t *changes) NONBANKED {
@@ -105,6 +129,17 @@ static void stage_holly(uint8_t x, uint8_t feet, uint8_t frame) {
     }
 }
 
+static void clear_threshold_caption(void) {
+    for (uint8_t i = 0; i < 2 * WIDTH; ++i) {
+        MapWrite *cell = mind_map_writes + i;
+        cell->lo = i < WIDTH ? i : i - WIDTH + 32;
+        cell->hi = 0x9a; /* $9800 + 16 rows */
+        cell->tile = 208; /* Empty letter tile from the shaft's window font. */
+        cell->attr = 15;
+    }
+    mind_map_count = 2 * WIDTH;
+}
+
 static void mine_wall(void) {
     static const uint8_t hands[] = {32, 33, 34, 34, 35};
     uint8_t x = shown_x, y = shown_y;
@@ -112,6 +147,7 @@ static void mine_wall(void) {
     silence();
     /* Keep the extant shaft layout and actor positions from the controller path. */
     HIDE_WIN;
+    clear_threshold_caption();
     for (uint16_t frame = 0; frame < MINE_END; ++frame) {
         tape_elapsed = frame;
         uint8_t pose = frame < 22 ? (frame >> 4) & 3 :
@@ -174,7 +210,8 @@ static void hear_the_tape(void) {
         uint8_t holly_walking = frame >= 112 && frame < 236;
         if (max_walking && !(frame & 1u)) ++max_x;
         if (holly_walking && !(frame & 3u)) ++holly_x;
-        stage_holly(holly_x, 120, holly_walking ? 1 + ((frame >> 3) % 3) : 0);
+        uint8_t holly_step = holly_walking && (frame & 4u);
+        stage_holly(holly_x, 120 - !!holly_step, 0);
         uint8_t pose = max_walking ? 4 + ((frame >> 3) & 7u) : (frame >> 4) & 3;
         draw_max(pose, max_x, 120, 0);
         SHOW_SPRITES;

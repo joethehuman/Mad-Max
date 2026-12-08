@@ -76,7 +76,7 @@ def pack_holly():
 
 
 if __name__ == "__main__":
-    registry = '#pragma bank 96\n#include "vecna.h"\n' + pack_holly()
+    registry = '#pragma bank 96\n#include "vecna.h"\nBANKREF(holly_tiles)\n' + pack_holly()
     entries = []
     for bank, (name, count) in enumerate(zip(NAMES, FRAMES, strict=True), 97):
         key, patterns = pack_plate(name, export(name, count, 160, 144), bank)

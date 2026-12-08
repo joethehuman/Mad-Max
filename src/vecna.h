@@ -18,6 +18,7 @@ typedef struct {
 } MemoryPlate;
 extern const MemoryPlate vecna_plates[];
 extern const uint8_t holly_tiles[];
+BANKREF_EXTERN(holly_tiles)
 
 uint8_t vecna_play(uint8_t resume) BANKED;
 void vecna_draw_threshold(void) BANKED;

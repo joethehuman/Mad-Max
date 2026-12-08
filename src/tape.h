@@ -11,6 +11,11 @@ typedef struct {
 } TapePlate;
 extern const TapePlate bedside_plate, boulders_plate;
 
+/* Hide the old shot during a color LCD transfer without blanking the panel. */
+void tape_dim_display(void) NONBANKED;
+/* Transfer 1–128 aligned patterns. The caller holds the source ROM bank. */
+void tape_copy_tile_block(uint16_t address, const uint8_t *data, uint8_t count) NONBANKED;
+
 /* Called directly from the lit Chapter 5 threshold. Leaves the cassette playing. */
 void tape_handoff(void) BANKED;
 void tape_music_begin(void) BANKED;
