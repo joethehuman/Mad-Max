@@ -4,6 +4,7 @@ import hashlib,json,os,re,shutil,subprocess,tempfile
 import numpy as np
 from PIL import Image
 from pyboy import PyBoy
+from pyboy_pcm import pcm as current_pcm
 from coherence import Coherence
 from prepare import ROOT,ROUTE
 from openingplay import dedication_visible, RideLine, MAIN, NEW
@@ -23,7 +24,7 @@ class Movie:
         self.v=open(Path(temp.name)/(name+'.rgb'),'wb');self.a=open(Path(temp.name)/(name+'.pcm'),'wb')
     def add(self):
         self.v.write(g.screen.ndarray[:,:,:3].tobytes())
-        self.a.write(g.sound.ndarray.tobytes());self.n+=1
+        self.a.write(current_pcm(g).tobytes());self.n+=1
     def save(self):
         self.v.close();self.a.close()
         ff=os.environ.get('FFMPEG') or shutil.which('ffmpeg')
@@ -150,7 +151,7 @@ try:
                 if digest==cemetery_rgb and cemetery_dwell[cel]==1:snap('rise')
                 if cel==len(cemetery_hashes)-3:
                     assert g.memory[0xff22]==0x64, 'fourth-chime thunder did not coincide with the fork'
-                    peak_chime=max(peak_chime,int(np.abs(g.sound.ndarray.astype(int)).max(initial=0)))
+                    peak_chime=max(peak_chime,int(np.abs(current_pcm(g).astype(int)).max(initial=0)))
             elif state==5:
                 last_trance=digest
             elif state==6:

@@ -13,6 +13,7 @@ import wave
 import numpy as np
 from PIL import Image
 from pyboy import PyBoy
+from pyboy_pcm import pcm as current_pcm
 
 from prepare import ROOT
 from late_fixture import seed_ladder
@@ -141,7 +142,7 @@ def play(rom, out, ffmpeg):
                 p.step()
                 image = p.shot()
                 movie.write(image.tobytes())
-                samples = p.game.sound.ndarray.copy()
+                samples = current_pcm(p.game).copy()
                 audio_blocks.append(samples)
                 brightest = max(high for _, high in image.getextrema())
                 assert min(low for low, _ in image.getextrema()) < 245, ("blank white LCD", p.value("tape_shot"),p.word("tape_elapsed"),p.value("run_state"),p.word("run_elapsed"),hex(p.game.memory[0xff40]))
@@ -202,7 +203,7 @@ def play(rom, out, ffmpeg):
             for _ in range(35):
                 p.step()
                 movie.write(p.shot().tobytes())
-                audio_blocks.append(p.game.sound.ndarray.copy())
+                audio_blocks.append(current_pcm(p.game).copy())
             # Reads at a host VBlank can land either side of the game tick.
             # The refined course can take a second VBlank when a new column
             # streams; the score must advance *every completed gameplay tick*.

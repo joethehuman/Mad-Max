@@ -11,6 +11,7 @@ from late_fixture import seed_ladder
 
 import numpy as np
 from pyboy import PyBoy
+from pyboy_pcm import pcm as current_pcm
 
 root = Path(__file__).resolve().parents[1]
 build = root / "build"
@@ -156,7 +157,7 @@ def replay(cart, power_off_at_crossing=False, track_replay=False):
         for frame in range(1540):
             image = game.screen.ndarray[:, :, :3]
             key = image.tobytes()
-            level = int(np.abs(game.sound.ndarray.astype(int)).max(initial=0))
+            level = int(np.abs(current_pcm(game).astype(int)).max(initial=0))
             if phase + 1 < len(schedule) and key == schedule[phase+1][1]:
                 changes.append((schedule[phase][0], phase_start, frame - phase_start))
                 phase += 1
@@ -182,7 +183,7 @@ def replay(cart, power_off_at_crossing=False, track_replay=False):
                 if light == 0:
                     black += 1
             rgb.write(key)
-            pcm.write(game.sound.ndarray.tobytes())
+            pcm.write(current_pcm(game).tobytes())
             volume.append(level)
             # Press A and Start during the held embrace. Neither may skip the cutscene.
             tick(["a", "start"] if frame in (540, 620) else [])
