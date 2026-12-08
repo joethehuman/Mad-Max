@@ -54,7 +54,7 @@ volatile uint16_t run_x, run_gap, run_elapsed;
 static uint16_t view_x, left_col, score_tick;
 static int16_t storm_col, height, lift;
 static uint8_t checkpoint, subpixel, speed, stride, crouch, air, jump_buffer, clipped, age;
-static uint8_t last_prompt, pending_path, hit_row;
+static uint8_t last_prompt, pending_path;
 static uint16_t storm_colors[2][4];
 
 static void rom_read(uint8_t bank, void *dest, const void *source, uint16_t count) NONBANKED {
@@ -282,11 +282,50 @@ static void tell(const Hazard *h, uint8_t *slot) {
     }
 }
 
+static const RunFork *effects_fork(uint16_t, uint8_t) NAKED;
+
 static void effects(void) {
     uint8_t slot = EFFECT_SLOT;
     int16_t edge = (storm_col + 1) * 8 - (int16_t)view_x;
-    DISABLE_OAM_DMA;
-    for (uint8_t i = EFFECT_SLOT; i != 40; ++i) shadow_OAM[i].y = 0;
+    /* The old indexed clear used 800 T. The same hidden slots need only 128 T
+       unrolled. Keep the cold approach at its original phase; on a teaching
+       frame, share time with effects_fork() before the same OAM publication.
+       Direct stores touch only shadow Y, just like DISABLE_OAM_DMA + the loop. */
+    __asm
+        xor a
+        ldh (__shadow_OAM_base),a
+    _hud_enter::
+        ld (#_shadow_OAM+128),a
+        ld (#_shadow_OAM+132),a
+        ld (#_shadow_OAM+136),a
+        ld (#_shadow_OAM+140),a
+        ld (#_shadow_OAM+144),a
+        ld (#_shadow_OAM+148),a
+        ld (#_shadow_OAM+152),a
+        ld (#_shadow_OAM+156),a
+        ld a,(_run_x+1)
+        cp #4
+        jr nc,late_slots$
+        ld a,(_run_stumble)
+        cp #36
+        jr c,cold_slots$
+        nop
+        jr slots_done$
+    late_slots$:
+        .rept 8
+        nop
+        .endm
+        jr slots_done$
+    cold_slots$:
+        ld c,#37
+    cold_slot_delay$:
+        dec c
+        jr nz,cold_slot_delay$
+        nop
+        nop
+    slots_done$:
+    _hud_end::
+    __endasm;
     if (run_state != CLEAR && run_hazard < course->hazard_count) {
         tell(course->hazards + run_hazard, &slot);
         /* Show the landing sweep while Max is still approaching the gap. */
@@ -300,7 +339,7 @@ static void effects(void) {
             }
         }
     }
-    const RunFork *fork = fork_at(run_x, 55);
+    const RunFork *fork = effects_fork(run_x, 55);
     if (run_state == CHASING && fork && run_x < fork->start && slot <= 38) {
         uint8_t blocked = finale && fork == final_forks + 1;
         int16_t split = (int16_t)fork->start + (blocked ? 4 : 25) - (int16_t)view_x;
@@ -332,12 +371,6 @@ static void prompt(uint8_t id) {
         "HOLD A AT THE EDGE", "LONG GAP: HOLD A", "THE COVER IS GONE", "GROUND GAVE WAY"
     };
     if (id == last_prompt) return;
-    /* A tutorial collision may fall at the very end of its approach hint.
-       The generic filler can wait, but never defer a real next instruction. */
-    if (hit_row) {
-        if (id == KEEP_MOVING) return;
-        hit_row = 0;
-    }
     last_prompt = id;
     line(0, id==CLEARED && !finale ? "THE LIGHT IS HERE..." : lines[id]);
     if (id == PAUSE || (id == CLEARED && !finale) || id == RETRY_FALL || id == RETRY_STORM || id == RETRY_RIDGE) {
@@ -440,7 +473,6 @@ static void reveal_course(void) NONBANKED {
 
 static void approach(uint8_t cinematic, uint8_t retry) {
     static const uint16_t dark[32] = {0};
-    hit_row = 0;
     if (retry) {
         vsync();
         set_bkg_palette(0, 8, dark);
@@ -498,29 +530,12 @@ static void miss(uint8_t reason) {
     prompt(collapse ? RETRY_RIDGE : reason == FALL ? RETRY_FALL : RETRY_STORM);
 }
 
-/* Native window tile indices (space = 208); a ready-made one-row write avoids
-   the variable font scan while live chase rendering is near its frame budget. */
-static void show_hit_row(void) {
-    static const uint8_t tiles[2][20] = {
-        {212, 213, 210, 226, 217, 227, 208, 216, 217, 228, 247, 208, 209, 208, 218, 229, 221, 224, 208, 208}, /* DEBRIS HIT: A JUMP */
-        {227, 231, 213, 213, 224, 208, 216, 217, 228, 247, 208, 212, 223, 231, 222, 208, 212, 229, 211, 219}, /* SWEEP HIT: DOWN DUCK */
-    };
-    /* Both authored sweeps are #1. Debris is #2 on First Run, #0 on Final Run.
-       Later combinations keep their original simultaneous warnings. */
-    if (run_hazard != 1 && run_hazard != (finale ? 0 : 2)) return;
-    if (run_gap <= GAP_CAUGHT) return;  /* This same step is a loss, not recovery. */
-    hit_row = 1;
-    VBK_REG = 0;
-    set_win_tiles(0, 0, 20, 1, tiles[run_hazard == 1]);
-}
-
 static void stumble(void) {
     clipped = 1;
     run_stumble = 72;
     speed = 6;
     run_gap = run_gap > 10u * 32 ? run_gap - 10u * 32 : 0;
     grit(0x42, 0x92);
-    show_hit_row();
 }
 
 static void footwork(uint8_t keys, uint8_t hit) {
@@ -549,10 +564,7 @@ static void footwork(uint8_t keys, uint8_t hit) {
     else if (crouch) cap -= 3;
     if (speed > cap) --speed;
     if (speed < cap && !(age & 1)) ++speed;
-    if (run_stumble && --run_stumble == 40 && hit_row) {
-        hit_row = 0;
-        last_prompt = NO_PROMPT; /* cues() restores the live contextual row. */
-    }
+    if (run_stumble) --run_stumble;
     subpixel += speed;
     run_x += subpixel >> 4;
     subpixel &= 15;
@@ -774,3 +786,5 @@ uint8_t final_run_play(void) BANKED {
 uint8_t final_run_play_from_tape(void) BANKED {
     return play(&final_course, 0, 1);
 }
+
+#include "storm_hit_hud.h"

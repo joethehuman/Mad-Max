@@ -29,6 +29,7 @@ mkdir -p build/gen
 "$py" -B tools/vecnaart.py
 "$py" -B art/first_run.py
 "$py" -B art/final_run.py
+"$py" -B tools/storm_hit_hud.py
 "$py" -B tools/caveart.py
 "$py" -B tools/tapeart.py
 "$py" -B tools/reunionart.py
