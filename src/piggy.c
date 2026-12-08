@@ -192,6 +192,18 @@ static void catwalk_rescue(void) {
         if(x<pit->x && pit->x-x<48u) { x=pit->x-48u; break; }
         if(x>=right && x-right<48u) { x=right+48u; break; }
     }
+    /* Walking back off a newly crossed bridge must not advance Eleven
+       into an encounter she hasn't reached. Bound the refuge itself:
+       the normal wave detector stays live on this and every later tick.
+       Intervals match start_wave(), including the rear entrance. */
+    for(uint8_t i=0;i<wave_count[CATWALK];++i){
+        if((cleared[CATWALK] & (1u<<i)) || (wave_live && i==pig_wave))continue;
+        uint16_t edge=catwalk_waves[i].x, end=edge+144u;
+        if(x>=edge && x<end){
+            if(safe_catwalk_x<edge)x=edge-1u;
+            else if(safe_catwalk_x>=end)x=end;
+        }
+    }
     if(pig_barrier && x>pig_barrier_x-8u)x=pig_barrier_x-8u;
     /* A preceding combat hit protects the heart, not the explanation.
        No fresh damage sound, knockback, or extended grace on this path. */
