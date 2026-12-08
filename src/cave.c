@@ -1,5 +1,9 @@
 #pragma bank 54
 #include "cave.h"
+#include "campaign.h"
+#include "first_run.h"
+#include "vecna.h"
+#include <string.h>
 #include "mind.h"
 #include "tape.h"
 #include "cave_palettes.h"
@@ -147,7 +151,32 @@ static void cave_checkpoint(uint8_t wake) {
         if (t >= 113) mind_face = 0;
         if (t >= 147) pose = 25;
         if (t >= 164) pose = 0;
-        stand(pose, cave_x, CAVE_FLOOR);
+        uint8_t feet=CAVE_FLOOR;
+        /* Only a first clear enters Holly's room. Finish the existing wake
+           in its entrance blocking; standalones still use the centre hold. */
+        if (wake==2 && t>=121) {
+            pose=25;
+            if (t>=130 && t<178) {
+                --cave_x;
+                mind_face=1;
+                pose=4+(((t-130)>>2)&7);
+            } else if (t>=178) {
+                pose=0; mind_face=t<183;
+            }
+            if (cave_x<44) feet+=(44-cave_x)>>2;
+            /* The stone sheet's highest bank-1 tile is 181; the hidden
+               window font (208+) and Holly (OBJ 72+) are disjoint. */
+            if (t==182 || t==184) {
+                uint8_t first = t==182 ? 0 : 24;
+                uint8_t count = first ? strlen(glyphs)-24 : 24;
+                VBK_REG=1;
+                set_bkg_data(208+first,count,font+(uint16_t)first*16);
+                if (first) fill_win_rect(0,0,20,5,15);
+                VBK_REG=0;
+            }
+            if(t==186) vecna_load_holly();
+        }
+        stand(pose, cave_x, feet);
     }
     cave_state = CAVE_CONTROL;
 }
@@ -203,6 +232,6 @@ void cave_play(uint8_t from_opening) BANKED {
 
 void cave_handoff_to_vecna(void) BANKED {
     capture_scene();
-    cave_checkpoint(1);
+    cave_checkpoint(run_choice.new_clear && !dev_mode ? 2 : 1);
     silence();
 }

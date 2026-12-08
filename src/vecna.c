@@ -192,6 +192,24 @@ static void show_room(void) {
     DISPLAY_ON; SHOW_SPRITES;
 }
 
+/* With the incoming CAVE plate all BG patterns are in VRAM bank 0.
+   Stage its font (bank 1), two actors, and window while still dimmed;
+   reveal all three layers at the plate loader's final VBlank. */
+static void match_cave_entry(void) {
+    tape_dim_display(); SPRITES_8x8;
+    mind_map_count=0; mind_mask=0; vecna_view=vecna_feedback=vecna_cel=0;
+    message_top=message_bottom=0;
+    move_win(7,128);
+    set_sprite_palette(0,8,pal);
+    partner_goal(); render(0);
+    vecna_load_plate(&vecna_plates[VECNA_CAVE],0,1);
+    SHOW_BKG; SHOW_WIN; SHOW_SPRITES;
+    /* The old loader exposed its font, then stale OAM, during these
+       three LCD intervals. Display the finished room in those same slots. */
+    vsync(); vsync(); vsync();
+    dark_entry=0;
+}
+
 static void checkpoint(void) {
     save_vecna(vecna_room,vecna_progress,vecna_stop);
 }
@@ -210,7 +228,8 @@ static void enter(uint8_t room, uint8_t x) {
     default: vecna_holly_x=24; break;
     }
     checkpoint();
-    show_room(); partner_goal(); render(0);
+    if (dark_entry==2) match_cave_entry();
+    else { show_room(); partner_goal(); render(0); }
 }
 
 static void hint(void) {
@@ -404,13 +423,14 @@ static uint8_t leave_shaft(void) {
 }
 
 uint8_t vecna_play(uint8_t resume) BANKED {
+    dark_entry=chapter_state==11 ? 2 : 1;
     chapter_state=12; silence();
     const SaveGame *saved=&saves[active_slot];
     uint8_t room=resume?saved->vecna_room:VECNA_CAVE;
     vecna_progress=resume?saved->vecna_progress:0;
     vecna_stop=resume?saved->vecna_stop:0;
     vecna_room=room;
-    paused=locked=0; dark_entry=1;
+    paused=locked=0;
     enter(room,spawns[room]);
     last_keys=joypad();
     for (;;) {
