@@ -102,12 +102,14 @@ static void reveal(uint8_t actors) {
        pressed and released during the transfer. This also lets the player
        see STAND BACK before the shaft motion begins. */
     vsync();
-    /* A and Up mean Check/Use, not travel, on a newly displayed
-       destination.  Sample these at the first fully painted field:
-       their existing levels belong to the outgoing display epoch.  Only
-       a release followed by a fresh edge is a command on the new clue.
-       Leave Back and directional travel under their ordinary rules. */
-    last_keys = (last_keys & ~(J_A|J_UP)) | (joypad() & (J_A|J_UP));
+    /* Give world-changing commands a fresh edge on this displayed
+       destination. B is safe Back in a scope, but in a room it can
+       command Holly and checkpoint a puzzle flag. L/R are physical
+       travel in a room; only in the spyglass do they select a tooth. */
+    uint8_t edge_mask=J_A|J_UP|J_START;
+    if (!vecna_view) edge_mask|=J_B;
+    else if (vecna_view==SPYGLASS) edge_mask|=J_LEFT|J_RIGHT;
+    last_keys=(last_keys&~edge_mask)|(joypad()&edge_mask);
 }
 
 static void swap(uint8_t plate, uint8_t cel) {
@@ -316,7 +318,7 @@ static void enter(uint8_t room, uint8_t x) {
     if (dark_entry==2) match_cave_entry();
     else {
         show_room(); partner_goal();
-        /* draw_party chooses A2's approved rail-side pull/hang pose,
+        /* render chooses the approved rail-side pull/hang pose,
            even on the very first fully presented ladder image. */
         render(0); reveal(1);
     }
