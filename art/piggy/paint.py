@@ -410,33 +410,17 @@ def sprite_art():
         rgba.putdata([colors[v] for v in tile.getdata()])
         art.paste(rgba,((i%8)*24,(i//8)*32))
 
+    # Same hand-authored grid as the editable Aseprite source. Pixel indexes
+    # are transparent, dark outline, rose jacket and cream skin/shoe accents.
+    lines=[r for r in (HERE/'Eleven cels.txt').read_text().splitlines()
+           if r and not r.startswith('#')]
+    assert len(lines)==8*32 and all(len(r)==24 for r in lines)
+
     def eleven(d,i):
-        step = i in (1,2)
-        y = -2 if i==3 else 0
-        d.polygon([(7,28+y),(7,20+y),(6,15+y),(7,9+y),(11,6+y),(15,7+y),
-                   (17,10+y),(16,15+y),(18,18+y),(17,23+y),(16,29+y),(17,31+y),
-                   (13,31+y),(12,27+y),(11,31+y),(7,31+y)],fill=1)
-        d.polygon([(8,10+y),(10,8+y),(14,8+y),(16,11+y),(16,13+y),(14,15+y),(10,14+y)],fill=3)
-        d.line([(9,9+y),(10,8+y),(14,8+y)],fill=2)
-        d.point((14,11+y),fill=1)
-        d.polygon([(9,16+y),(13,16+y),(16,19+y),(15,25+y),(10,25+y),(8,23+y)],fill=2)
-        d.line([(10,17+y),(12,17+y),(12,19+y)],fill=3)
-        d.point((12,21+y),fill=3)
-        if step or i==3:
-            d.rectangle((6,28,18,31),fill=0)
-            d.line([(10,25),(8 if i==2 else 6,30),(11 if i==2 else 8,30)],fill=1,width=2)
-            d.line([(14,25),(16 if i==2 else 18,29),(19 if i==2 else 21,29)],fill=1,width=2)
-            d.point((19 if i==2 else 21,29),3)
-        else:
-            d.point((15,30),3)
-        if i in (4,5,6):
-            arm=15 if i in (4,6) else 18
-            d.line([(13,19),(17,19),(21,arm)],fill=1,width=3)
-            d.line([(14,18),(17,18),(21,arm)],fill=2,width=2)
-            d.line([(21,arm),(22,arm-1)],fill=3,width=2)
-        elif i==7:
-            d.line([(8,17),(4,19),(3,14)],fill=2,width=2)
-            d.point((3,13),3)
+        for y,row in enumerate(lines[i*32:(i+1)*32]):
+            for x,c in enumerate(row):
+                if c!='.':d.point((x,y),fill='.dps'.index(c))
+
     for i in range(8):
         cel(i,0,lambda d,i=i:eleven(d,i))
 
