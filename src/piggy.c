@@ -64,10 +64,12 @@ static const uint8_t response[][7][3] = {
 };
 static const uint8_t final_pressure[][7][3] = {
     {{0,0,0},{0,0,0},{0,0,0},{DOG,0,DOG}},
-    {{0,0,0},{0,0,0},{0,0,0},{THROWER,DOG,DOG},{DOG,THROWER,0},{DOG,THROWER,DOG},{THROWER,DOG,DOG}},
-    {{0,0,0},{BRUTE,0,DOG},{0,0,0},{BRUTE,0,DOG},{BRUTE,DOG,0},{BRUTE,0,DOG}},
+    /* Teach the third cue once mid-classroom. Later gates resolve after their
+       counterattack so the school doesn't repeat the same long reinforcement. */
+    {{0,0,0},{0,0,0},{0,0,0},{THROWER,DOG,DOG},{0,0,0},{0,0,0},{0,0,0}},
+    {{0,0,0},{BRUTE,0,DOG},{0,0,0},{BRUTE,0,DOG},{0,0,0},{0,0,0}},
     {{0,0,0},{0,0,0},{0,0,0},{DOG,THROWER,0}},
-    {{0,0,0},{0,0,0},{BRUTE,THROWER,0},{DOG,THROWER,DOG},{BRUTE,THROWER,0}}
+    {{0,0,0},{0,0,0},{BRUTE,THROWER,0},{0,0,0},{0,0,0}}
 };
 
 typedef struct { uint16_t x; uint8_t span; } Roots;
