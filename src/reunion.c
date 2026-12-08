@@ -88,12 +88,13 @@ static void hold_since(uint16_t started, uint8_t ticks) {
 }
 
 void reunion_play(void) BANKED {
-    DISPLAY_OFF;
-    blanks();
-    flags();
+    /* The last storm frame cuts into a dark plate load, never the LCD-off
+       white field. Only light the fully composed hospital room at VBlank. */
+    tape_dim_display();
     mind_map_count = 0;
     room_patterns();
     upload_cel(reunion_cels, 0);
+    vsync();
     set_bkg_palette(0, 8, reunion_palette);
     SHOW_BKG;
     bedside_age = 0;

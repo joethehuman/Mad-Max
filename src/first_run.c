@@ -16,6 +16,7 @@ enum { NO_MISS, FALL, OVERTAKEN };
 enum { SHARED, UPPER, LOWER };
 enum { RUN_ROWS = 16, STORM_ROWS = 14, ANCHOR = 70, AIR_BUFFER = 6,
        GAP_MAX = 57 * 32, GAP_RETRY = 55 * 32, GAP_CAUGHT = 8 * 32 };
+static void reveal_course(void) NONBANKED;
 enum { ART_BANK = 112, FIRST_MAP_BANK = 113, OBJECT_TILE = 72, EFFECT_SLOT = 32 };
 extern const uint8_t run_patterns[], run_intro_patterns[], run_intro[], run_storm[], run_objects[];
 extern const uint16_t run_palettes[];
@@ -113,7 +114,7 @@ static void prepare_display(uint8_t intro, uint8_t cut) {
 }
 
 static void intro_card(void) {
-    prepare_display(1,0);
+    prepare_display(1,1);
     for (uint8_t y = 0; y < RUN_ROWS; ++y) {
         uint8_t pairs[40], row[20];
         rom_read(ART_BANK, pairs, run_intro + (uint16_t)y * sizeof(pairs), sizeof(pairs));
@@ -130,6 +131,7 @@ static void intro_card(void) {
     move_win(7, 120);
     SHOW_WIN;
     SHOW_SPRITES;
+    reveal_course();
     DISPLAY_ON;
     uint8_t last = joypad();
     for (uint8_t tick = 0; tick < 123; ++tick) {
@@ -412,7 +414,7 @@ static void load_tape_approach(void) NONBANKED {
     SWITCH_ROM(caller);
 }
 
-static void reveal_tape_approach(void) NONBANKED {
+static void reveal_course(void) NONBANKED {
     uint8_t caller = CURRENT_BANK;
     SWITCH_ROM(FINAL_ART_BANK);
     vsync();
@@ -426,7 +428,7 @@ static void approach(uint8_t cinematic, uint8_t retry) {
         vsync();
         set_bkg_palette(0, 8, dark);
         blanks();
-    } else prepare_display(0,cinematic);
+    } else prepare_display(0,1);
     run_x = cinematic ? 24 : course->checkpoints[checkpoint];
     const RunFork *fork = fork_at(run_x, 0);
     if (!fork) run_path = SHARED;
@@ -453,7 +455,6 @@ static void approach(uint8_t cinematic, uint8_t retry) {
         fill_bkg_rect(0, 16, 32, 2, 15);
         VBK_REG = 0;
         fill_bkg_rect(0, 16, 32, 2, 208);
-        reveal_tape_approach();
     } else {
         cues();
         SHOW_WIN;
@@ -465,7 +466,7 @@ static void approach(uint8_t cinematic, uint8_t retry) {
         rom_read(finale ? FINAL_ART_BANK : ART_BANK, colors,
                  finale ? final_palettes : run_palettes, sizeof(colors));
         set_bkg_palette(0, 8, colors);
-    } else DISPLAY_ON;
+    } else { reveal_course(); DISPLAY_ON; }
 }
 
 static void miss(uint8_t reason) {

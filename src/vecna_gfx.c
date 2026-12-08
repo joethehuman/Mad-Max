@@ -1,5 +1,6 @@
 #include "vecna.h"
 #include "mind.h"
+#include "tape.h"
 
 enum { COLS=20, ROWS=16, CELLS=COLS*ROWS };
 
@@ -15,13 +16,13 @@ void vecna_load_plate(const MemoryPlate *plate, uint8_t cel) {
     for (uint8_t i = 0; remaining; ++i) {
         uint8_t count = remaining > 128 ? 128 : remaining;
         VBK_REG = i >> 1;
-        set_bkg_data((i & 1) * 128, count, tiles);
+        tape_copy_tile_block(i & 1 ? 0x8800 : 0x9000, tiles, count);
         tiles += (uint16_t)count*16;
         remaining -= count;
     }
     VBK_REG=0; set_bkg_tiles(0,0,COLS,ROWS,ids);
     VBK_REG=1; set_bkg_tiles(0,0,COLS,ROWS,ids+CELLS);
-    VBK_REG=0; set_bkg_palette(0,8,colors);
+    VBK_REG=0; vsync(); set_bkg_palette(0,8,colors);
     SWITCH_ROM(caller);
 }
 

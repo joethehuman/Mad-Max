@@ -2,6 +2,7 @@
 #include "vecna.h"
 #include "campaign.h"
 #include "mind.h"
+#include "tape.h"
 
 enum { SPYGLASS=VECNA_ROOM_COUNT, DOOR_VIEW, WHEEL_VIEW, RIM_VIEW };
 enum { H_IDLE, H_DOOR, H_BRAKE, H_CLIMB };
@@ -46,8 +47,8 @@ static void feedback(uint8_t frames, const char *top, const char *bottom) {
 }
 
 static void open_plate(uint8_t plate, uint8_t cel) {
-    DISPLAY_OFF;
-    blanks(); flags(); SPRITES_8x8;
+    tape_dim_display();
+    SPRITES_8x8;
     mind_map_count=0; mind_mask=0;
     vecna_load_plate(&vecna_plates[plate],cel);
     font_load();
@@ -407,14 +408,14 @@ uint8_t vecna_play(uint8_t resume) BANKED {
             vsync();
             continue;
         }
-        if (vecna_feedback && !--vecna_feedback) instructions();
-        if (vecna_view) { use_view(hit); vsync(); continue; }
         if (hit&J_START) {
             paused=1; vecna_feedback=0;
             say("START  RESUME","B  SAVE AND TITLE");
             vsync();
             continue;
         }
+        if (vecna_feedback && !--vecna_feedback) instructions();
+        if (vecna_view) { use_view(hit); vsync(); continue; }
         if ((hit&J_B) && at_holly()) hint();
         if (hit&(J_A|(vecna_room==VECNA_LADDER?0:J_UP))) {
             uint8_t room_from=vecna_room;

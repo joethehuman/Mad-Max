@@ -291,7 +291,7 @@ static void enemy_tick(void) {
                 a->x+=dir*(a->kind==GUARD?4:3);
                 if(a->x<(int16_t)start-68) a->x=start-68;
                 if(a->x>(int16_t)pig_barrier_x-14) a->x=pig_barrier_x-14;
-                if(distance(a->x,pig_x)<14 && pig_y>102) damage(LUNGE_HIT,a->left);
+                if(distance(a->x,pig_x)<14 && pig_y>102) damage(LUNGE_HIT,!a->left);
             }
             if(a->timer)break;
             a->action=RECOVER; a->timer=a->kind==GUARD?62:44;
@@ -594,7 +594,7 @@ static const char *first_caption(void) {
 }
 
 static const char *second_caption(void) {
-    if(paused) return "B  SAVE AND TITLE";
+    if(paused) return reach_gym ? "B TITLE / GYM" : pig_shortcut ? "B TITLE / STAIRS" : "B TITLE / RESTART";
     if(failure)return reach_gym?"FROM THE GYM DOORS":"FROM THE LAST DOOR";
     if(storm_done)return "FIRST RUN CONTINUES";
     if(pig_intro)return "INSIDE THE GYM.";
