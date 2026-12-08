@@ -6,7 +6,7 @@
 
 enum { INTRO_NONE, INTRO_HEARD_VECNA, INTRO_SEARCH };
 enum { NO_OBJECT = 255, FULL_HEALTH = 5, GYM_HEALTH = 4, BOSS_X = 112, HALL_SHORTCUT = 209, WEST_DOOR = 1719 };
-enum { LUNGE_HIT = 1, DEBRIS_HIT, ROOT_HIT, SWEEP_HIT, CHAIR_HIT, BLOCKED, EMPTY_SHOVE, CATCH_LATE, GAP_HIT };
+enum { LUNGE_HIT = 1, DEBRIS_HIT, ROOT_HIT, SWEEP_HIT, CHAIR_HIT, BLOCKED, EMPTY_SHOVE, CATCH_LATE, GAP_HIT, GAP_RETURN };
 enum { CUE_JUMP, CUE_SHOVE, CUE_FOCUS, CUE_CATCH, CUE_THROW, CUE_HIT, CUE_DAMAGE, CUE_TELL, CUE_BREAK, CUE_DOOR, CUE_CLANG };
 
 uint8_t pig_room, pig_health, pig_boss_phase, pig_boss_action, pig_boss_ticks, pig_phase_time;
@@ -181,6 +181,38 @@ static void damage(uint8_t cause, uint8_t from_left) {
     if (!pig_health) failure=1;
 }
 
+/* safe_catwalk_x is the last genuinely supported foot, never the far
+   side of a pit crossed below deck. Leave about half a second to react
+   even if the player keeps holding the movement that caused the fall. */
+static void catwalk_rescue(void) {
+    uint16_t x=safe_catwalk_x;
+    const Roots *pit=roots[CATWALK];
+    for(;pit->span;++pit){
+        uint16_t right=pit->x+pit->span;
+        if(x<pit->x && pit->x-x<48u) { x=pit->x-48u; break; }
+        if(x>=right && x-right<48u) { x=right+48u; break; }
+    }
+    /* Walking back off a newly crossed bridge must not advance Eleven
+       into an encounter she hasn't reached. Bound the refuge itself:
+       the normal wave detector stays live on this and every later tick.
+       Intervals match start_wave(), including the rear entrance. */
+    for(uint8_t i=0;i<wave_count[CATWALK];++i){
+        if((cleared[CATWALK] & (1u<<i)) || (wave_live && i==pig_wave))continue;
+        uint16_t edge=catwalk_waves[i].x, end=edge+144u;
+        if(x>=edge && x<end){
+            if(safe_catwalk_x<edge)x=edge-1u;
+            else if(safe_catwalk_x>=end)x=end;
+        }
+    }
+    if(pig_barrier && x>pig_barrier_x-8u)x=pig_barrier_x-8u;
+    /* A preceding combat hit protects the heart, not the explanation.
+       No fresh damage sound, knockback, or extended grace on this path. */
+    if(pig_invincible)hint(GAP_RETURN,122);
+    else damage(GAP_HIT,0);
+    pig_x=safe_catwalk_x=x; fx=x*16; fy=GROUND*16;
+    vy=0; grounded=1; knock=0; jump_buffer=grace=0;
+}
+
 static void move(uint8_t j, uint8_t e) {
     if (e&J_A) jump_buffer=6;
     else if(jump_buffer) --jump_buffer;
@@ -202,6 +234,7 @@ static void move(uint8_t j, uint8_t e) {
     if (fx<min) fx=min;
     if (fx>max) fx=max;
     pig_x=fx>>4;
+    int16_t old_feet=fy;
     fy+=vy;
     if(vy<64) vy+=3;
     uint8_t gap=0;
@@ -211,14 +244,13 @@ static void move(uint8_t j, uint8_t e) {
             if(pig_x>=root->x && pig_x<root->x+root->span){gap=1;break;}
         }
     }
-    if(!gap && fy>=GROUND*16) {
+    if(!gap && fy>=GROUND*16 && (pig_room!=CATWALK || old_feet<=GROUND*16)) {
         fy=GROUND*16; vy=0; grounded=1;
         if(pig_room==CATWALK)safe_catwalk_x=pig_x;
-    }else if(gap)grounded=0;
-    if(fy>=139*16) {
-        damage(GAP_HIT,dir<0);
-        pig_x=safe_catwalk_x; fx=pig_x*16; fy=GROUND*16; vy=0; grounded=1; knock=0;
-    }
+    }else if(pig_room==CATWALK)grounded=0;
+    /* Evaluate from the actual foot position before narrowing to screen Y.
+       Do not keep direction and a signed word compare live together here. */
+    if(pig_room==CATWALK && (uint16_t)fy>=139u*16u)catwalk_rescue();
     pig_y=fy>>4;
     if (pig_room<CATWALK && pig_y>109) {
         const Roots *root=roots[pig_room];
@@ -583,7 +615,7 @@ static const char *first_caption(void) {
     if(message_time) {
         static const char *const messages[]={
             "", "THE LUNGE HIT", "DEBRIS HIT", "THE ROOTS HIT", "THE SWEEP HIT", "THE CHAIR HIT",
-            "GUARD HELD", "SHOVE MISSED", "NOTHING CAUGHT", "THE CATWALK GAVE WAY"
+            "GUARD HELD", "SHOVE MISSED", "NOTHING CAUGHT", "THE CATWALK GAVE WAY", "BACK ON THE CATWALK"
         };
         return messages[pig_cause];
     }
@@ -633,7 +665,7 @@ static const char *second_caption(void) {
     if(message_time) {
         static const char *const fixes[]={
             "", "JUMP OR TAP B EARLY", "FACE IT AND HOLD B", "A JUMP THE ROOTS", "A JUMP THE FLOOR",
-            "FACE IT AND HOLD B", "WAIT FOR RECOVERY", "FACE IT / STEP IN", "HOLD AS IT COMES IN", "HOLD A OVER THE GAP"
+            "FACE IT AND HOLD B", "WAIT FOR RECOVERY", "FACE IT / STEP IN", "HOLD AS IT COMES IN", "HOLD A OVER THE GAP", "HOLD A OVER THE GAP"
         };
         if(pig_room==BALLROOM && pig_cause==BLOCKED && !sweep_again)return "JUMP THEN TAP B";
         return fixes[pig_cause];
