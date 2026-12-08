@@ -11,7 +11,7 @@ static const char *const headings[] = {
     "", "", "NEW GAME", "CONTINUE", "CONTINUE", "TRACK LIST", "TAPE COMPLETE", "ERASE TAPE", "DEVELOPER", "TRACK LIST"
 };
 uint8_t opening_page, opening_cursor;
-static uint8_t last_keys, direct_list;
+static uint8_t last_keys, direct_list, new_from_preview;
 
 static const SaveGame *selected_save(void) { return &saves[active_slot]; }
 static uint8_t next_track(void) { return selected_save()->cleared + 1; }
@@ -155,12 +155,18 @@ void opening_dedication(void) BANKED {
 
 static void back(void) {
     switch (opening_page) {
-    case NEW_SLOT: open_page(MAIN_MENU,0); break;
+    case NEW_SLOT:
+        if (new_from_preview) open_page(TRACK_PREVIEW,0);
+        else open_page(MAIN_MENU,0);
+        break;
     case CONTINUE_SLOT: open_page(MAIN_MENU,direct_list?2:1); break;
     case TRACK_PREVIEW: open_page(MAIN_MENU,2); break;
     case SLOT_MENU: open_page(CONTINUE_SLOT,active_slot); break;
     case DEV_TRACKS: dev_mode=0; active_slot=0; open_page(MAIN_MENU,0); break;
-    case TRACK_LIST: open_page(SLOT_MENU,1); break;
+    case TRACK_LIST:
+        if (direct_list) open_page(CONTINUE_SLOT,active_slot);
+        else open_page(SLOT_MENU,1);
+        break;
     case BUILD_END: open_page(MAIN_MENU,1); break;
     case ERASE_SLOT: open_page(NEW_SLOT,active_slot); break;
     }
@@ -169,6 +175,7 @@ static void back(void) {
 static uint8_t choose(void) {
     switch (opening_page) {
     case MAIN_MENU:
+        new_from_preview=0;
         direct_list=opening_cursor==2;
         if (direct_list && !saves[0].occupied && !saves[1].occupied) {open_page(TRACK_PREVIEW,0);break;}
         if (opening_cursor) {
@@ -191,10 +198,17 @@ static uint8_t choose(void) {
         else {campaign_resume=1; return resume_track();}
         break;
     case TRACK_PREVIEW:
-        if (!opening_cursor) open_page(NEW_SLOT,0);
+        if (!opening_cursor) {new_from_preview=1;open_page(NEW_SLOT,0);}
         break;
     case DEV_TRACKS: case TRACK_LIST:
-        if (playable(opening_cursor+1)) { if (opening_page==DEV_TRACKS) dev_slot(opening_cursor+1); return opening_cursor+1; }
+        if (playable(opening_cursor+1)) {
+            const uint8_t track=opening_cursor+1;
+            if (opening_page==DEV_TRACKS) dev_slot(track);
+            // The newest track opens its saved checkpoint regardless of which
+            // menu reached it. Replays always begin at the start of the track.
+            else if (!cleared(track)) campaign_resume=1;
+            return track;
+        }
         break;
     case BUILD_END: open_page(TRACK_LIST,track_cursor()); break;
     case ERASE_SLOT:
@@ -206,6 +220,7 @@ static uint8_t choose(void) {
 
 uint8_t opening_menu(uint8_t first_page) BANKED {
     mind_face=0; silence(); campaign_resume=0;
+    direct_list=new_from_preview=0;
     if (dev_mode) {active_slot=0;dev_mode=0;first_page=MAIN_MENU;}
     uint8_t cursor=0;
     if (first_page==MAIN_MENU) cursor=saves[0].occupied || saves[1].occupied;
