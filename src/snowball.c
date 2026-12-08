@@ -60,19 +60,19 @@ static void pulse(uint8_t channel, uint16_t pitch, uint8_t envelope) {
     }
 }
 
-void snowball_radio(uint8_t frame) BANKED {
+void snowball_radio(uint16_t frame) BANKED {
     switch (frame) {
     case 1: silence(); grit(0x32,0x53); break;
     case 6: pulse(2,1357,0x52); break;
     case 12: pulse(2,1442,0x61); break;
     case 20: pulse(2,1293,0x42); break;
-    case 44: grit(0x23,0x42); break;
-    case 47: pulse(2,1180,0x51); break;
-    case 52: pulse(2,1293,0x62); break;
-    case 60: pulse(2,1230,0x52); break;
-    case 68: pulse(2,1180,0x42); grit(0x31,0x33); break;
-    case 77: grit(0x23,0x54); break;
-    case 90: grit(0x14,0x63); break;
+    case RADIO_REPLY-1: grit(0x23,0x42); break;
+    case RADIO_REPLY+2: pulse(2,1180,0x51); break;
+    case RADIO_REPLY+7: pulse(2,1293,0x62); break;
+    case RADIO_REPLY+15: pulse(2,1230,0x52); break;
+    case RADIO_REPLY+23: pulse(2,1180,0x42); grit(0x31,0x33); break;
+    case RADIO_CUT-6: grit(0x23,0x54); break;
+    case RADIO_CUT+4: grit(0x14,0x63); break;
     }
 }
 
@@ -106,7 +106,7 @@ static uint8_t light_at(uint16_t tick) {
     return 3;
 }
 
-void snowball_film(void) BANKED {
+void snowball_film(uint8_t return_mode) BANKED {
     static const uint16_t black[32]={0};
     vsync();
     blanks();
@@ -126,7 +126,7 @@ void snowball_film(void) BANKED {
         if (tick==VECNA_LINE) caption_tiles();
         if (tick==TITLE_AT-42) {
             HIDE_WIN;
-            title_rows(2);
+            if (!return_mode) title_rows(2);
         }
         draw_max(pose,136-(travel>>1),88+(travel>>2),0);
         uint8_t next=light_at(tick);
@@ -140,10 +140,18 @@ void snowball_film(void) BANKED {
         film_audio(tick);
     }
     vsync();
-    HIDE_SPRITES;
-    DISABLE_OAM_DMA;
-    LCDC_REG|=LCDCF_BG9C00;
-    set_bkg_palette(0,1,snow_bg_pal+32u*TITLE_LIGHT);
+    if (return_mode) {
+        /* The dance really happened; the selected tape ends here. Keep Max and
+           the actual gym visible instead of announcing a chapter we will not play. */
+        line(0,"TRACK 02 COMPLETE");
+        line(1,return_mode==2?"RETURNING TO TITLE":"BACK TO TRACK LIST");
+        SHOW_WIN;
+    } else {
+        HIDE_SPRITES;
+        DISABLE_OAM_DMA;
+        LCDC_REG|=LCDCF_BG9C00;
+        set_bkg_palette(0,1,snow_bg_pal+32u*TITLE_LIGHT);
+    }
     snow_frame=TITLE_LIGHT+1;
     film_audio(TITLE_AT);
     for (uint8_t i=0; i<TITLE_HOLD; ++i) vsync();

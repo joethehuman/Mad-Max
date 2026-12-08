@@ -45,7 +45,7 @@ SHAFT_CAPTIONS = {
     0: "",
     1: "MAX: I HEAR IT.", 2: "MAX: I HEAR IT.",
     3: "MAX: I HEAR IT.", 4: "MAX: I HEAR IT.",
-    5: "HOLLY: GO, MAX.",
+    5: "HOLLY: I'LL STAY.",
 }
 CAPTION_ROW, CAPTION_PALETTE = 17, 3
 

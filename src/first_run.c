@@ -1,6 +1,7 @@
 #pragma bank 111
 #include "first_run.h"
 #include "campaign.h"
+void piggy_release_recap(void) BANKED; /* Narrative renderer, no combat engine. */
 #include "mind.h"
 #include "tape.h"
 #include <string.h>
@@ -16,9 +17,9 @@ enum { NO_MISS, FALL, OVERTAKEN };
 enum { SHARED, UPPER, LOWER };
 enum { RUN_ROWS = 16, STORM_ROWS = 14, ANCHOR = 70, AIR_BUFFER = 6,
        GAP_MAX = 57 * 32, GAP_RETRY = 55 * 32, GAP_CAUGHT = 8 * 32 };
-static void reveal_course(void) NONBANKED;
+static void reveal_course(uint8_t from_gym) NONBANKED;
 enum { ART_BANK = 112, FIRST_MAP_BANK = 113, OBJECT_TILE = 72, EFFECT_SLOT = 32 };
-extern const uint8_t run_patterns[], run_intro_patterns[], run_intro[], run_storm[], run_objects[];
+extern const uint8_t run_patterns[], run_storm[], run_objects[];
 extern const uint16_t run_palettes[];
 extern const uint8_t run_map113[], run_map114[], run_map115[], run_map116[], run_map117[];
 extern const uint8_t final_patterns[], final_storm[], final_map121[], final_map122[];
@@ -75,7 +76,7 @@ static void rom_read(uint8_t bank, void *dest, const void *source, uint16_t coun
     SWITCH_ROM(caller);
 }
 
-static void load_art(uint8_t intro, uint8_t cut) NONBANKED {
+static void load_art(uint8_t cut) NONBANKED {
     uint8_t caller = CURRENT_BANK;
     const uint8_t *patterns = finale ? final_patterns : run_patterns;
     const uint16_t *colors = finale ? final_palettes : run_palettes;
@@ -83,9 +84,7 @@ static void load_art(uint8_t intro, uint8_t cut) NONBANKED {
     uint8_t upper_tiles = (finale ? FINAL_TILES : RUN_TILES) - 256u;
     SWITCH_ROM(bank);
     VBK_REG = 0;
-    if (intro) {
-        set_bkg_data(0, RUN_INTRO_TILES, run_intro_patterns);
-    } else if (finale) {
+    if (finale) {
         tape_copy_tile_block(0x9000, patterns, 128);
         tape_copy_tile_block(0x8800, patterns + 128u * 16u, 128);
         VBK_REG = 1;
@@ -109,7 +108,10 @@ static void load_art(uint8_t intro, uint8_t cut) NONBANKED {
     storm_colors[1][3] = RGB(31, 17, 13);
 }
 
-static void prepare_display(uint8_t intro, uint8_t cut) {
+/* In a standalone First Run the recap's signed font occupies VRAM1 $8d00+.
+   The storm's bank-1 unsigned tiles start at $8000 and must not reach it. */
+typedef char recap_preserves_font[(RUN_TILES - 256u <= 208u) ? 1 : -1];
+static void prepare_display(uint8_t cut, uint8_t from_gym) {
     if (cut) tape_dim_display();
     else {
         DISPLAY_OFF;
@@ -118,39 +120,13 @@ static void prepare_display(uint8_t intro, uint8_t cut) {
     }
     SPRITES_8x8;
     mind_face = mind_map_count = mind_vblank_overrun = mind_map_peak = 0;
-    set_sprite_palette(0, 8, pal);
-    load_art(intro, cut);
-    font_load();
+    if(!from_gym)set_sprite_palette(0,8,pal);
+    load_art(cut);
+    /* The gym has already loaded this same bank-1 font and window ink;
+       First Run's bank-1 pattern range ends below it. Load neither twice.
+       Publish the new OBJ colors atomically with the runner below. */
+    if(!from_gym)font_load();
     SHOW_BKG;
-}
-
-static void intro_card(void) {
-    prepare_display(1,1);
-    for (uint8_t y = 0; y < RUN_ROWS; ++y) {
-        uint8_t pairs[40], row[20];
-        rom_read(ART_BANK, pairs, run_intro + (uint16_t)y * sizeof(pairs), sizeof(pairs));
-        for (uint8_t x = 0; x < 20; ++x) row[x] = pairs[2 * x];
-        set_bkg_tiles(0, y, 20, 1, row);
-        VBK_REG = 1;
-        for (uint8_t x = 0; x < 20; ++x) row[x] = pairs[2 * x + 1];
-        set_bkg_tiles(0, y, 20, 1, row);
-        VBK_REG = 0;
-    }
-    line(0, "ELEVEN: RUN MAX!");
-    line(1, "");
-    line(2, "");
-    move_win(7, 120);
-    SHOW_WIN;
-    SHOW_SPRITES;
-    reveal_course();
-    DISPLAY_ON;
-    uint8_t last = joypad();
-    for (uint8_t tick = 0; tick < 123; ++tick) {
-        uint8_t keys = joypad();
-        if (tick >= 36 && ((keys & ~last) & (J_A | J_START | J_RIGHT))) break;
-        last = keys;
-        draw_max(tick < 72 ? 1 : 26, 101, 108, 0);
-    }
 }
 
 static const RunFork *fork_at(uint16_t x, uint8_t lookahead) {
@@ -456,21 +432,29 @@ static void load_tape_approach(void) NONBANKED {
     SWITCH_ROM(caller);
 }
 
-static void reveal_course(void) NONBANKED {
+static void reveal_course(uint8_t from_gym) NONBANKED {
     uint8_t caller = CURRENT_BANK;
+    if(from_gym){
+        /* Replace the normal reveal wait with a real runner OAM commit.
+           The gym has a different OBJ palette, sprite map and bank. Hidden
+           until this same VBlank publishes the runner and its own palette. */
+        HIDE_SPRITES;
+        draw_max(12, run_x-view_x, floor_at(run_x,run_path), view_x);
+        set_sprite_palette(0,8,pal);
+    }else vsync();
     SWITCH_ROM(finale ? FINAL_ART_BANK : ART_BANK);
-    vsync();
     set_bkg_palette(0, 8, finale ? final_palettes : run_palettes);
+    if(from_gym)SHOW_SPRITES;
     SWITCH_ROM(caller);
 }
 
-static void approach(uint8_t cinematic, uint8_t retry) {
+static void approach(uint8_t cinematic, uint8_t retry, uint8_t from_gym) {
     static const uint16_t dark[32] = {0};
     if (retry) {
         vsync();
         set_bkg_palette(0, 8, dark);
         blanks();
-    } else prepare_display(0,1);
+    } else prepare_display(1,from_gym);
     pending_path = SHARED;  /* No fork input from an earlier attempt. */
     run_x = run_state==CLEAR ? course->finish : cinematic ? 24 : course->checkpoints[checkpoint];
     const RunFork *fork = fork_at(run_x, 0);
@@ -501,7 +485,7 @@ static void approach(uint8_t cinematic, uint8_t retry) {
     } else {
         if(run_state==CLEAR)prompt(CLEARED);else cues();
         SHOW_WIN;
-        SHOW_SPRITES;
+        if(!from_gym)SHOW_SPRITES;
     }
     if (retry) {
         uint16_t colors[32];
@@ -509,7 +493,7 @@ static void approach(uint8_t cinematic, uint8_t retry) {
         rom_read(finale ? FINAL_ART_BANK : ART_BANK, colors,
                  finale ? final_palettes : run_palettes, sizeof(colors));
         set_bkg_palette(0, 8, colors);
-    } else { reveal_course(); DISPLAY_ON; }
+    } else { reveal_course(from_gym); DISPLAY_ON; }
 }
 
 static void miss(uint8_t reason) {
@@ -696,12 +680,12 @@ static uint8_t play(const RunCourse *selected, uint8_t snow_ball_intro, uint8_t 
         else silence();
     }
     run_state = SNOW_BALL;
-    if (snow_ball_intro==1) intro_card();
+    if (snow_ball_intro==1) piggy_release_recap();
     run_path = SHARED;
     run_fail = checkpoint = 0;
     run_elapsed = score_tick = 0;
     run_state = snow_ball_intro==2 ? CLEAR : from_tape ? TAPE_LEAD : CHASING;
-    approach(from_tape, 0);
+    approach(from_tape, 0, snow_ball_intro==1);
     if (from_tape) tape_lead_in();
     uint8_t last = joypad();
     for (;;) {
@@ -750,7 +734,7 @@ static uint8_t play(const RunCourse *selected, uint8_t snow_ball_intro, uint8_t 
         } else if (run_state == RETRY) {
             if (finale) tape_music_tick(TAPE_MUSIC_STORM);
             if (age >= 34 || (age >= 12 && (hit & J_A))) {
-                approach(0, 1);
+                approach(0, 1, 0);
                 run_state = CHASING;
             }
         } else {

@@ -204,8 +204,10 @@ void mind_play(uint8_t resume) BANKED {
         mind_puzzle(j,e);
         if(mind_changed)continue;
         if(mind_room==CONTACT){
-            if(mind_time>=100){snowball_film();break;}
-            snowball_radio((uint8_t)mind_time);
+            if(mind_time>=RADIO_END){
+                snowball_film(dev_mode ? 2 : saves[active_slot].cleared>=2);break;
+            }
+            snowball_radio(mind_time);
         }
         if(!mind_modal)mind_hud(0);
         if(mind_room!=CONTACT)mind_music();

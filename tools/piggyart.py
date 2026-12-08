@@ -68,6 +68,15 @@ def scene(i, kind, name, width, masters):
             cells += [loc//18,loc%18,*maps[1][loc],*maps[0][loc],*maps[2][loc]]
         assert len(locations)<=42
         content += data(variant,[len(locations),*cells])
+        # The fixed open-door tableau shares the game's exact BG palettes and patterns.
+        # Pack its static, final tile/attribute map in row order so a cold chapter launch
+        # does not replay scrolling columns or upload/patch the closed-door variant first.
+        # Rows 15–17 are covered by the dialogue window; leave the underlying
+        # scanout alone so the runner's shorter HUD cannot expose school graphics.
+        assert width==160
+        open_map=tuple(maps[2][18*x+y] for y in range(15) for x in range(20))
+        content += data('pig_release_tiles',[t for t,_ in open_map])
+        content += data('pig_release_attrs',[a for _,a in open_map])
     (GEN/f'pig_scene_{i}.c').write_text(content)
     print(f'Piggy Back: {name}: {len(patterns)} BG tiles'+(f', {len(locations)} alternate cells' if variant!='0' else ''))
     return len(patterns), variant
@@ -116,6 +125,7 @@ def main():
     content+=data('pig_cameo_inks',[v for pal in cameo.COLORS for v in [0,*[bgr(bytes.fromhex(c)) for c in pal]]],'uint16_t')
     tiles,parts,colors=sprites()
     cameo.check_release(poses,parts[0])
+    assert set(parts[0][3::3])==set(range(64,74)), "recap's standing Eleven occupies the first ten source OBJ tiles"
     content += data('pig_obj_colors',colors,'uint16_t') + data('pig_obj_tiles',tiles)
     for i,p in enumerate(parts):
         content += data(f'pig_pose_{i}',p)

@@ -3,7 +3,7 @@
 
 #include "game.h"
 
-void snowball_film(void) BANKED;
-void snowball_radio(uint8_t frame) BANKED;
+void snowball_film(uint8_t return_mode) BANKED;
+void snowball_radio(uint16_t frame) BANKED;
 
 #endif

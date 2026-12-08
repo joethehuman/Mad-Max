@@ -9,6 +9,7 @@
 #include "course.h"
 uint8_t road_height(uint16_t x) BANKED;
 void road_caption(uint8_t index) BANKED;
+void road_end_captions(uint8_t mode) BANKED;
 #include <string.h>
 
 void audio_init(void); void silence(void); void music(uint8_t area);
@@ -346,7 +347,7 @@ static void cues(void){
     }else if(rough_time)tip(ROUGH_LANDING);
     else if(fast_roll>68)tip(11);
     else if(mark==1)tip(1);
-    else if(world_x>=6060)tip(19);
+    else if(world_x>=6100)tip(19);
     else if(mark==MARK_COUNT)tip(16);
     else tip(5+district());
 }
@@ -480,15 +481,7 @@ static uint8_t pose(uint8_t j){
 }
 static uint8_t ride_replay;
 static void end_card(void){
-    // A caption in the left corner leaves the cemetery sky visible on the right.
-    static const char captions[2][13]={" CHAPTER 2  "," MAX'S MIND "};
-    uint8_t row[12];
-    VBK_REG=1;fill_bkg_rect(1,1,12,2,15);VBK_REG=0;
-    for(uint8_t y=0;y<2;y++){
-        for(uint8_t x=0;x<sizeof(row);x++)row[x]=font_id(captions[y][x]);
-        set_bkg_tiles(1,1+y,12,1,row);
-    }
-    line(0,ride_replay ? "TRACK 01 COMPLETE" : "START  INTO THE MIND");line(1,"B  TRACK LIST");
+    road_end_captions(ride_replay ? (dev_mode?2:1) : 0);
     move_win(7,128);SHOW_WIN;chapter_state=END;
 }
 void main(void){

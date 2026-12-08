@@ -82,7 +82,7 @@ static void instructions(void) {
     if (vecna_feedback) return;
     if (vecna_view) {
         if (vecna_view==SPYGLASS)
-            say("LEFT / RIGHT  AIM","A CHECK      B BACK");
+            say("VECNA WAS HENRY.","L/R AIM  A OK B BACK");
         else say("A CHECK      B BACK","SOLID EDGE IS REAL");
         return;
     }
@@ -109,7 +109,11 @@ static void instructions(void) {
         action=vecna_y==28?"DOWN  CLIMB":"UP / DOWN  CLIMB";
     } else if (near(130,18)) action="THE RAILS STOP HERE";
     else if (vecna_x<27) action="A  BACK TO LADDER";
-    say(room_names[vecna_room],action);
+    /* The name belongs to the present lookout, not a pop-up over a later resume. */
+    const char *place=room_names[vecna_room];
+    if(vecna_room==VECNA_CAVE && near(75,11))place="VECNA WAS HENRY.";
+    if(vecna_room==VECNA_CAVE && near(133,12) && (vecna_progress&VECNA_CAVE_OPEN))place="HENRY'S MEMORY";
+    say(place,action);
 }
 
 /* The authored companion tile sheet is co-banked with this cold loader.
@@ -248,10 +252,10 @@ static void hint(void) {
         return;
     }
     static const char *const hints[VECNA_ROOM_COUNT][4]={
-        {"HOLLY: THAT ROCK...","IT HAS A TOOTH.","HENRY'S SPYGLASS","HAS THAT SAME TOOTH."},
+        {"HOLLY: LET'S GET OUT","SEE THAT ROCK TOOTH?","HENRY'S SPYGLASS","HAS THAT SAME TOOTH."},
         {"THE LINTEL IS CUT","LIKE OUR DOORFRAME.","TRY THE CLASSROOM.","I'LL KEEP HOLDING."},
-        {"SEE THE STEPS IN","THE TOP OF THE GATE?","TURN IT ONE STOP.","CHECK FROM THE SWING."},
-        {"SAME TOOTH AS","THE STONE INSIDE.","FIND A LEDGE THAT","SHOWS BOTH SHOULDERS."},
+        {"SEE THE STEPS IN","THE TOP OF THE GATE?","TURN IT ONE STOP.","LOOK FROM THE SWING."},
+        {"SAME TOOTH AS","THE STONE INSIDE.","FIND A LEDGE THAT","SHOWS BOTH SIDES."},
         {"","","",""},
         {"THE TRACK STOPS.","THERE'S A WALL HERE.","CHECK THE BOULDERS.","I'LL WAIT HERE."},
     };
@@ -302,7 +306,7 @@ static void confirm_view(uint8_t flag, uint8_t cel) {
     checkpoint();
     chime(7);
     locked=40;
-    feedback(40,"THE EDGES MATCH"," ");
+    feedback(40,"THE EDGES MATCH",vecna_view==SPYGLASS?"HENRY'S MEMORY OPENS":" ");
 }
 
 static void check_view(void) {

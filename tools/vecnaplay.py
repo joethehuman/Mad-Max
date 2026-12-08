@@ -87,7 +87,8 @@ def exercise(run, shot, finish):
     shot("Cave checkpoint")
     walk(run,56)
     run.press("b")
-    check_text(run,0,"HOLLY: THAT ROCK...")
+    check_text(run,0,"HOLLY: LET'S GET OUT")
+    check_text(run,1,"SEE THAT ROCK TOOTH?")
     walk(run,75)
     run.press("a")
     assert v(run,"view") == SCOPE
