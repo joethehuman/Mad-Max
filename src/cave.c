@@ -63,7 +63,6 @@ static void capture_audio(uint8_t time) {
     case 128: grit(0x35, 0x83); break;
     case 184: grit(0x46, 0xb3); chime(1); break;
     case 214: sweep_tone(1547, 0x73, 0); break;
-    case 238: sweep_tone(1602, 0x73, 0); break;
     }
 }
 
@@ -78,7 +77,7 @@ static void stage_map(const CaveArt *art, uint8_t frame, uint8_t *high, uint8_t 
 }
 
 static void capture_scene(void) {
-    static const uint8_t turns[] = {128, 184, 218, 239, 255};
+    static const uint8_t turns[] = {128, 176, 184, 218, 239, 255};
     uint8_t high = 0, next = 0;
     load(&capture, 0, CAVE_CAPTURE);
     for (uint16_t t = 0; t < 272; ++t) {
@@ -88,13 +87,12 @@ static void capture_scene(void) {
         }
         if (t == 184) set_bkg_palette(0, 8, capture_flash);
         if (t == 191) set_bkg_palette(0, 8, capture.colors);
-        if (t == 255) silence();
-        if (t <= 238) capture_audio(t);
+        if (t == 239) silence();
+        if (t < 239) capture_audio(t);
 
         uint8_t x = 113, y = OPENING_FLOOR, pose = (t >> 4) & 3;
         mind_face = 0;
-        if (t < 17) pose = 24;
-        else if (t < 30) pose = 25;
+        if (t < 13) pose = 25;
         else if (t >= 84 && t < 114) {
             x += (t-84)/4;
             pose = 4 + (t-84)/5;
@@ -103,13 +101,15 @@ static void capture_scene(void) {
         } else if (t >= 128 && t < 148) {
             x = 121; pose = RECOIL;
         } else if (t >= 148 && t < 167) {
-            x = 117; pose = 27; mind_face = 1;
-        } else if (t >= 167 && t < 218) {
-            x = 100; y += 3; pose = t < 194 ? 36 : BRACE;
+            x = 121 - (t-148)/3; pose = 27; mind_face = 1;
+        } else if (t >= 167 && t < 184) {
+            x = 115 - (t-167)/5; y += 3; pose = 36; mind_face = 1;
+        } else if (t >= 184 && t < 218) {
+            x = 112; y += 3; pose = t < 194 ? 36 : BRACE; mind_face = 1;
         } else if (t >= 218 && t < 255) {
-            x = 101 - (t-218)/3; y += 3; pose = t < 239 ? BRACE : RECOIL;
+            x = 112 - (t-218)/2; y += 3; pose = t < 239 ? BRACE : RECOIL; mind_face = 1;
         } else if (t >= 255) {
-            x = 88 - (t-255); pose = DOWN;
+            x = 93 - (t-255); pose = DOWN; mind_face = 1;
         }
         stand(pose, x, y);
     }
@@ -178,6 +178,7 @@ void cave_play(uint8_t from_opening) BANKED {
             }
         } else if (cave_state == CAVE_PAUSED && hit & J_B) {
             silence();
+            cave_state = 0;
             return;
         }
 

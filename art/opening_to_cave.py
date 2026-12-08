@@ -137,7 +137,7 @@ def vine(stage):
     image, _, line, pixel = layer(STORM)
     if stage == 0:
         return image
-    boot = (115, 110) if stage == 1 else (104, 111) if stage == 2 else (92, 111)
+    boot = (115, 110) if stage == 1 else (109, 112) if stage == 2 else (92, 111)
     x, y = boot
     points = [(55,113),(62,112),(68,107),(74,104),(82,105),
               (88,108),(x-11,106),(x-4,y),(x,y)]
@@ -265,11 +265,15 @@ def hand(cold, release=False):
         shape(5, [(0,105),(33,96),(65,98),(88,81),(119,72),(159,42),(159,143),(0,143)])
         shape(6, [(0,110),(37,99),(68,103),(94,85),(125,77),(159,53),(159,143),(0,143)])
         shape(8, [(0,116),(29,103),(61,108),(94,89),(126,82),(159,59),(159,143),(0,143)])
-        shape(10, [(0,122),(32,109),(62,114),(99,95),(133,85),(159,66),(159,143),(0,143)])
+        lower = [(0,128),(30,114),(58,122),(102,99),(138,89),(159,71),
+                 (159,143),(0,143)]
+        shape(3, lower)
         if release:
-            shape(3, [(0,128),(30,114),(58,122),(102,99),(138,89),(159,71),
-                      (159,143),(0,143)])
-            line(9, [(0,123),(31,110),(62,117),(99,96),(135,86),(159,66)])
+            shape(2, lower)
+            line(7, [(29,112),(53,118),(65,116),(91,102),(97,100)])
+        else:
+            line(10, [(0,120),(31,107),(61,112),(99,93),(134,82),(159,64)], 2)
+            line(9, [(0,123),(31,111),(60,115),(102,95),(137,84),(159,68)])
         sleeve, shade, mid, light, nail = 2, 6, 8, 9, 10
     forearm = [(0,125),(20,120),(39,105),(51,96),(54,89),(66,80),
                (73,71),(78,64),(82,63),(85,66),(82,73),(78,79),(84,77),
@@ -337,7 +341,7 @@ if __name__ == "__main__":
     blank = Image.new("RGBA", SIZE)
     write_ase("The Opening.aseprite", ("Red storm and crossing", "Rift light", "Vecna", "Vine"),
               [(sky, opening(width), figure if show else blank, vine(coil))
-               for width, show, coil in [(44,False,0), (44,False,1), (44,True,1),
+               for width, show, coil in [(44,False,0), (44,False,1), (44,False,2), (44,True,2),
                                           (18,True,2), (4,True,3), (0,True,3)]])
     write_ase("The Grip.aseprite", ("Match cut",),
               [(hand(False),), (hand(False, release=True),), (hand(True),)])

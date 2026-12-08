@@ -72,7 +72,7 @@ def pack(name, bank, images, swatches):
     return colors
 
 
-wide = export("The Opening", 6)
+wide = export("The Opening", 7)
 grip = export("The Grip", 3)
 cave = export("The Cave", 1)
 colors = pack("capture_art", 122, wide, STORM)
