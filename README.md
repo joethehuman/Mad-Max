@@ -32,6 +32,7 @@ To verify an exact build, use the ModRetro PyBoy interpreter. The adjacent match
 
 ```sh
 python tools/gameplay-replay.py . 'build/Mad Max.gbc' /tmp/max-campaign
+python tools/gameplay-replay.py . 'build/Mad Max.gbc' /tmp/max-alternate --alternate-routes
 python tools/gameplay-replay.py . 'build/Mad Max.gbc' /tmp/max-developer --dev-only --expect-title-track-list --last-gap-probe
 python tools/battery-check.py 'build/Mad Max.gbc'
 node tools/gameplay-wasm-smoke.cjs . 'build/Mad Max.gbc'

@@ -77,13 +77,15 @@ const rom = fs.readFileSync(romPath);
   function ride(mark,x) {
     if(mark>=reference.route.length)return ['right'];
     const [at,kind,width]=reference.route[mark],gap=at-x;
-    if(kind==='flag'||kind==='branch')return -width-2<=gap && gap<=15?['right','down']:['right'];
+    if(kind==='block')return gap>=42 && gap<=60?['right','B']:['right'];
+    if(kind==='flag'||kind==='branch')return gap<=15?['right','down']:['right'];
     if(kind==='cross') {
       if(brakeMark!==mark && gap>=0 && gap<=20){brakeMark=mark;brakeFrames=9;}
       if(brakeFrames>0){brakeFrames--;return ['left'];}
       return brakeMark===mark&&gap>=-4?[]:['right'];
     }
-    return (width>=40?-12:4)<=gap && gap<=18?['right','A']:['right'];
+    if(width<=22)return gap>=9 && gap<=11?['right','A']:['right'];
+    return (width>=40?-30:4)<=gap && gap<=18?['right','A']:['right'];
   }
   try {
     let title=false;

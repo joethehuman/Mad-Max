@@ -20,6 +20,7 @@ P.add_argument("--symbols", type=Path)
 P.add_argument("--step-timeout", type=int, default=1900)
 P.add_argument("--max-track", type=int, default=6)
 P.add_argument("--dev-only", action="store_true")
+P.add_argument("--alternate-routes", action="store_true", help="Take Chapter 3 east/catwalk and covered forks in both runs")
 P.add_argument("--expect-title-track-list", action="store_true")
 P.add_argument("--last-gap-probe", action="store_true", help="Fork isolated emulator states for last leap reaction-window tests")
 args = P.parse_args()
@@ -170,7 +171,7 @@ def run4():
             pos=m.word('run_x'); step(30,'left','a'); assert m.word('run_x')==pos
             m.press('start'); assert m.byte('run_state')==2
             continue
-        step(1,*first.controls(x,m.byte('run_hazard'),first.UPPER))
+        step(1,*first.controls(x,m.byte('run_hazard'),first.LOWER if args.alternate_routes else first.UPPER))
     else: raise AssertionError(('First Run timed out',m.word('run_x')))
     return m.g.frame_count-start
 def run6(prefix=""):
@@ -189,7 +190,7 @@ def run6(prefix=""):
             return m.g.frame_count-start
         assert st==2 and not m.byte('run_stumble'),('Final Run collision',x,st,m.byte('run_hazard'),m.byte('run_fail'))
         assert not m.byte('mind_vblank_overrun'),('Final Run overrun',x)
-        step(1,*final.controls(x,final.UPPER,False,tested))
+        step(1,*final.controls(x,final.LOWER if args.alternate_routes and not prefix else final.UPPER,False,tested))
     raise AssertionError(('Final Run timed out', m.word('run_x')))
 def same_build_credits():
     import numpy as np
@@ -423,7 +424,7 @@ try:
     m.step(24)
     snap('03 Eleven starts in school')
     assert clear()>=2
-    pig.school(True)
+    pig.school(not args.alternate_routes)
     pig.boss()
     snap('03 clear and 04 handoff')
     assert clear()>=3
