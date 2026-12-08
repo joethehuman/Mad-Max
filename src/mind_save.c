@@ -1,13 +1,14 @@
 #pragma bank 59
 #include "mind.h"
 #include "campaign.h"
+#include "vecna.h"
 #include "course.h"
 #include <string.h>
 
 /* The original Moonwake journal and CRC-CCITT routine are MIT licensed.
    See licenses/Moonwake-MIT.txt. Each player has their own pair of records.
    The two v2 records at A000/A020 stay readable and are never written. */
-enum { LEGACY_CRC = 12, RECORD_CRC = 15, RECORD_SIZE = RECORD_CRC + 2 };
+enum { LEGACY_CRC = 12, OLD_CRC = 15, FIRST_RUN_CRC = 16, VECNA_CRC = 18, RECORD_CRC = 19, RECORD_SIZE = RECORD_CRC + 2 };
 SaveGame saves[SAVE_SLOTS];
 uint8_t active_slot;
 static uint16_t sequence[SAVE_SLOTS];
@@ -29,14 +30,27 @@ static uint16_t crc(const uint8_t *p, uint8_t end) {
 static uint16_t word(const uint8_t *p) { return p[0] | ((uint16_t)p[1] << 8); }
 static void put(uint8_t *p, uint16_t v) { p[0] = v; p[1] = v >> 8; }
 
+static uint8_t record_end(const uint8_t *p) {
+    switch (p[2]) {
+    case 2: return LEGACY_CRC;
+    case 3:
+    case 4: return OLD_CRC;
+    case 5:
+        /* The two chapter review branches wrote version 5 with different tails. */
+        return crc(p, VECNA_CRC) == word(p + VECNA_CRC) ? VECNA_CRC : FIRST_RUN_CRC;
+    case 6: return RECORD_CRC;
+    }
+    return 0;
+}
+
 static uint8_t valid(const uint8_t *p, uint8_t slot, uint8_t legacy) {
-    uint8_t end = legacy ? LEGACY_CRC : RECORD_CRC;
-    uint8_t version = p[2];
-    if (legacy ? version != 2 : (version != 3 && version != 4)) return 0;
-    if (p[0] != 'M' || p[1] != 'X' ||
-        crc(p, end) != word(p + end)) return 0;
+    if (p[0] != 'M' || p[1] != 'X' || legacy != (p[2] == 2)) return 0;
+    uint8_t end = record_end(p);
+    if (!end || crc(p, end) != word(p + end)) return 0;
     if (!legacy && (p[11] != slot || p[12] > TRACK_COUNT ||
-                    (version == 3 ? p[13] >= sizeof(v3_ride_mark) : p[13] > MARK_COUNT) || p[14] > 1)) return 0;
+                    (p[2] == 3 ? p[13] >= sizeof(v3_ride_mark) : p[13] > MARK_COUNT) || p[14] > 1)) return 0;
+    if ((end == FIRST_RUN_CRC && p[15] > 1) || (end == RECORD_CRC && p[18] > 1)) return 0;
+    if (end >= VECNA_CRC && (p[15] >= VECNA_ROOM_COUNT || p[16] > 63 || p[17] >= VECNA_STOPS)) return 0;
     return p[5] <= HATCH && word(p + 6) < mind_width[p[5]];
 }
 
@@ -56,6 +70,11 @@ static uint8_t read_pair(uint8_t slot, uint8_t legacy) {
     s->room = p[5]; s->x = word(p+6); s->flags = word(p+8); s->y = p[10] ? p[10] : 116;
     s->cleared = legacy ? ((s->flags & FINISHED) ? 2 : 1) : p[12];
     s->ride_mark = legacy ? 0 : p[13];
+    uint8_t end = record_end(p);
+    if (end >= VECNA_CRC) {
+        s->vecna_room = p[15]; s->vecna_progress = p[16]; s->vecna_stop = p[17];
+    }
+    s->first_run_clear = end == FIRST_RUN_CRC ? p[15] : end == RECORD_CRC ? p[18] : 0;
     if (p[2] == 3) s->ride_mark = v3_ride_mark[p[13]];
     if (!legacy) { latest[slot] = copy; sequence[slot] = word(p+3); }
     return 1;
@@ -70,9 +89,10 @@ void saves_load(void) BANKED {
 static void commit(uint8_t slot) {
     const SaveGame *s = &saves[slot];
     uint8_t p[RECORD_SIZE];
-    p[0] = 'M'; p[1] = 'X'; p[2] = 4; put(p+3, ++sequence[slot]);
+    p[0] = 'M'; p[1] = 'X'; p[2] = 6; put(p+3, ++sequence[slot]);
     p[5] = s->room; put(p+6, s->x); put(p+8, s->flags); p[10] = s->y;
     p[11] = slot; p[12] = s->cleared; p[13] = s->ride_mark; p[14] = s->occupied;
+    p[15] = s->vecna_room; p[16] = s->vecna_progress; p[17] = s->vecna_stop; p[18] = s->first_run_clear;
     put(p+RECORD_CRC, crc(p, RECORD_CRC));
     latest[slot] ^= 1;
     volatile uint8_t *dest = (volatile uint8_t *)(0xa040u + slot * 64u + latest[slot] * 32u);
@@ -120,3 +140,42 @@ void save_mind(uint8_t room, uint16_t x, uint8_t y) BANKED {
     if (mind_flags & FINISHED) s->cleared = 2;
     commit(active_slot);
 }
+
+void save_first_run_clear(void) BANKED {
+    SaveGame *s = &saves[active_slot];
+    if (!s->occupied || s->first_run_clear) return;
+    s->first_run_clear = 1;
+    commit(active_slot);
+}
+
+uint8_t save_track_clear(uint8_t track) BANKED {
+    SaveGame *s = &saves[active_slot];
+    if (!s->occupied || !track || track > TRACK_COUNT || s->cleared >= track) return 0;
+    if (s->cleared != track - 1 && !(track == FIRST_RUN_TRACK &&
+            s->first_run_clear && s->cleared == PLAYABLE_TRACKS)) return 0;
+    s->cleared = track;
+    commit(active_slot);
+    return 1;
+}
+
+void save_vecna(uint8_t room, uint8_t progress, uint8_t stop) BANKED {
+    SaveGame *s = &saves[active_slot];
+    if (!s->occupied || s->cleared != VECNA_TRACK - 1) return;
+    if (room == s->vecna_room && progress == s->vecna_progress && stop == s->vecna_stop) return;
+    s->vecna_room = room; s->vecna_progress = progress; s->vecna_stop = stop;
+    commit(active_slot);
+}
+
+#ifdef CHAPTER_SIX_REVIEW
+uint8_t save_final_review(uint8_t slot) BANKED {
+    if (!save_create(slot)) return 0;
+    SaveGame *s = &saves[slot];
+    s->first_run_clear = 1;
+    s->cleared = FIRST_RUN_TRACK;
+    s->vecna_room = VECNA_LADDER;
+    s->vecna_progress = VECNA_CAVE_OPEN | VECNA_SCHOOL_OPEN | VECNA_WHEEL_OPEN |
+                        VECNA_SHAFT_OPEN | VECNA_DOOR_HELD | VECNA_WHEEL_HELD;
+    commit(slot);
+    return 1;
+}
+#endif

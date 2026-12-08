@@ -1,10 +1,10 @@
 # Mad Max
 
-A two-chapter Game Boy Color cartridge for Emma. The illustrated dedication reads “Built for Emma by Dad.” It plays for about 2½ seconds. A or Start skips to the cassette title.
+A Game Boy Color cartridge for Emma. The illustrated dedication reads “Built for Emma by Dad.” It plays for about 2½ seconds. A or Start skips to the cassette title.
 
 **New Game** starts Chapter 1 in an empty slot. **Continue** opens a slot and offers **Resume** or **Track List**. Use Up and Down to choose, A or Start to confirm, and B to go back. Selecting an occupied slot under New Game opens a separate erase prompt. Keep Save is the default. Erasing returns to the slot picker.
 
-Chapter 1 saves after each obstacle. At the end, Start or A enters Chapter 2 and B opens the track list. Chapter 2 saves room entries, discoveries and safe footing. Finishing it saves completion and opens the end-of-side card after the cutscene. A cleared track can be replayed from its beginning while the campaign checkpoint stays available in Continue. Tracks 03 through 06 appear on the liner as upcoming chapters.
+Chapter 1 saves after each obstacle. At the end, Start or A enters Chapter 2 and B opens the track list. Chapter 2 saves room entries, discoveries and safe footing. Finishing it saves completion and opens the end-of-side card after the cutscene. The track list lets this build continue with First Run, then the Chapter 5 puzzles and Final Run. Track 03 remains unavailable in this checkout. A cleared track can be replayed from its beginning while the campaign checkpoint stays available in Continue.
 
 ## Handheld controls
 
@@ -32,6 +32,12 @@ Chapter 1's Hawkins route is in `art/Hawkins.aseprite`. The closing scene in `ar
 Run `./build.sh` from this directory on this Mac. It exports the saved Aseprite art and compiles the ROM and web copy with the installed ModRetro GBDK toolchain. For a headless Mac session, `ASEPRITE=headless ./build.sh` exports the current RGBA masters from their editable cels and uses the same ModRetro compiler. To change the art, edit the Aseprite files and rebuild. To regenerate rooms from their drawing recipe, run the Aseprite CLI with `-b --script-param root="$PWD" --script art/mind/rooms.lua`. Regeneration replaces the corresponding room paintings. The transparent five-cel Listener has its own recipe, `art/mind/listener.lua`, with the same Aseprite invocation.
 
 Run `node preview.mjs` for a local ModRetro handheld preview. To play an exact review ROM, pass its path as the argument to `node preview.mjs`. The player takes a private copy of those bytes and reports their SHA-256. It can open an existing cartridge without compiling. Cartridge writes on hardware are a separate operation.
+
+## Final Run and reunion review
+
+The wake-up uses the Chapter 5 bedside composition and cassette cue. The editable 160×144 timeline lives in `art/Max Wakes Up.aseprite`. Each pose stages on a hidden background page and appears at VBlank. The clear is journaled at the opening, before the film or credits. Both the Chapter 5 handoff and a Track 06 replay use the same ending.
+
+Build with `CHAPTER_SIX_REVIEW=1 ./build.sh` to start a new review slot at the Chapter 5 ladder. Hold Down to descend, walk right to the boulders, then press A. Play the Final Run through the opening to see the reunion. The review start is selected at build time. With the ModRetro PyBoy Python, run `tools/reunionplay.py` against this build to check the controller route, cold-boot save, LCD frames, audio, and credit timing.
 
 ## Open-source credits
 

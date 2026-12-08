@@ -97,7 +97,7 @@ def encode(master: Path):
     registry += "const ReunionCel reunion_cels[] = {\n    " + ",\n    ".join(records) + "\n};\n"
     registry += f"const uint8_t reunion_credit_index = {len(room)};\n"
     registry += f"const uint8_t reunion_cel_count = {len(cels)};\n"
-    (GEN / "reunion_registry.c").write_text(registry)
+    file(COMMON_BANK, "reunion_registry", registry)
     np.savez_compressed(GEN.parent / "reunion-lcd.npz", frames=references)
     print(f"Hospital {len(room)} cels and {CREDIT_CELS} credit cards, banks {COMMON_BANK}, {CEL_BANKS}")
 

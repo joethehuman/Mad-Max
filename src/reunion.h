@@ -2,7 +2,7 @@
 #define MAX_REUNION_H
 #include "game.h"
 
-enum { REUNION_COMMON_BANK = 118, REUNION_FADE_STEPS = 22 };
+enum { REUNION_FADE_STEPS = 22 };
 typedef struct {
     uint8_t bank, ticks, tile_count;
     const uint8_t *data;
