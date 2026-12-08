@@ -135,6 +135,34 @@ static void enter(uint8_t room, uint16_t x) {
     pig_load();
 }
 
+/* Only safe, authored doorways can be reconstructed. Sprite positions,
+   live projectiles and partly-finished encounters never reach a battery. */
+typedef struct { uint8_t room; uint16_t x; } SafeDoor;
+static const SafeDoor anchors[PIG_ANCHOR_COUNT]={
+    {HALL,24}, {HALL,24}, {HALL,955}, {HALL,HALL_SHORTCUT},
+    {CLASSROOM,26}, {CLASSROOM,WEST_DOOR}, {CLASSROOM,1803}, {DIRECT,26},
+    {DIRECT,1411}, {LOCKERS,26}, {LOCKERS,987}, {CATWALK,26},
+    {CATWALK,765}, {CATWALK,1603}, {LOBBY,99}
+};
+
+static void safe_checkpoint(void) {
+    if(dev_mode || saves[active_slot].cleared!=2 || !pig_health)return;
+    PigCheckpoint point;
+    point.anchor=PIG_GYM;
+    if(pig_room<LOBBY){
+        for(point.anchor=1; point.anchor<PIG_GYM; ++point.anchor){
+            if(anchors[point.anchor].room==pig_room && anchors[point.anchor].x==retry_x)break;
+        }
+        if(point.anchor==PIG_GYM)return; /* Never infer a checkpoint past a new door. */
+    }
+    point.vitals=(pig_room==BALLROOM?GYM_HEALTH:pig_health)|(pig_healed?8:0);
+    memcpy(point.waves,cleared,sizeof(cleared));
+    save_pig_checkpoint(&point);
+}
+
+/* Keep fresh starts and cold Continues read-only until a real transition. */
+static void travel(uint8_t room, uint16_t x) { enter(room,x); safe_checkpoint(); }
+
 static void damage(uint8_t cause, uint8_t from_left) {
     if (pig_invincible || !pig_health) return;
     --pig_health;
@@ -500,36 +528,36 @@ static uint8_t doors(uint8_t e) {
     }
     if(wave_live){hint(BLOCKED,65);return 0;}
     if(pig_room==HALL && door_for(pig_x,HALL_SHORTCUT)) {
-        if(pig_shortcut){enter(CATWALK,765);return 1;}
+        if(pig_shortcut){travel(CATWALK,765);return 1;}
         pig_ribbon=62; pig_cue(CUE_CLANG);return 0;
     }
-    if(pig_room==CLASSROOM && door_for(pig_x,WEST_DOOR)) {enter(DIRECT,26);return 1;}
+    if(pig_room==CLASSROOM && door_for(pig_x,WEST_DOOR)) {travel(DIRECT,26);return 1;}
     if(pig_room==CATWALK && door_for(pig_x,765)) {
         pig_shortcut=1;save_piggy(PIG_SHORTCUT_SAVE,0);
-        enter(HALL,HALL_SHORTCUT);pig_ribbon=107;pig_cue(CUE_DOOR);
+        travel(HALL,HALL_SHORTCUT);pig_ribbon=107;pig_cue(CUE_DOOR);
         return 1;
     }
     if(pig_room==LOBBY && door_for(pig_x,99)) {
         if(!reach_gym)checkpoint();
-        enter(BALLROOM,37);return 1;
+        travel(BALLROOM,37);return 1;
     }
     if(pig_room==LOBBY) {
-        if(door_for(pig_x,27)){enter(DIRECT,pig_widths[DIRECT]-29);pig_left=1;return 1;}
-        if(door_for(pig_x,169)){enter(CATWALK,pig_widths[CATWALK]-29);pig_left=1;return 1;}
+        if(door_for(pig_x,27)){travel(DIRECT,pig_widths[DIRECT]-29);pig_left=1;return 1;}
+        if(door_for(pig_x,169)){travel(CATWALK,pig_widths[CATWALK]-29);pig_left=1;return 1;}
         return 0;
     }
     if(pig_room<LOBBY && door_for(pig_x,27) && pig_room!=HALL) {
         static const uint8_t previous[]={HALL,HALL,CLASSROOM,CLASSROOM,LOCKERS};
         static const uint16_t previous_x[]={0,955,WEST_DOOR,1803,987};
         uint8_t r=pig_room;
-        enter(previous[r],previous_x[r]); pig_left=1;return 1;
+        travel(previous[r],previous_x[r]); pig_left=1;return 1;
     }
     if(pig_room<LOBBY && door_for(pig_x,far)) {
         if(pig_room==DIRECT || pig_room==CATWALK) {
-            enter(LOBBY,pig_room==DIRECT?47:145);checkpoint();
+            travel(LOBBY,pig_room==DIRECT?47:145);checkpoint();
         }else {
             static const uint8_t next[]={CLASSROOM,LOCKERS,LOBBY,CATWALK,LOBBY};
-            enter(next[pig_room],26);
+            travel(next[pig_room],26);
         }
         return 1;
     }
@@ -595,7 +623,7 @@ static const char *first_caption(void) {
 }
 
 static const char *second_caption(void) {
-    if(paused) return reach_gym ? "B TITLE / GYM" : pig_shortcut ? "B TITLE / STAIRS" : "B TITLE / RESTART";
+    if(paused) return dev_mode || saves[active_slot].cleared!=2 ? "B  RETURN TO TITLE" : "B SAVE AT LAST DOOR";
     if(failure)return reach_gym?"FROM THE GYM DOORS":"FROM THE LAST DOOR";
     if(storm_done)return "FIRST RUN CONTINUES";
     if(pig_intro)return "INSIDE THE GYM.";
@@ -635,16 +663,23 @@ static const char *second_caption(void) {
 uint8_t piggy_play(uint8_t entry) BANKED {
     memset(cleared,0,sizeof(cleared));
     const SaveGame *s=&saves[active_slot];
-    pig_shortcut=(s->flags&PIG_SHORTCUT_SAVE)!=0 && entry==PIG_CONTINUE;
-    reach_gym=(s->flags&PIG_GYM_SAVE)!=0 && entry==PIG_CONTINUE;
-    pig_intro=entry!=PIG_FIRST_RUN && !reach_gym;
+    uint8_t live=!dev_mode && active_slot<SAVE_SLOTS && s->cleared==2;
+    const PigCheckpoint *point=live ? &pig_checkpoints[active_slot] : 0;
+    uint8_t anchor=point ? point->anchor : PIG_NO_ANCHOR;
+    pig_shortcut=live && (s->flags&PIG_SHORTCUT_SAVE)!=0;
+    reach_gym=live && (s->flags&PIG_GYM_SAVE)!=0;
+    pig_intro=entry!=PIG_FIRST_RUN && !reach_gym && !anchor;
     pig_health=FULL_HEALTH; pig_beat=paused=pig_healed=0;
     uint8_t starting_room;
+    uint16_t starting_x=24;
     if (entry==PIG_FIRST_RUN) starting_room=FIRST_RUN;
-    else if(reach_gym) starting_room=LOBBY;
+    else if(anchor) {
+        starting_room=anchors[anchor].room; starting_x=anchors[anchor].x;
+        pig_health=point->vitals&7; pig_healed=!!(point->vitals&8);
+        memcpy(cleared,point->waves,sizeof(cleared));
+    } else if(reach_gym){starting_room=LOBBY;starting_x=99;pig_health=GYM_HEALTH;}
     else starting_room=HALL;
-    enter(starting_room,starting_room==LOBBY?99:24);
-    if(reach_gym)pig_health=GYM_HEALTH;
+    enter(starting_room,starting_x);
     uint8_t last=joypad();
     for (;;) {
         uint8_t j=joypad(), e=j&~last;
@@ -671,7 +706,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             }
             if(e&J_START)return 0;
         } else if(paused) {
-            if(e&J_B)return 0;
+            if(e&J_B){safe_checkpoint();return 0;}
             if(e&J_START)paused=0;
         } else if(e&J_START) {
             paused=1;silence();

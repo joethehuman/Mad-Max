@@ -12,6 +12,15 @@ extern SaveGame saves[SAVE_SLOTS+1];
 extern uint8_t active_slot, dev_mode, campaign_resume;
 extern volatile uint8_t campaign_track;
 enum { PIG_GYM_SAVE = 8192, PIG_SHORTCUT_SAVE = 16384 };
+/* Safe-door record: frozen IDs for v8 compatibility, not arbitrary coordinates.
+   Scripts keep the original 13-byte SaveGame prefix/stride for all chapters. */
+enum { PIG_NO_ANCHOR, PIG_HALL_START, PIG_HALL_FAR, PIG_HALL_STAIRS,
+       PIG_CLASS_START, PIG_CLASS_WEST, PIG_CLASS_EAST, PIG_WEST_START,
+       PIG_WEST_FAR, PIG_LOCKER_START, PIG_LOCKER_FAR, PIG_CAT_START,
+       PIG_CAT_STAIRS, PIG_CAT_FAR, PIG_GYM, PIG_ANCHOR_COUNT };
+typedef struct { uint8_t anchor, vitals, waves[5]; } PigCheckpoint;
+extern PigCheckpoint pig_checkpoints[SAVE_SLOTS];
+void save_pig_checkpoint(const PigCheckpoint *point) BANKED;
 void save_piggy(uint16_t flags, uint8_t complete) BANKED;
 void dev_slot(uint8_t track) BANKED;
 

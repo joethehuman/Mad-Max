@@ -198,9 +198,9 @@ def replay(cart, power_off_at_crossing=False, track_replay=False):
     battery = cart.with_suffix(".gbc.ram").read_bytes()
     records = []
     for off in (0x40, 0x60):
-        r = battery[off:off+21]
-        if r[:2] == b"MX" and r[2] in (5, 6, 7):
-            end = 19 if r[2] >= 6 else 18
+        r = battery[off:off+32]
+        if r[:2] == b"MX" and r[2] in (5, 6, 7, 8):
+            end = 26 if r[2] == 8 else 19 if r[2] >= 6 else 18
             if binascii.crc_hqx(r[1:end], 0xffff) == int.from_bytes(r[end:end+2], "little"):
                 records.append((int.from_bytes(r[3:5], "little"), r[12]))
     assert records and max(records)[1] == 6, records

@@ -81,8 +81,12 @@ class Replay:
 
 def newest_record(battery):
     records = [battery[i:i+32] for i in (0x40, 0x60)]
-    valid = [r for r in records if r[:2] == b"MX" and
-             crc_hqx(r[1:19], 0xffff) == int.from_bytes(r[19:21], "little")]
+    valid = []
+    for r in records:
+        end = 26 if r[2] == 8 else 19
+        if (r[:2] == b"MX" and r[2] in (6,7,8) and
+            crc_hqx(r[1:end], 0xffff) == int.from_bytes(r[end:end+2], "little")):
+            valid.append(r)
     return max(valid, key=lambda r: int.from_bytes(r[3:5], "little"))
 
 

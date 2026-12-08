@@ -8,8 +8,9 @@
 /* The original Moonwake journal and CRC-CCITT routine are MIT licensed.
    See licenses/Moonwake-MIT.txt. Each player has their own pair of records.
    The two v2 records at A000/A020 stay readable and are never written. */
-enum { LEGACY_CRC = 12, OLD_CRC = 15, FIRST_RUN_CRC = 16, VECNA_CRC = 18, RECORD_CRC = 19, RECORD_SIZE = RECORD_CRC + 2 };
+enum { LEGACY_CRC = 12, OLD_CRC = 15, FIRST_RUN_CRC = 16, VECNA_CRC = 18, RECORD_CRC = 19, DOOR_CRC = RECORD_CRC + sizeof(PigCheckpoint), RECORD_SIZE = DOOR_CRC + 2 };
 SaveGame saves[SAVE_SLOTS+1];
+PigCheckpoint pig_checkpoints[SAVE_SLOTS];
 uint8_t dev_mode, campaign_resume;
 volatile uint8_t campaign_track;
 uint8_t active_slot;
@@ -42,6 +43,7 @@ static uint8_t record_end(const uint8_t *p) {
         /* The two chapter review branches wrote version 5 with different tails. */
         return crc(p, FIRST_RUN_CRC) == word(p+FIRST_RUN_CRC) ? FIRST_RUN_CRC : OLD_CRC;
     case 6: case 7: return RECORD_CRC;
+    case 8: return DOOR_CRC;
     }
     return 0;
 }
@@ -60,8 +62,17 @@ static uint8_t valid(const uint8_t *p, uint8_t slot, uint8_t legacy) {
     if (!legacy && (p[11] != slot || p[12] > TRACK_COUNT ||
                     (p[2] == 3 ? p[13] >= sizeof(v3_ride_mark) : p[13] > MARK_COUNT) || p[14] > 1)) return 0;
     if ((p[2]==4 || p[2]==6 || (p[2]==5 && end!=OLD_CRC)) && p[13]>=sizeof(v4_ride_mark)) return 0;
+    if (p[2]==8) {
+        const uint8_t *door=p+RECORD_CRC;
+        /* old chapter bits can survive the completed story; unknown future
+           door IDs or invalid masks must fall back to the other journal. */
+        if (door[0]>=PIG_ANCHOR_COUNT || (door[1]&0xf0) || (door[1]&7)>5 ||
+            (!!door[0] != !!(door[1]&7)) ||
+            (door[2]&0xf0) || (door[3]&0x80) || (door[4]&0xc0) ||
+            (door[5]&0xf0) || (door[6]&0xe0)) return 0;
+    }
     if (!flag_first(p)) {
-    if ((end == FIRST_RUN_CRC && p[15] > 1) || (end == RECORD_CRC && p[18] > 1)) return 0;
+    if ((end == FIRST_RUN_CRC && p[15] > 1) || (end >= RECORD_CRC && p[18] > 1)) return 0;
     if (end >= VECNA_CRC && (p[15] >= VECNA_ROOM_COUNT || p[16] > 63 || p[17] >= VECNA_STOPS)) return 0;
     }
     return p[5] <= HATCH && word(p + 6) < mind_width[p[5]];
@@ -87,11 +98,12 @@ static uint8_t read_pair(uint8_t slot, uint8_t legacy) {
     if (end >= VECNA_CRC) {
         s->vecna_room = p[15]; s->vecna_progress = p[16]; s->vecna_stop = p[17];
     }
-    s->first_run_clear = end == FIRST_RUN_CRC ? p[15] : end == RECORD_CRC ? p[18] : 0;
+    s->first_run_clear = end == FIRST_RUN_CRC ? p[15] : end >= RECORD_CRC ? p[18] : 0;
     if (flag_first(p)) {s->first_run_clear=p[15];s->vecna_room=p[16];s->vecna_progress=p[17];s->vecna_stop=p[18];}
     if (p[2] == 3) s->ride_mark = v3_ride_mark[p[13]];
     else if ((p[2] == 4 || p[2] == 6 || (p[2] == 5 && end != OLD_CRC)) && p[13] < sizeof(v4_ride_mark)) s->ride_mark = v4_ride_mark[p[13]];
     if (s->first_run_clear && s->cleared == 2) s->cleared = FIRST_RUN_TRACK;
+    if (end == DOOR_CRC) memcpy(&pig_checkpoints[slot],p+RECORD_CRC,sizeof(PigCheckpoint));
     if (!legacy) { latest[slot] = copy; sequence[slot] = word(p+3); }
     return 1;
 }
@@ -106,11 +118,12 @@ static void commit(uint8_t slot) {
     if (slot >= SAVE_SLOTS || dev_mode) return;
     const SaveGame *s = &saves[slot];
     uint8_t p[RECORD_SIZE];
-    p[0] = 'M'; p[1] = 'X'; p[2] = 7; put(p+3, ++sequence[slot]);
+    p[0] = 'M'; p[1] = 'X'; p[2] = 8; put(p+3, ++sequence[slot]);
     p[5] = s->room; put(p+6, s->x); put(p+8, s->flags); p[10] = s->y;
     p[11] = slot; p[12] = s->cleared; p[13] = s->ride_mark; p[14] = s->occupied;
     p[15] = s->vecna_room; p[16] = s->vecna_progress; p[17] = s->vecna_stop; p[18] = s->first_run_clear;
-    put(p+RECORD_CRC, crc(p, RECORD_CRC));
+    memcpy(p+RECORD_CRC, &pig_checkpoints[slot], sizeof(PigCheckpoint));
+    put(p+DOOR_CRC, crc(p, DOOR_CRC));
     latest[slot] ^= 1;
     volatile uint8_t *dest = (volatile uint8_t *)(0xa040u + slot * 64u + latest[slot] * 32u);
     ENABLE_RAM; SWITCH_RAM(0);
@@ -125,6 +138,7 @@ uint8_t save_create(uint8_t slot) BANKED {
     active_slot = slot;
     SaveGame *s = &saves[slot];
     memset(s, 0, sizeof(*s));
+    memset(&pig_checkpoints[slot],0,sizeof(PigCheckpoint));
     s->occupied = 1; s->room = GRAVE; s->x = 39; s->y = 116;
     commit(slot);
     return 1;
@@ -133,6 +147,7 @@ uint8_t save_create(uint8_t slot) BANKED {
 void save_erase(uint8_t slot) BANKED {
     /* A newer, valid empty record also supersedes an imported legacy save. */
     memset(&saves[slot], 0, sizeof(SaveGame));
+    memset(&pig_checkpoints[slot],0,sizeof(PigCheckpoint));
     commit(slot);
 }
 
@@ -190,6 +205,14 @@ void save_piggy(uint16_t flags, uint8_t complete) BANKED {
     if (next == s->flags && !complete) return;
     s->flags = next;
     if (complete) s->cleared = 3;
+    commit(active_slot);
+}
+
+void save_pig_checkpoint(const PigCheckpoint *point) BANKED {
+    if (dev_mode || active_slot>=SAVE_SLOTS || saves[active_slot].cleared!=2) return;
+    PigCheckpoint *stored=&pig_checkpoints[active_slot];
+    if (!memcmp(stored,point,sizeof(*point))) return;
+    memcpy(stored,point,sizeof(*point));
     commit(active_slot);
 }
 
