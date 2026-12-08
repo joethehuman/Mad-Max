@@ -1,6 +1,7 @@
 #pragma bank 54
 #include "cave.h"
 #include "mind.h"
+#include "tape.h"
 #include "cave_palettes.h"
 
 enum { CAVE_START_X = 80, CAVE_FLOOR = 117, OPENING_FLOOR = 113 };
@@ -15,17 +16,16 @@ static const CaveArt grip = {146, grip_art_tiles, grip_art_maps, grip_art_colors
 static const CaveArt stone = {147, stone_art_tiles, stone_art_maps, stone_art_colors};
 
 static void load(const CaveArt *art, uint8_t frame, uint8_t state) {
-    DISPLAY_OFF;
-    blanks();
-    flags();
+    tape_dim_display();
+    mind_map_count = 0;
     SPRITES_8x8;
     cave_load_patterns(art);
     cave_load_rows(art, frame, 0, 0, 18);
-    set_bkg_palette(0, 8, art->colors);
     set_sprite_palette(0, 8, pal);
+    vsync();
+    set_bkg_palette(0, 8, art->colors);
     SHOW_BKG;
     cave_state = state;
-    DISPLAY_ON;
 }
 
 static void stand(uint8_t pose, uint8_t x, uint8_t feet) {

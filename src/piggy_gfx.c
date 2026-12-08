@@ -1,6 +1,7 @@
 #pragma bank 135
 #include "piggy.h"
 #include "mind.h"
+#include "tape.h"
 #include <string.h>
 
 extern const uint8_t pig_obj_tiles[], pig_obj_count;
@@ -27,12 +28,17 @@ static void read_bank(uint8_t bank, void *out, const uint8_t *from, uint16_t tot
 static void load_colors_and_tiles(const PigScene *s) NONBANKED {
     uint8_t old=CURRENT_BANK;
     const uint8_t *tiles=s->tiles;
-    const uint16_t *colors=s->colors;
     uint16_t count=s->tile_count;
     SWITCH_ROM(s->room);
-    set_bkg_palette(0,8,colors);
     VBK_REG=0; set_bkg_data(0,count<128?count:128,tiles);
     if(count>128){VBK_REG=1;set_bkg_data(0,count-128,tiles+2048);VBK_REG=0;}
+    SWITCH_ROM(old);
+}
+
+static void reveal_colors(uint8_t bank,const uint16_t *colors) NONBANKED {
+    uint8_t old=CURRENT_BANK;
+    SWITCH_ROM(bank);
+    set_bkg_palette(0,8,colors);
     SWITCH_ROM(old);
 }
 
@@ -57,8 +63,10 @@ static void column(uint8_t x, uint8_t immediate) {
 }
 
 void pig_load(void) BANKED {
-    DISPLAY_OFF;
-    blanks(); flags(); SPRITES_8x8;
+    /* Keep the just-ended Snow Ball title from flashing LCD-off white. */
+    if(pig_intro)tape_dim_display();
+    else {DISPLAY_OFF;blanks();flags();}
+    SPRITES_8x8;
     mind_map_count=0; mind_mask=0;
     scene=pig_scenes+pig_room;
     load_colors_and_tiles(scene);
@@ -84,6 +92,8 @@ void pig_load(void) BANKED {
     set_bkg_data(206,1,full_heart);
     VBK_REG=0;
     move_win(7,120);SCX_REG=pig_camera;
+    if(pig_intro)vsync();
+    reveal_colors(scene->room,scene->colors);
     SHOW_BKG;SHOW_WIN;DISPLAY_ON;
 }
 
