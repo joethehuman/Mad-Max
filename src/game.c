@@ -518,7 +518,7 @@ void main(void){
                     mind_play(!replay && saves[active_slot].cleared==1);
                     done=mind_room==CONTACT;
                 }else if(track==3){
-                    done=piggy_play(campaign_resume ? PIG_CONTINUE : PIG_FROM_TRACK);
+                    done=piggy_play(from_previous ? PIG_FROM_MIND : (campaign_resume ? PIG_CONTINUE : PIG_FROM_TRACK));
                 }else if(track==4){
                     chapter_state=10;
                     done=first_run_play(!from_previous)==FIRST_RUN_OPENING_REACHED;

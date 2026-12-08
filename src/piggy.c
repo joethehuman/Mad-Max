@@ -4,6 +4,7 @@
 #include "campaign.h"
 #include <string.h>
 
+enum { INTRO_NONE, INTRO_HEARD_VECNA, INTRO_SEARCH };
 enum { NO_OBJECT = 255, FULL_HEALTH = 5, GYM_HEALTH = 4, BOSS_X = 112, HALL_SHORTCUT = 209, WEST_DOOR = 1719 };
 enum { LUNGE_HIT = 1, DEBRIS_HIT, ROOT_HIT, SWEEP_HIT, CHAIR_HIT, BLOCKED, EMPTY_SHOVE, CATCH_LATE, GAP_HIT };
 enum { CUE_JUMP, CUE_SHOVE, CUE_FOCUS, CUE_CATCH, CUE_THROW, CUE_HIT, CUE_DAMAGE, CUE_TELL, CUE_BREAK, CUE_DOOR, CUE_CLANG };
@@ -576,7 +577,7 @@ static const char *first_caption(void) {
     if(paused) return "START RESUME";
     if(failure)return "A  TRY AGAIN";
     if(storm_done)return "A  TRACK LIST";
-    if(pig_intro)return "ELEVEN: THAT VOICE.";
+    if(pig_intro)return pig_intro==INTRO_HEARD_VECNA ? "ELEVEN: THAT VOICE." : "ELEVEN: MAX?";
     if(pig_outro)return "ELEVEN: MAX. RUN!";
     if(message_time) {
         static const char *const messages[]={
@@ -626,7 +627,7 @@ static const char *second_caption(void) {
     if(paused) return dev_mode || saves[active_slot].cleared!=2 ? "B  RETURN TO TITLE" : "B SAVE AT LAST DOOR";
     if(failure)return reach_gym?"FROM THE GYM DOORS":"FROM THE LAST DOOR";
     if(storm_done)return "FIRST RUN CONTINUES";
-    if(pig_intro)return "IT'S FROM THE GYM.";
+    if(pig_intro)return pig_intro==INTRO_HEARD_VECNA ? "IT'S FROM THE GYM." : "I'LL CHECK THE GYM.";
     if(pig_outro)return "  ";
     if(message_time) {
         static const char *const fixes[]={
@@ -668,7 +669,8 @@ uint8_t piggy_play(uint8_t entry) BANKED {
     uint8_t anchor=point ? point->anchor : PIG_NO_ANCHOR;
     pig_shortcut=live && (s->flags&PIG_SHORTCUT_SAVE)!=0;
     reach_gym=live && (s->flags&PIG_GYM_SAVE)!=0;
-    pig_intro=entry!=PIG_FIRST_RUN && !reach_gym && !anchor;
+    pig_intro=entry!=PIG_FIRST_RUN && !reach_gym && !anchor
+        ? (entry==PIG_FROM_MIND ? INTRO_HEARD_VECNA : INTRO_SEARCH) : INTRO_NONE;
     pig_health=FULL_HEALTH; pig_beat=paused=pig_healed=0;
     uint8_t starting_room;
     uint16_t starting_x=24;
