@@ -33,7 +33,9 @@ def classify(frames,reserve_ui=False,palette_count=8):
     alltiles=np.concatenate([rgbrows(tileviews(im)) for im in frames])
     values=np.unique(alltiles)
     colors=color_table(values)
-    ids=np.searchsorted(values,alltiles).astype(np.uint8)
+    # Index the source colors, not the final 2bpp palette. A rich source can
+    # have >256 distinct inks; uint8 aliases its later colors before fitting.
+    ids=np.searchsorted(values,alltiles)
     unique,rev,mult=np.unique(ids,axis=0,return_inverse=True,return_counts=True)
     hist=np.array([np.bincount(t,minlength=len(values)) for t in unique])
     dist=((colors[:,None,:]-colors[None,:,:])**2)@np.array([2,3,2])

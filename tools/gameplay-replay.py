@@ -26,11 +26,16 @@ P.add_argument("--last-gap-probe", action="store_true", help="Fork isolated emul
 args = P.parse_args()
 source, rom, out = args.tree.resolve(), args.rom.resolve(), args.out.resolve()
 symbols = (args.symbols or rom.with_suffix('.noi')).resolve()
+credit_reference = None
+if not args.dev_only and args.max_track >= 6:
+    from review_evidence import exact_credits
+    credit_reference = exact_credits(source/'build', rom, symbols)
+
 out.mkdir(parents=True, exist_ok=True)
 linker={name:int(hexpart,16) for name,hexpart in re.findall(r'^DEF ([^ ]+) 0x([0-9a-fA-F]+)',symbols.read_text(),re.M)}
 for section in ('CODE','HOME','INITIALIZER','GSINIT','GSFINAL'):
-    start=linker.get('s__'+section,0)
-    size=linker.get('l__'+section,0)
+    start=linker['s__'+section]
+    size=linker['l__'+section]
     assert start+size<=0x4000, (section,'fixed ROM0 overflow',hex(start+size))
 
 scratch = tempfile.TemporaryDirectory(prefix='mad-max-all-tracks-')
@@ -193,19 +198,12 @@ def run6(prefix=""):
         step(1,*final.controls(x,final.LOWER if args.alternate_routes and not prefix else final.UPPER,False,tested))
     raise AssertionError(('Final Run timed out', m.word('run_x')))
 def same_build_credits():
-    import numpy as np
-    path=source/'build/reunion-lcd.npz'
-    credits=None
-    if path.is_file():
-        cels=list(np.load(path)['frames'])
-        credits={f.tobytes() for f in cels[-2:]}
-        has=lambda: m.g.screen.ndarray[:,:,:3].tobytes() in credits
-    else:
-        has=lambda: state()[0]==0
-    until(has, limit=2400)
-    snap('06 credits' if credits else '06 end menu')
-    if credits:
-        until(lambda:state()[0]==0, limit=2000, accelerate_dialogue=True)
+    try:
+        until(lambda: m.g.screen.ndarray[:,:,:3].tobytes() in credit_reference.frames, limit=2400)
+    except AssertionError as error:
+        raise AssertionError(f"No exact credit card from {credit_reference.path} reached the LCD") from error
+    snap('06 credits')
+    until(lambda:state()[0]==0, limit=2000, accelerate_dialogue=True)
     snap('Completed campaign menu')
     m.g.stop(save=True)
     m.boot()
@@ -399,6 +397,8 @@ def dev_select_all():
 
 events=[]
 result={'rom':str(rom),'rom_sha256':hashlib.sha256(rom.read_bytes()).hexdigest(),'events':events}
+if credit_reference is not None:
+    result['credit_reference_sha256'] = credit_reference.sha256
 m.capture=False
 try:
     if args.dev_only:
