@@ -147,7 +147,12 @@ static void footwork(uint8_t j,uint8_t hit){
         if(mind_x>=p[i].l && mind_x<=p[i].r && old<=(int16_t)p[i].y*16 && fy>=(int16_t)p[i].y*16 && vy>=0 && p[i].y<lowest)lowest=p[i].y;
     }
     mind_ground=0;
-    if(fy>=(int16_t)lowest*16){fy=(int16_t)lowest*16;vy=0;mind_ground=1;mind_air=0;}
+    /* A skate deck supports a crossing from above, not feet that have
+       already dropped through a hole. Ordinary floors and one-way ledges
+       in the puzzle rooms keep their original rules. */
+    uint16_t surface=(uint16_t)lowest*16u;
+    uint8_t board_room=mind_room==AISLE || mind_room==ROOF;
+    if(fy>=(int16_t)surface && (!board_room || old<=(int16_t)surface)){fy=(int16_t)lowest*16;vy=0;mind_ground=1;mind_air=0;}
     else if(mind_air<250)++mind_air;
     mind_y=fy>>4;
     if(mind_ground && mind_y<=116){safe_x=mind_x;safe_y=mind_y;}

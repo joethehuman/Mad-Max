@@ -181,6 +181,23 @@ static void damage(uint8_t cause, uint8_t from_left) {
     if (!pig_health) failure=1;
 }
 
+/* safe_catwalk_x is the last genuinely supported foot, never the far
+   side of a pit crossed below deck. Leave about half a second to react
+   even if the player keeps holding the movement that caused the fall. */
+static void catwalk_rescue(void) {
+    uint16_t x=safe_catwalk_x;
+    const Roots *pit=roots[CATWALK];
+    for(;pit->span;++pit){
+        uint16_t right=pit->x+pit->span;
+        if(x<pit->x && pit->x-x<48u) { x=pit->x-48u; break; }
+        if(x>=right && x-right<48u) { x=right+48u; break; }
+    }
+    if(pig_barrier && x>pig_barrier_x-8u)x=pig_barrier_x-8u;
+    damage(GAP_HIT,0); /* Existing hurt protection still applies. */
+    pig_x=safe_catwalk_x=x; fx=x*16; fy=GROUND*16;
+    vy=0; grounded=1; knock=0; jump_buffer=grace=0;
+}
+
 static void move(uint8_t j, uint8_t e) {
     if (e&J_A) jump_buffer=6;
     else if(jump_buffer) --jump_buffer;
@@ -202,6 +219,7 @@ static void move(uint8_t j, uint8_t e) {
     if (fx<min) fx=min;
     if (fx>max) fx=max;
     pig_x=fx>>4;
+    int16_t old_feet=fy;
     fy+=vy;
     if(vy<64) vy+=3;
     uint8_t gap=0;
@@ -211,14 +229,13 @@ static void move(uint8_t j, uint8_t e) {
             if(pig_x>=root->x && pig_x<root->x+root->span){gap=1;break;}
         }
     }
-    if(!gap && fy>=GROUND*16) {
+    if(!gap && fy>=GROUND*16 && (pig_room!=CATWALK || old_feet<=GROUND*16)) {
         fy=GROUND*16; vy=0; grounded=1;
         if(pig_room==CATWALK)safe_catwalk_x=pig_x;
-    }else if(gap)grounded=0;
-    if(fy>=139*16) {
-        damage(GAP_HIT,dir<0);
-        pig_x=safe_catwalk_x; fx=pig_x*16; fy=GROUND*16; vy=0; grounded=1; knock=0;
-    }
+    }else if(pig_room==CATWALK)grounded=0;
+    /* Evaluate from the actual foot position before narrowing to screen Y.
+       Do not keep direction and a signed word compare live together here. */
+    if(pig_room==CATWALK && (uint16_t)fy>=139u*16u)catwalk_rescue();
     pig_y=fy>>4;
     if (pig_room<CATWALK && pig_y>109) {
         const Roots *root=roots[pig_room];
