@@ -1,4 +1,4 @@
-"""CGB lighting and the shared inks used by the Snow Ball master."""
+"""CGB lighting and background inks used by the Snow Ball master."""
 
 
 def ramp(*values):
@@ -6,7 +6,7 @@ def ramp(*values):
 
 
 # Keep fixture colors in separate hardware palettes so the three circuits can
-# die without changing a single tile or taking the rim light off the actors.
+# die without changing any background tiles.
 BACKGROUND = (
     ramp('151426','272743','3d4261','656b89'),
     ramp('211a31','333650','515d7e','a7bad2'),
@@ -28,16 +28,6 @@ DARK = (
     ramp('180e20','3c1b35','74334f','b66a71'),
 )
 TITLE = ramp('120e20','502b49','dc8c79','ffe2ba')
-OBJECTS = {
-    'Max': ramp('22182a','647d9c','34435f','f3b88c','bc5c4a'),
-    'Vecna': ramp('241124','67324c','a75267','dc978b'),
-    'Eleven': ramp('182135','487f91','9ed2c4','edbfa6'),
-}
-OBJECT_PALETTES = (
-    ('Max',(0,1,2)), ('Max',(0,4,3)), ('Max',(0,1,3)),
-    ('Vecna',(0,1,2)), ('Vecna',(0,2,3)),
-    ('Eleven',(0,1,2)), ('Eleven',(0,1,3)),
-)
 
 
 def gym_palette(x,y):

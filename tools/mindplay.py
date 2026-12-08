@@ -7,6 +7,8 @@ from PIL import Image
 from pyboy import PyBoy
 from coherence import MindCoherence
 from flightcheck import FlightCheck
+from lettering import GLYPHS
+from snowball_palettes import LIGHTING
 from openingplay import skate_home, MAIN, NEW, SLOT, LIST, END
 root=Path(__file__).resolve().parents[1]
 rom=root/'build/Mad Max - Chapters 1 and 2.gbc'
@@ -31,6 +33,15 @@ clip=Clip('Gate and gym' if stage=='opening' else 'Maxs Mind')
 film_clip=Clip('Snow Ball') if stage=='campaign' else None
 film_reference=np.load(root/'build/snowball-lcd.npz')['frames']
 film_frames=Counter()
+film_poses=MindCoherence(root,binary,sym)
+vecna_caption=np.empty((16,160,3),dtype=np.uint8)
+vecna_colors=np.asarray(LIGHTING[-1][7],dtype=np.uint8)&248
+vecna_caption[:]=vecna_colors[0]
+for col,ch in enumerate("    VECNA / MAX..."):
+    for row,bits in enumerate(bytes.fromhex(GLYPHS[ch])):
+        for pixel in range(5):
+            if bits & (16>>pixel):
+                vecna_caption[row,8*col+pixel+1]=vecna_colors[3]
 capture_film=False
 cart=Path(tmp.name)/rom.name;shutil.copyfile(rom,cart);held=set();events=[];frames=0;max_map_cells=0;shots={};capture=False;rooms_seen=set()
 def boot():
@@ -234,33 +245,58 @@ def finish_hatch():
     step(66)
     snap('radio reply')
     until(lambda:byte('snow_frame')!=0,[],120)
-    previous=0
+    previous=None
     observed=Counter()
+    caption_matches=0
+    poses_seen=set()
+    facings=set()
+    film_poses.reset_frame_pair()
     for tick_in_film in range(18*60):
         frame=byte('snow_frame')
         if not frame:
             break
-        # The framebuffer and symbol can straddle a VBlank at a cel boundary.
         lcd=g.screen.ndarray[:,:,:3]
-        if np.array_equal(lcd,film_reference[frame-1]):
-            observed[frame]+=1
+        title=frame==len(film_reference)
+        caption=bool(g.memory[0xff40]&0x20)
+        phase=(frame,caption)
+        if title:
+            if phase==previous:
+                assert not (g.memory[0xff40]&2), 'sprite leaked into title'
+                assert np.array_equal(lcd,film_reference[frame-1]), 'incorrect Piggy Back card'
+                observed[frame]+=1
         else:
-            assert previous!=frame or observed[frame]==0,('unstable Snow Ball LCD',frame)
-            if previous:
-                assert np.array_equal(lcd,film_reference[previous-1]),('Snow Ball LCD mismatch',previous,frame)
-        previous=frame
-        if frame in (20,36,56,70,len(film_reference)) and observed[frame]==3:
-            shots[f'film cel {frame}']=g.screen.image.convert('RGB').copy()
+            prev_pose=film_poses.previous
+            film_poses.frame(g,byte('shown_x'),0,byte('shown_y'))
+            pose,x,y,flip=film_poses.previous
+            poses_seen.add(pose)
+            facings.add(flip)
+            if phase==previous:
+                mask=np.ones((128 if caption else 144,160),dtype=bool)
+                for _,sx,sy,_ in (film_poses.previous,prev_pose or film_poses.previous):
+                    mask[max(0,sy-40):sy+2,max(0,sx-32):sx+32]=False
+                ref=film_reference[frame-1][:mask.shape[0]]
+                assert np.array_equal(lcd[:mask.shape[0]][mask],ref[mask]),('Snow Ball lighting mismatch',frame)
+                observed[frame]+=1
+                if caption:
+                    assert np.array_equal(lcd[128:],vecna_caption),'incorrect Vecna text'
+                    caption_matches+=1
+                    if caption_matches==3:
+                        shots['Vecna calls Max']=g.screen.image.convert('RGB').copy()
+        if observed[frame]==2 and phase==previous:
+            shots[f'Snow Ball plate {frame}']=g.screen.image.convert('RGB').copy()
+        previous=phase
         step(1)
     else:
         raise AssertionError('Snow Ball did not exit')
     assert set(observed)==set(range(1,len(film_reference)+1)),observed
+    assert set(range(4,12))<=poses_seen and facings=={True,False},(poses_seen,facings)
+    assert caption_matches>=100,caption_matches
     assert 12*60 <= 100+tick_in_film <= 18*60,observed
     film_frames.update(observed)
     until(lambda:byte('opening_page')==END,[],120)
     step(44)
     capture_film=False
-    log('hatch reel, radio exchange, all Snow Ball cels, Chapter 3 card and automatic End of Side')
+    log('hatch reel, radio exchange, normal Max cels, Vecna text, Chapter 3 card and automatic End of Side')
 
 def check_finished_save(full_replay=False):
     step(12);shots['end-of-side']=g.screen.image.convert('RGB').copy()
@@ -317,7 +353,7 @@ if __name__=='__main__':
         if stage=='campaign':
             assert flight.seen=={2,5} and flight.tested_poses==set(range(5))
             assert all(flight.counts[k] for k in ('Max_in_front','scrolling','creature_and_pipe_pulse'))
-        (review/(stage+' run.json')).write_text(json.dumps(dict(sha256=hashlib.sha256(rom.read_bytes()).hexdigest(),frames=frames,rooms=sorted(rooms_seen),events=events,max_vblank_map_cells=max_map_cells,flight_band=dict(flight.counts),flight_poses=sorted(flight.tested_poses),flight_rooms=sorted(flight.seen),matched_lcd_frames=check.framebuffer_frames,poses=sorted(check.poses),directions=check.flips,max_objects_per_scanline=check.max_scanline,max_camera_step=check.camera_step,snowball_cels=dict(film_frames)),indent=2)+'\n')
+        (review/(stage+' run.json')).write_text(json.dumps(dict(sha256=hashlib.sha256(rom.read_bytes()).hexdigest(),frames=frames,rooms=sorted(rooms_seen),events=events,max_vblank_map_cells=max_map_cells,flight_band=dict(flight.counts),flight_poses=sorted(flight.tested_poses),flight_rooms=sorted(flight.seen),matched_lcd_frames=check.framebuffer_frames,poses=sorted(check.poses),directions=check.flips,max_objects_per_scanline=check.max_scanline,max_camera_step=check.camera_step,snowball_plates=dict(film_frames)),indent=2)+'\n')
     except BaseException:
         print('failure',state(),flush=True);g.screen.image.resize((480,432),0).save('/tmp/maxmind-fail.png');raise
     finally:g.stop(save=False);tmp.cleanup()

@@ -5,8 +5,8 @@ A Game Boy Color fan game inspired by Stranger Things, made by Joe DeSapio for h
 ## Chapters and cutscenes
 
 1. **Mad Max.** Skate home through Hawkins after school. Teach push, coast, brake, ollie, and tuck through the route itself. At the end, Vecna takes hold of Max. She rises as her friends react, lightning breaks the scene, and she wakes in the Upside Down.
-2. **Max's Mind.** Solve puzzles in distorted versions of familiar places. Max's Walkman records and loops short actions to operate fixtures or distract the Listener. The gym and cinema can be explored in either order, with clues converging in the clock room. The intended story transition is at the Snow Ball: Vecna corners Max on the dance floor and Eleven arrives.
-3. **Piggy Back.** Play as Eleven in one short, readable fight against Vecna. Eleven buys Max an opening and tells her to run.
+2. **Max's Mind.** Solve puzzles in distorted versions of familiar places. Max's Walkman records and loops short actions to operate fixtures or distract the Listener. The gym and cinema can be explored in either order, with clues converging in the clock room. At the Snow Ball, Max steps into the ballroom and hears Vecna call her name.
+3. **Piggy Back.** Play as Eleven as she makes her way to the ballroom, then faces Vecna in one short, readable fight. Eleven buys Max an opening and tells her to run.
 4. **First Run.** Run through Vecna's red storm toward the sound of “Running Up That Hill.” The apparent escape fails: Vecna still has Max. Make it clear this is a story beat, not a missed input.
 5. **Vecna's Mind.** Solve a few puzzles that feel like Vecna's territory, not harder copies of Chapter 2. In the closing scene, Lucas plays a tape for unconscious Max in the hospital, and the music reaches her.
 6. **Final Run.** Return to the storm for a harder run using moves the player already knows. Max escapes, wakes in the hospital, and holds Lucas. Let the reunion breathe before the end.

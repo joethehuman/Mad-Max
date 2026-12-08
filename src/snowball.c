@@ -1,26 +1,53 @@
 #pragma bank 61
 #include "snowball.h"
 #include "mind.h"
-#include <string.h>
+enum {
+    WALK_END = 80,
+    LIGHTS_OUT = 192,
+    VECNA_LINE = 318,
+    TITLE_AT = 507,
+    TITLE_HOLD = 140,
+    TITLE_LIGHT = 4
+};
 
-enum { TITLE_LIGHT = 4 };
-/* Named for controller replays checking each real LCD frame. */
+extern const uint16_t snow_bg_pal[], snow_tiles0_size, snow_tiles1_size;
+extern const uint8_t snow_tiles0[], snow_tiles1[];
+extern const uint8_t snow_gym_map[], snow_gym_attr[], snow_title_map[], snow_title_attr[];
+
+/* The replay uses the active plate to compare the exact LCD. */
 volatile uint8_t snow_frame;
+
+static void title_rows(uint8_t height) NONBANKED {
+    uint8_t caller = CURRENT_BANK;
+    SWITCH_ROM(62);
+    VBK_REG=1;
+    set_win_tiles(0,0,20,height,snow_title_attr);
+    VBK_REG=0;
+    set_win_tiles(0,0,20,height,snow_title_map);
+    SWITCH_ROM(caller);
+}
 
 static void upload_film(void) NONBANKED {
     uint8_t caller = CURRENT_BANK;
     SWITCH_ROM(62);
-    for (const SnowUpload *upload = snow_uploads; upload->address; ++upload) {
-        VBK_REG = upload->bank;
-        set_data((uint8_t *)upload->address, upload->data, upload->size);
-    }
-    VBK_REG = 1;
-    set_bkg_tiles(0, 0, 20, 18, snow_gym_attr);
-    set_win_tiles(0, 0, 20, 18, snow_title_attr);
-    VBK_REG = 0;
-    set_bkg_tiles(0, 0, 20, 18, snow_gym_map);
-    set_win_tiles(0, 0, 20, 18, snow_title_map);
+    VBK_REG=0;
+    set_data((uint8_t *)0x8800,snow_tiles0,snow_tiles0_size);
+    VBK_REG=1;
+    if (snow_tiles1_size) set_data((uint8_t *)0x9100,snow_tiles1,snow_tiles1_size);
+    set_bkg_tiles(0,0,20,18,snow_gym_attr);
+    VBK_REG=0;
+    set_bkg_tiles(0,0,20,18,snow_gym_map);
     SWITCH_ROM(caller);
+    title_rows(18);
+}
+
+static void caption_tiles(void) {
+    VBK_REG=1;
+    fill_win_rect(0,0,20,2,15);
+    VBK_REG=0;
+    line(0,"    VECNA / MAX...");
+    line(1,"");
+    move_win(7,128);
 }
 
 static void pulse(uint8_t channel, uint16_t pitch, uint8_t envelope) {
@@ -59,17 +86,24 @@ static void film_audio(uint16_t tick) {
     case 92: pulse(1,1793,0x33); pulse(2,1113,0x32); break;
     case 111: pulse(1,1665,0x32); break;
     case 128: pulse(1,1617,0x42); break;
-    case 136: case 161: case 187: grit(0x24,0x64); break;
-    case 196: silence(); grit(0x53,0x31); break;
-    case 219: case 253: case 286: case 321: grit(0x76,0x65); pulse(2,487,0x53); break;
-    case 343: case 365: grit(0x53,0x34); break;
-    case 414: case 438: case 462: grit(0x54,0x35); break;
-    case 484: pulse(1,1546,0x43); pulse(2,1097,0x44); break;
-    case 510: grit(0x65,0x53); pulse(2,656,0x54); break;
-    case 552: pulse(1,1617,0x54); break;
-    case 590: pulse(1,1743,0x43); break;
-    case 655: silence(); pulse(1,1617,0x64); pulse(2,989,0x64); break;
+    case 151: pulse(1,1743,0x32); break;
+    case 174: pulse(2,1181,0x32); break;
+    case LIGHTS_OUT: case LIGHTS_OUT+25: case LIGHTS_OUT+51:
+        grit(0x24,0x64); break;
+    case LIGHTS_OUT+60: silence(); break;
+    case TITLE_AT: silence(); pulse(1,1617,0x64); pulse(2,989,0x64); break;
     }
+}
+
+static uint8_t light_at(uint16_t tick) {
+    static const uint8_t flicker[]={1,0,1,2,1,2,3,2};
+    static const uint8_t until[]={3,6,25,28,31,51,54,57};
+    if (tick < LIGHTS_OUT) return 0;
+    tick-=LIGHTS_OUT;
+    for (uint8_t i=0; i<sizeof(flicker); ++i) {
+        if (tick<until[i]) return flicker[i];
+    }
+    return 3;
 }
 
 void snowball_film(void) BANKED {
@@ -77,36 +111,42 @@ void snowball_film(void) BANKED {
     vsync();
     blanks();
     flags();
-    set_bkg_palette(0, 8, black);
-    SPRITES_8x16;
+    set_bkg_palette(0,8,black);
+    SPRITES_8x8;
+    font_load();
     upload_film();
-    set_sprite_palette(0, 7, snow_obj_pal);
+    set_sprite_palette(0,8,pal);
     SHOW_BKG;
 
     uint8_t light=255;
-    uint16_t time=0;
-    for (uint8_t i=0; i<snow_frame_count; ++i) {
-        const SnowFrame *frame=&snow_frames[i];
-        if (frame->count) memcpy(shadow_OAM,frame->objects,4u*frame->count);
-        memset(shadow_OAM+frame->count,0,4u*(40u-frame->count));
-        ENABLE_OAM_DMA;
-        vsync();
-        if (light!=frame->light) {
-            light=frame->light;
-            set_bkg_palette(0, light==TITLE_LIGHT?1:8, snow_bg_pal+32u*light);
+    for (uint16_t tick=0; tick<TITLE_AT; ++tick) {
+        uint8_t travel=tick<WALK_END?tick:WALK_END;
+        uint8_t pose=tick<WALK_END?4+((tick>>3)&7):((tick>>4)&3);
+        mind_face=tick<VECNA_LINE;
+        if (tick==VECNA_LINE) caption_tiles();
+        if (tick==TITLE_AT-42) {
+            HIDE_WIN;
+            title_rows(2);
         }
-        if (light==TITLE_LIGHT) {
-            HIDE_SPRITES;
-            LCDC_REG|=LCDCF_BG9C00;
-        } else SHOW_SPRITES;
-        snow_frame=i+1;
-        for (uint8_t held=0; held<frame->ticks; ++held) {
-            film_audio(time++);
-            if (held+1u!=frame->ticks) vsync();
+        draw_max(pose,136-(travel>>1),88+(travel>>2),0);
+        uint8_t next=light_at(tick);
+        if (light!=next) {
+            light=next;
+            set_bkg_palette(0,8,snow_bg_pal+32u*light);
         }
-        DISABLE_OAM_DMA;
+        if (!tick) SHOW_SPRITES;
+        if (tick==VECNA_LINE) SHOW_WIN;
+        snow_frame=light+1;
+        film_audio(tick);
     }
     vsync();
+    HIDE_SPRITES;
+    DISABLE_OAM_DMA;
+    LCDC_REG|=LCDCF_BG9C00;
+    set_bkg_palette(0,1,snow_bg_pal+32u*TITLE_LIGHT);
+    snow_frame=TITLE_LIGHT+1;
+    film_audio(TITLE_AT);
+    for (uint8_t i=0; i<TITLE_HOLD; ++i) vsync();
     snow_frame=0;
     silence();
 }
