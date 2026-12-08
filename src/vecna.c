@@ -71,9 +71,8 @@ static void open_plate(uint8_t plate, uint8_t cel) {
 }
 
 /* Called at VBlank, after the first complete HUD (and OAM for a room)
-   is staged. Observe the pad at the two ends of the first visible field:
-   the action which launched the loader is spent, separate new presses are
-   eligible after the destination can actually be seen. */
+   is staged. The input which launched the transfer stays spent; normal
+   controls resume from the physical pad after one complete visible field. */
 static void reveal(uint8_t actors) {
     set_bkg_palette(0,8,vecna_destination_inks);
     if (actors) SHOW_SPRITES;
@@ -257,7 +256,12 @@ static void enter(uint8_t room, uint8_t x) {
     }
     checkpoint();
     if (dark_entry==2) match_cave_entry();
-    else { show_room(); partner_goal(); render(0); }
+    else {
+        show_room(); partner_goal();
+        /* Begin with the correct climbing pose immediately, not with a
+           two-field glimpse of her standing beside/in front of the rungs. */
+        render(room==VECNA_LADDER ? 20+((vecna_y>>2)&1u) : 0);
+    }
 }
 
 static void hint(void) {

@@ -16,7 +16,8 @@ NAMES = ("shelter", "school", "playground", "outlook", "ladder", "mine",
          "spyglass", "school_view", "wheel_view", "rim_view")
 FRAMES = (2, 3, 5, 4, 1, 1, 8, 3, 5, 4)
 # Chapter 4 uses banks 111–117. These plates share the available space
-# immediately after the cemetery timeline, within the 2 MiB cartridge.
+# immediately after the cemetery timeline. The padded live-display maps use
+# three separate, asset-only banks in the native four-MiB cartridge.
 BANKS = (48, 49, 50, 51, 49, 50, 48, 51, 52, 52)
 
 
