@@ -1,3 +1,4 @@
+import json
 from palette import *
 shadow=Image.open(BUILD/'shadow.png').convert('RGBA')
 shadow_bytes=b''.join(tilebytes(np.asarray(shadow.crop((x,0,x+8,8)))[:,:,3].astype(bool)*2) for x in range(0,32,8))
@@ -62,11 +63,6 @@ for c in chars:
             if row&(16>>x):cell[y*8+x+1]=3
     fonts.extend(tilebytes(cell))
 registry+=array('font',fonts)
-rise=Image.open(BUILD/'rise.png')
-meta=json.loads((BUILD/'rise.json').read_text())['frames']
-frames=[rise.crop((p['frame']['x'],p['frame']['y'],p['frame']['x']+160,p['frame']['y']+144)) for p in meta]
-# Every change uploads to slots which the *currently displayed* map cannot address.
-# The hidden tilemap is patched relative to its own previous contents (two cels ago).
 # The last four inks are also used for the live lettering on the J-card.
 MENU_SWATCHES = (
     "202838 303848 485868 80b8b0", "202838 985048 e88058 f8b868",
@@ -92,130 +88,95 @@ def opening_tiles(image, swatches):
         tiles.append((tilebytes(error[:, palette].argmin(axis=1)), palette))
     return tiles, pals
 
-def fold_film_tile(tile):
-    # CGB background attributes can mirror either axis. Share equivalent
-    # pixel patterns across the two visible maps without changing the drawing.
-    rows = np.frombuffer(tile, dtype=np.uint8).reshape(8, 2)
-    mirrored = np.packbits(np.unpackbits(rows[:, :, None], axis=2)[:, :, ::-1], axis=2).reshape(8, 2)
-    return min((tile, 0), (mirrored.tobytes(), 0x20),
-               (rows[::-1].tobytes(), 0x40), (mirrored[::-1].tobytes(), 0x60))
+def levitation_tiles(image):
+    """Recover the authored shade index exactly within each tile's original CGB palette."""
+    meta = json.loads((ROOT/'art/levitation-palettes.json').read_text())
+    palettes = np.array([[int(ink,16) for ink in row] for row in meta['palettes_rgb555']])
+    rows = meta['tile_palette_rows']
+    if palettes.shape != (8,4) or (palettes < 0).any() or (palettes > 0x7fff).any():
+        raise ValueError('The levitation plate requires eight four-color RGB555 palettes')
+    if len(rows) != 18 or any(len(row) != 20 or set(row) - set('01234567') for row in rows):
+        raise ValueError('The levitation plate requires one palette per 8×8 tile on the 20×18 map')
+    if image.size != (160,144) or image.convert('RGBA').getchannel('A').getextrema() != (255,255):
+        raise ValueError('The levitation master must be one opaque 160×144 frame')
 
-bank=24
-filmlist=[]
-def film(name,frames,times):
-    global bank,registry
-    if name=='rise':
-        # A held picture uses the same four palette families per eight scanlines.
-        # The close-up and long shot switch both palette and map at their cut.
-        cut = 7
-        tiles = [None] * (360 * len(frames))
-        shot_bands = []
-        folded = {}
-        for start, end, table in ((0, cut, 'film_bands'), (cut, len(frames), 'film_wide_bands')):
-            bands = []
-            shot_frames = frames[start:end]
-            for row in range(18):
-                strips = [im.crop((0, row*8, 160, row*8+8)) for im in shot_frames]
-                encoded, palettes = classify(strips, palette_count=4)
-                bands.extend(palettes)
-                for i in range(len(shot_frames)):
-                    begin = (start+i)*360 + row*20
-                    for x, (tile, palette) in enumerate(encoded[i*20:(i+1)*20]):
-                        if tile not in folded:
-                            folded[tile] = fold_film_tile(tile)
-                        pattern, flips = folded[tile]
-                        tiles[begin+x] = (pattern, palette + (row%2)*4 | flips)
-            registry += array(table, [rgb555(c) for p in bands for c in p], 'uint16_t')
-            shot_bands.append(bands)
-        pals = shot_bands[0][:8]
-        expected=[]
-        for i in range(len(frames)):
-            bands = shot_bands[0 if i < cut else 1]
-            screen=np.zeros((144,160,3),dtype=np.uint8)
-            for k,(tile,pal) in enumerate(tiles[i*360:(i+1)*360]):
-                planes=np.unpackbits(np.frombuffer(tile,dtype=np.uint8)).reshape(8,2,8)
-                ix=planes[:,0,:]+2*planes[:,1,:];x=k%20*8;y=k//20*8
-                if pal & 0x20: ix = ix[:, ::-1]
-                if pal & 0x40: ix = ix[::-1]
-                screen[y:y+8,x:x+8]=np.array(bands[(y//8)*4+pal%4])[ix]&248
-            expected.append(screen)
-        np.savez_compressed(BUILD/'film-reference.npz',frames=expected)
-    elif name in ("title", "liner", "dedication"):
-        swatches = DEDICATION_SWATCHES if name == "dedication" else MENU_SWATCHES
-        tiles,pals=opening_tiles(frames[0], swatches)
-    else:
-        tiles,pals=classify(frames,name=="other")
-    registry+=array(name+'_pal',[rgb555(c) for p in pals for c in p],'uint16_t')
-    live={};maps=[bytes(1024),bytes(1024)];attrs=[bytes(1024),bytes(1024)]
-    records=[]
-    for i,im in enumerate(frames):
-        batch=tiles[360*i:360*(i+1)];patterns=list(dict.fromkeys(t for t,p in batch))
-        # A CGB VRAM bank contains 384 physical patterns. The portrait uses
-        # signed addressing (128..383) and the wide shot uses unsigned (0..255).
-        # Allocate their exclusive 128 slots first in both banks, leaving the
-        # shared region for spill. Never write a slot that the live map can see.
-        if name == 'rise':
-            private = range(128) if i >= cut else range(256, 384)
-            slots = [vb * 384 + tile for region in (private, range(128, 256))
-                     for vb in range(2) for tile in region]
+    # The donor LCD exposes five-bit channels shifted left three. Art tools can
+    # also expand five bits to eight by repeating the high bits in the low three.
+    shades = np.stack([(palettes >> shift) & 31 for shift in (0,5,10)], axis=-1)
+    lcd = (shades << 3).astype(np.uint8)
+    expanded = lcd | (shades >> 2)
+    tiles = []
+    expected = np.empty((144,160,3), dtype=np.uint8)
+    for cell, pixels in enumerate(tileviews(image)):
+        y, x = divmod(cell,20)
+        palette = int(rows[y][x])
+        exact = np.all(pixels[:,None] == lcd[palette], axis=-1)
+        exact |= np.all(pixels[:,None] == expanded[palette], axis=-1)
+        if not exact.any(axis=1).all():
+            dy,dx = divmod(int(np.flatnonzero(~exact.any(axis=1))[0]),8)
+            raise ValueError(f'Pixel ({x*8+dx},{y*8+dy}) is outside levitation palette {palette}')
+        indices = exact.argmax(axis=1).reshape(8,8)
+        tiles.append((tilebytes(indices),palette))
+        expected[y*8:y*8+8,x*8:x*8+8] = lcd[palette][indices]
+    np.savez_compressed(BUILD/'film-reference.npz',frames=expected[None])
+    return tiles, lcd
+
+
+def signed_plate(tiles):
+    """Serialize VRAM-bank 0 and 1 writes for a single signed-tile BG at $9800."""
+    if len(tiles) != 20*18:
+        raise ValueError('A static plate must fill exactly 20×18 tiles')
+    patterns = list(dict.fromkeys(pattern for pattern, _ in tiles))
+    slots = {pattern: slot for slot, pattern in enumerate(patterns)}
+    tile_map = bytes(slots[pattern] & 255 for pattern, _ in tiles)
+    attributes = bytes(palette | ((slots[pattern] >> 8) << 3) for pattern, palette in tiles)
+    data = bytearray()
+
+    def write(address, values):
+        for offset in range(0,len(values),240):
+            chunk = values[offset:offset+240]
+            dest = address+offset
+            data.extend((dest & 255, dest >> 8, len(chunk)))
+            data.extend(chunk)
+
+    for bank, grid in enumerate((tile_map,attributes)):
+        # Signed ID 0 starts at $9000, while ID 128 starts at $8800.
+        # Each half has contiguous pattern bytes in the master allocation order.
+        bank_patterns = patterns[bank*256:(bank+1)*256]
+        lower = b''.join(bank_patterns[128:])
+        upper = b''.join(bank_patterns[:128])
+        if len(bank_patterns) == 256:
+            write(0x8800,lower+upper)
         else:
-            # Match the original signed tile-ID order in every still plate.
-            slots = [vb * 384 + 128 + (tile_id ^ 128)
-                     for vb in range(2) for tile_id in range(256)]
-        eligible = set(slots)
-        occupied = set(live.values())
-        reusable = {t: physical for t, physical in live.items() if physical in eligible}
-        free = [physical for physical in slots if physical not in occupied]
-        needed = sum(t not in reusable for t in patterns)
-        if needed > len(free):
-            raise ValueError(f'{name} frame {i+1} needs {needed} free slots but has {len(free)}')
-        free = iter(free)
-        now = {}
-        new = []
-        for tile in patterns:
-            if tile in reusable:
-                now[tile] = reusable[tile]
-            else:
-                physical = next(free)
-                now[tile] = physical
-                new.append((physical, tile))
-        data=bytearray()
-        def run(addr,buf):
-            while buf:
-                part=buf[:240];data.extend((addr&255,addr>>8,len(part)));data.extend(part)
-                addr+=len(part);buf=buf[len(part):]
-        for vb in range(2):
-            writes=[]
-            for j,t in sorted(new):
-                if j//384==vb:writes.append((0x8000+(j%384)*16,t))
-            for x,t in sorted(writes):
-                if 'prev' in locals() and x==prev+len(group):group.extend(t)
-                else:
-                    if 'prev' in locals():run(prev,group)
-                    prev=x;group=bytearray(t)
-            if 'prev' in locals():run(prev,group);del prev
-            page=i%2;old=(attrs if vb else maps)[page];dest=bytearray(old)
-            base=0x9c00 if page else 0x9800
-            for k,(t,p) in enumerate(batch):
-                j=now[t];dest[k//20*32+k%20]=(p|((j//384)<<3)) if vb else (j%384)&255
-            for y in range(18):
-                offset=y*32
-                changes=[j for j in range(20) if i<2 or (name=="rise" and i==cut) or old[offset+j]!=dest[offset+j]]
-                if changes:
-                    lo,hi=min(changes),max(changes)+1;run(base+offset+lo,dest[offset+lo:offset+hi])
-            (attrs if vb else maps)[page]=bytes(dest);data.extend((0,0))
-        key=name+str(i)
-        file(bank,key,array(key,data))
-        registry+=f'extern const uint8_t {key}[];\n'
-        records.append('{'+f'{bank},{times[i]},{key}'+'}');bank+=1
-        live=now
-    registry+='const Shot '+name+'_shots[]={'+','.join(records)+'};\n'
-film('title',[Image.open(BUILD/'title.png')],[1])
-film('rise',frames,[max(5,round(f['duration']*.06)) for f in meta])
-film('other',[Image.open(BUILD/'other.png')],[1])
-# Banks 56-60 hold gameplay and menus. Room data starts at 64.
-bank=61
-film('dedication',[Image.open(BUILD/'dedication.png')],[1])
-film('liner',[Image.open(BUILD/'liner.png')],[1])
+            write(0x8800,lower)
+            write(0x9000,upper)
+        for y in range(18):
+            write(0x9800+y*32,grid[y*20:(y+1)*20])
+        data.extend((0,0))
+    return data
+
+
+def plate(name, bank, ticks, tiles, palettes):
+    global registry
+    key = name+'0'
+    file(bank,key,array(key,signed_plate(tiles)))
+    registry += array(name+'_pal',[rgb555(color) for row in palettes for color in row],'uint16_t')
+    registry += f'extern const uint8_t {key}[];\n'
+    registry += 'const Shot '+name+'_shots[]={{'+f'{bank},{ticks},{key}'+'}};\n'
+
+
+# The linker scans every generated C file. Remove only old multi-frame rise
+# cels so an incremental build has exactly the same inputs as a fresh build.
+for stale in GEN.glob('rise*.c'):
+    suffix = stale.stem.removeprefix('rise')
+    if suffix.isdecimal() and int(suffix) != 0:
+        stale.unlink()
+
+plate('title',24,1,*opening_tiles(Image.open(BUILD/'title.png'),MENU_SWATCHES))
+plate('rise',25,240,*levitation_tiles(Image.open(BUILD/'rise.png')))
+plate('other',55,1,*classify([Image.open(BUILD/'other.png')],reserve_ui=True))
+# Banks 56–60 hold gameplay and menus. Room data starts at 64.
+plate('dedication',61,1,*opening_tiles(Image.open(BUILD/'dedication.png'),DEDICATION_SWATCHES))
+plate('liner',62,1,*opening_tiles(Image.open(BUILD/'liner.png'),MENU_SWATCHES))
 (GEN/'registry.c').write_text('#include "game.h"\n'+registry)
-print(f'Packed {width} road columns, {len(frames)} atomic film frames. Last bank {bank-1}.')
+print(f'Packed {width} road columns and one native levitation frame.')

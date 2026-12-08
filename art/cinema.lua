@@ -24,7 +24,6 @@ box(61,83,93,89,night);box(64,84,74,88,rust);box(75,84,91,88,ink)
 poly({39,111,42,101,113,101,119,111},navy);ln(42,101,113,101,teal)
 for _,x in ipairs({19,134}) do screw(x,64);screw(x,107) end
 txt(34,126,"START  /  PLAY",cream);save(sprite,"Side A")
--- Reuse the cemetery painting and keep the full source study intact.
+-- The wake uses its original source study. The Fourth Chime is a separate editable master.
 local study=app.open(root.."/art/Max-Levitation-Cutscene-Editable.ase")
-dofile(root.."/art/levitation.lua")(study,root)
 dofile(root.."/art/wake.lua")(study,root)

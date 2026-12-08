@@ -1,4 +1,4 @@
-"""Select CGB palettes per tile, compile the road and an atomic two-map film."""
+"""Palette fitting and 2bpp encoding shared by the cartridge art packers."""
 import json
 from pathlib import Path
 from collections import Counter

@@ -11,9 +11,10 @@ enum {COAST=43,PUSH,EXTEND,SETTLE,TUCK,OLLIE,BRAKE};
 volatile uint8_t chapter_state,mark,shown_pose,shown_x,shown_y;
 volatile uint16_t world_x,camera;
 static uint16_t target,next_col,timer;
-static uint8_t sub,speed,phase,push_time,z,air,frame,last,misses,granted,loaded=255,slot,previous_count;
+static uint8_t sub,speed,phase,push_time,z,air,last,misses,granted,loaded=255,slot,previous_count;
 static uint8_t jump_buffer,fast_roll;
 enum { PUSH_SPEED=60, FAST_SPEED=68, ROLL_SPEED=38 };
+enum { CEMETERY_CHIME=180 };
 static int16_t height,lift;
 static uint8_t palette_stage,last_tip=255;
 static volatile uint8_t cam_latch,pending;
@@ -105,22 +106,6 @@ void draw_max(uint8_t pose,uint8_t x,uint8_t y,uint8_t scroll){
     vsync();
     shown_pose=pose;shown_x=x;shown_y=y;SWITCH_ROM(caller_bank);
 }
-extern const uint16_t film_bands[],film_wide_bands[];
-static const uint16_t * volatile film_colors;
-static volatile uint8_t next_band;
-static void film_scanline(void){
-    uint8_t row=next_band;
-    set_bkg_palette((row&1)*4,4,film_colors+(uint16_t)row*16);
-    next_band=row==17?0:row+1;
-    LYC_REG=1+(row<<3);
-}
-static void film_color_on(void){
-    __critical {film_colors=film_bands;next_band=1;LYC_REG=1;STAT_REG=STATF_LYC;add_LCD(film_scanline);}
-    set_interrupts(IE_REG|LCD_IFLAG);
-}
-static void film_color_off(void){
-    __critical {IE_REG &= ~LCD_IFLAG;STAT_REG=0;remove_LCD(film_scanline);}
-}
 static void paint_shot(const Shot *s){
     SWITCH_ROM(s->bank);
     const uint8_t *p=s->data;
@@ -134,9 +119,10 @@ static void paint_shot(const Shot *s){
     }
     VBK_REG=0;
 }
+// Enter during VBlank. Black covers the VRAM upload, then the whole still opens together.
 static void plate(const Shot *s,const uint16_t *colors){
     static const uint16_t black[32]={0};
-    vsync();HIDE_SPRITES;set_bkg_palette(0,8,black);
+    HIDE_SPRITES;set_bkg_palette(0,8,black);
     blanks();flags();paint_shot(s);vsync();set_bkg_palette(0,8,colors);
     SHOW_BKG;
 }
@@ -200,7 +186,7 @@ static void begin_ride(void){
     mark=saves[active_slot].cleared ? 0 : saves[active_slot].ride_mark;
     world_x=mark ? marks[mark-1].x+marks[mark-1].width+3 : 34;
     camera=world_x>54?world_x-54:0;next_col=camera>>3;
-    sub=speed=phase=air=z=frame=misses=granted=push_time=jump_buffer=fast_roll=0;
+    sub=speed=phase=air=z=misses=granted=push_time=jump_buffer=fast_roll=0;
     height=lift=0;palette_stage=ride_palette();last_tip=255;
     for(uint8_t i=0;i<22;i++)column(next_col+i);
     set_bkg_palette(0,8,sunsets[palette_stage]);set_sprite_palette(0,8,pal);
@@ -320,28 +306,14 @@ void main(void){
             draw_max(p,84,128,0);if(timer==32)chime(2);if(timer==123)end_card();continue;
         }
         if(chapter_state==FILM){
-            if(timer){--timer;vsync();continue;}
-            if(++frame==30){
-                // Retire the raster only after the last complete picture, under a black palette.
-                vsync();film_color_off();
-                static const uint16_t dark[32]={0};
-                set_bkg_palette(0,8,dark);plate(other_shots,other_pal);
-                set_bkg_palette(7,1,sunsets[0]+28);font_load();set_sprite_palette(0,8,pal);SHOW_SPRITES;
-                chapter_state=WAKE;timer=0;silence();continue;
+            vsync();
+            ++timer;
+            if(timer==CEMETERY_CHIME){grit(0x64,0x93);chime(1);}
+            if(timer==rise_shots[0].ticks){
+                plate(other_shots,other_pal);chapter_state=WAKE;timer=0;
+                set_bkg_palette(7,1,sunsets[0]+28);font_load();set_sprite_palette(0,8,pal);SHOW_SPRITES;silence();
             }
-            paint_shot(&rise_shots[frame]);vsync();
-            if(frame==7){
-                // Row zero was primed by the portrait's last scanline interrupt.
-                // Replace it during the cut's VBlank. Later rows use the wide palette.
-                __critical {
-                    film_colors=film_wide_bands;
-                    set_bkg_palette(0,4,film_wide_bands);
-                    LCDC_REG|=LCDCF_BG8000;
-                }
-            }
-            if(frame&1)LCDC_REG|=LCDCF_BG9C00;else LCDC_REG&=~LCDCF_BG9C00;
-            if(frame==23){grit(0x64,0x93);chime(1);}
-            timer=rise_shots[frame].ticks;continue;
+            continue;
         }
         if(chapter_state==PAUSED){
             if(hit&J_START){chapter_state=RIDE;move_win(7,136);cues();}
@@ -367,7 +339,10 @@ void main(void){
             if(timer==0)chime(3);
             if(timer==34)chime(2);
             if(timer==68)chime(1);
-            if(++timer==101){chapter_state=FILM;frame=0;plate(rise_shots,rise_pal);film_color_on();timer=rise_shots->ticks;continue;}
+            if(++timer==101){
+                vsync();chapter_state=FILM;
+                plate(rise_shots,rise_pal);timer=0;continue;
+            }
         }
         follow();draw_max(pose(j),world_x-camera,pavement()-z,(uint8_t)camera);
     }
