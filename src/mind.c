@@ -1,6 +1,7 @@
 #pragma bank 56
 #include "mind.h"
 #include "campaign.h"
+#include "snowball.h"
 #include <string.h>
 
 uint8_t mind_room,mind_face,mind_modal,mind_tape,mind_y,mind_ground,mind_air,mind_age,mind_step,mind_caught;
@@ -190,9 +191,13 @@ void mind_play(uint8_t resume) BANKED {
         if(mind_room!=CONTACT)footwork(j,e);
         mind_puzzle(j,e);
         if(mind_changed)continue;
-        if(mind_room==CONTACT && mind_time>=100 && (e&(J_START|J_A)))break;
+        if(mind_room==CONTACT){
+            if(mind_time>=100){snowball_film();break;}
+            snowball_radio((uint8_t)mind_time);
+        }
         if(!mind_modal)mind_hud(0);
-        mind_music();render();
+        if(mind_room!=CONTACT)mind_music();
+        render();
     }
     mind_face=0;mind_modal=0;shadow_OAM[39].y=0;silence();
 }

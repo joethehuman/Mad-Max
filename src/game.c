@@ -208,13 +208,19 @@ static void cemetery_film(void){
     set_bkg_palette(7,1,sunsets[0]+28);font_load();set_sprite_palette(0,8,pal);
     SHOW_SPRITES;silence();
 }
-/* This entry point is called from banked menu code. Load the whole card
-   with the LCD off, then return its caller's bank before adding live text. */
+/* The caller supplies a palette for a cold load. A live transition leaves
+   the card black while the caller draws its text, then reveals it together. */
 void opening_background(const Shot *shot, const uint16_t *colors) {
     uint8_t caller = CURRENT_BANK;
-    DISPLAY_OFF;
+    if (colors) {
+        DISPLAY_OFF;
+    } else {
+        static const uint16_t black[32]={0};
+        vsync();
+        set_bkg_palette(0,8,black);
+    }
     blanks(); flags(); paint_shot(shot);
-    set_bkg_palette(0,8,colors);
+    if (colors) set_bkg_palette(0,8,colors);
     font_load(); SHOW_BKG;
     SWITCH_ROM(caller);
 }

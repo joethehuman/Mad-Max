@@ -28,6 +28,10 @@ class Clip:
         subprocess.run([ff,'-v','error','-y','-f','rawvideo','-pixel_format','rgb24','-video_size','160x144','-framerate','262144/4389','-i',self.v.name,
             '-f','s8','-ar',str(g.sound.sample_rate),'-ac','2','-i',self.a.name,'-vf','scale=480:432:flags=neighbor','-c:v','libx264','-preset','veryfast','-crf','16','-pix_fmt','yuv420p','-c:a','aac','-shortest','-movflags','+faststart',str(review/(self.name+'.mp4'))],check=True)
 clip=Clip('Gate and gym' if stage=='opening' else 'Maxs Mind')
+film_clip=Clip('Snow Ball') if stage=='campaign' else None
+film_reference=np.load(root/'build/snowball-lcd.npz')['frames']
+film_frames=Counter()
+capture_film=False
 cart=Path(tmp.name)/rom.name;shutil.copyfile(rom,cart);held=set();events=[];frames=0;max_map_cells=0;shots={};capture=False;rooms_seen=set()
 def boot():
     global g,held
@@ -50,6 +54,7 @@ def tick():
     max_map_cells=max(max_map_cells,byte('mind_map_peak'))
     assert byte('mind_vblank_overrun')==0,('map upload crossed VBlank',state())
     if capture:clip.add()
+    if capture_film and film_clip:film_clip.add()
     if (byte('chapter_state')==9 and m('room')<10 and m('age')>8 and not m('caught')
         and not m('changed') and not m('modal') and g.memory[0xff40]&2):
         check.frame(g,w('x'),w('camera'),m('y'))
@@ -102,13 +107,17 @@ def first_room(gym_first=True):
     skate_home(step,byte,lambda:word('world_x'))
     menu_press('start');until(lambda:byte('chapter_state')==9 and w('time')>5,[])
     log('cold boot, new slot, school ride and chapter handoff')
+    cemetery()
+    if gym_first:go(102);settled();press('up');enter_room(2,[])
+
+def cemetery():
+    global capture
     snap('grave');go(86);settled();press('up');assert w('flags')&1;close()
     press('b');step(9);press('b');assert m('modal')==1;close()
     go(174);settled();step(24,'up');assert w('mask')&2;step(10);assert not w('mask')&2
     capture=True;record(1);snap('lever');go(271);step(12);assert w('flags')&2;capture=False
     go(345);settled();press('up');assert w('flags')&4;close()
     enter_room(1,['right']);log('bike radio and crossing')
-    if gym_first:go(102);settled();press('up');enter_room(2,[])
 def school(ladder=True):
     global capture,g
     go(112);settled();snap('gym')
@@ -207,58 +216,108 @@ def finale():
     checkpoint.seek(0);keys();g.load_state(checkpoint);step(4)
     go(138);step(3,'left');press('up');enter_room(8,[])
     capture=True;skate(8);capture=False
-    go(182);settled();capture=True;step(22,'up');assert 0<m('reel')<64;snap('hatch')
-    enter_room(10,['up']);step(148);snap('contact');check_ending_pixels();capture=False
-    assert w('flags')&1024;menu_press('start');until(lambda:byte('opening_page')==END,[])
+    finish_hatch()
+    check_finished_save()
+    film_clip.finish()
+
+def finish_hatch():
+    global capture_film
+    go(182);settled()
+    assert not w('flags')&1024
+    capture_film=True
+    step(22,'up')
+    assert m('room')==9 and 0<m('reel')<64
+    snap('hatch')
+    enter_room(10,['up'])
+    assert w('flags')&1024
+    snap('contact')
+    step(66)
+    snap('radio reply')
+    until(lambda:byte('snow_frame')!=0,[],120)
+    previous=0
+    observed=Counter()
+    for tick_in_film in range(18*60):
+        frame=byte('snow_frame')
+        if not frame:
+            break
+        # The framebuffer and symbol can straddle a VBlank at a cel boundary.
+        lcd=g.screen.ndarray[:,:,:3]
+        if np.array_equal(lcd,film_reference[frame-1]):
+            observed[frame]+=1
+        else:
+            assert previous!=frame or observed[frame]==0,('unstable Snow Ball LCD',frame)
+            if previous:
+                assert np.array_equal(lcd,film_reference[previous-1]),('Snow Ball LCD mismatch',previous,frame)
+        previous=frame
+        if frame in (20,36,56,70,len(film_reference)) and observed[frame]==3:
+            shots[f'film cel {frame}']=g.screen.image.convert('RGB').copy()
+        step(1)
+    else:
+        raise AssertionError('Snow Ball did not exit')
+    assert set(observed)==set(range(1,len(film_reference)+1)),observed
+    assert 12*60 <= 100+tick_in_film <= 18*60,observed
+    film_frames.update(observed)
+    until(lambda:byte('opening_page')==END,[],120)
+    step(44)
+    capture_film=False
+    log('hatch reel, radio exchange, all Snow Ball cels, Chapter 3 card and automatic End of Side')
+
+def check_finished_save(full_replay=False):
     step(12);shots['end-of-side']=g.screen.image.convert('RGB').copy()
     menu_press('a');assert byte('opening_page')==LIST and byte('opening_cursor')==1
     shots['cleared-tracks']=g.screen.image.convert('RGB').copy()
     for i in range(2,6):
         menu_press('down');menu_press('start')
         assert byte('opening_page')==LIST and byte('opening_cursor')==i and byte('chapter_state')==0
-    log('service hatch, contact, end of build, all four future tracks blocked')
+    log('Track 02 cleared and all four future tracks blocked')
     g.stop(save=True);battery=cart.with_suffix('.gbc.ram').read_bytes()
     boot();continue_slot();assert byte('opening_page')==END
     menu_press('a');menu_press('a');until(lambda:byte('chapter_state')==9 and w('time')>=3,[])
     assert m('room')==0 and w('flags')==0, 'cleared Chapter 2 did not replay from the cemetery'
-    menu_press('start');menu_press('b');g.stop(save=True)
+    if full_replay:
+        cemetery();reverse_escape();finish_hatch()
+    else:
+        menu_press('start');menu_press('b')
+    g.stop(save=True)
     assert cart.with_suffix('.gbc.ram').read_bytes()==battery, 'replay wrote over the completed tape'
     boot();continue_slot();assert byte('opening_page')==END
-    log('completion and both replayable tracks survive cold restart')
+    log('completion survives cold restart and cleared-track replay')
 
 def check_hud():
     bank_addr=sym['font'];start=(bank_addr>>16)*16384+(bank_addr&0x3fff)
     letters=sym['glyphs'];addr=(letters>>16)*16384+(letters&0x3fff)
     size=(binary.index(0,addr)-addr)*16
     assert bytes(g.memory[1,0x8d00:0x8d00+size])==binary[start:start+size],('HUD glyph altered',state())
-def check_ending_pixels():
-    expected=np.load(root/'build/mind/hand-lcd.npz')['frames'][1]
-    assert np.array_equal(g.screen.ndarray[:128,:,:3],expected),'ending LCD differs from the cartridge painting'
-def reverse_route():
-    first_room(gym_first=False);theater()
-    # The exposed door still asks for Lucas's radio. Try it before tuning the gym.
+def reverse_escape():
+    theater()
+    # Try the exposed door before tuning the gym.
     go(234);settled();press('up');assert m('modal')==1 and m('room')==1;close()
     go(102);settled();press('up');enter_room(2,[]);school(ladder=False)
     clock(short_first=True);go(140);step(4,'left');press('up');assert m('room')==6
-    enter_room(7,['right']);skate(7);go(184);settled();enter_room(10,['up']);step(130);check_ending_pixels()
+    enter_room(7,['right']);skate(7)
     log('cinema first, short-long knock, no ladder and aisle ending')
+
+def reverse_route():
+    first_room(gym_first=False);reverse_escape();finish_hatch()
+    check_finished_save(full_replay=True)
 
 def compose():
     if not shots:return
     sheet=Image.new('RGB',(160*min(4,len(shots)),144*((len(shots)+3)//4)))
     for i,im in enumerate(shots.values()):sheet.paste(im,(i%4*160,i//4*144))
-    sheet.resize((sheet.width*2,sheet.height*2),0).save(review/('Opening frames.png' if stage=='opening' else 'Chapter 2 frames.png'))
+    sheet.resize((sheet.width*2,sheet.height*2),0).save(review/('Opening frames.png' if stage=='opening' else f'Chapter 2 {stage} frames.png'))
 if __name__=='__main__':
     try:
         if stage=='reverse':reverse_route()
         else:
             first_room();school()
             if stage!='opening':theater();clock();finale()
-            clip.finish();compose()
+            clip.finish()
+        compose()
         if stage=='campaign':
             assert flight.seen=={2,5} and flight.tested_poses==set(range(5))
             assert all(flight.counts[k] for k in ('Max_in_front','scrolling','creature_and_pipe_pulse'))
-        (review/(stage+' run.json')).write_text(json.dumps(dict(sha256=hashlib.sha256(rom.read_bytes()).hexdigest(),frames=frames,rooms=sorted(rooms_seen),events=events,max_vblank_map_cells=max_map_cells,flight_band=dict(flight.counts),flight_poses=sorted(flight.tested_poses),flight_rooms=sorted(flight.seen),matched_lcd_frames=check.framebuffer_frames,poses=sorted(check.poses),directions=check.flips,max_objects_per_scanline=check.max_scanline,max_camera_step=check.camera_step),indent=2)+'\n')
+        (review/(stage+' run.json')).write_text(json.dumps(dict(sha256=hashlib.sha256(rom.read_bytes()).hexdigest(),frames=frames,rooms=sorted(rooms_seen),events=events,max_vblank_map_cells=max_map_cells,flight_band=dict(flight.counts),flight_poses=sorted(flight.tested_poses),flight_rooms=sorted(flight.seen),matched_lcd_frames=check.framebuffer_frames,poses=sorted(check.poses),directions=check.flips,max_objects_per_scanline=check.max_scanline,max_camera_step=check.camera_step,snowball_cels=dict(film_frames)),indent=2)+'\n')
     except BaseException:
         print('failure',state(),flush=True);g.screen.image.resize((480,432),0).save('/tmp/maxmind-fail.png');raise
     finally:g.stop(save=False);tmp.cleanup()

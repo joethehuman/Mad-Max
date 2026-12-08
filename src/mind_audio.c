@@ -26,8 +26,8 @@ void mind_music(void) BANKED {
     if(busy)--busy;
     if(cooldown){--cooldown;return;}
     uint8_t skating=mind_room>=SPLICE&&mind_room<=ROOF;
-    cooldown=skating?10:mind_room==CONTACT?17:21;
-    uint8_t n=(mind_room==CONTACT||mind_modal==3?friends:skating?run:lost)[phase&15];
+    cooldown=skating?10:21;
+    uint8_t n=(mind_modal==3?friends:skating?run:lost)[phase&15];
     if(n&&!busy && (mind_room!=CLOCK || !mind_knocks))pulse(n,skating?0x42:0x33);
     ++phase;
 }

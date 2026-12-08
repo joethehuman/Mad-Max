@@ -113,7 +113,7 @@ static void open_page(uint8_t page, uint8_t cursor) {
     opening_page = page; opening_cursor = cursor;
     if (page == MAIN_MENU) opening_background(title_shots, title_pal);
     else {
-        opening_background(liner_shots, liner_pal);
+        opening_background(liner_shots, page == BUILD_END ? 0 : liner_pal);
         print_at(2,1,13,PAPER,headings[page]);
         if (page >= SLOT_MENU) print_at(16,1,2,PAPER,active_slot ? "S2" : "S1");
         if (page == NEW_SLOT || page == CONTINUE_SLOT) {
@@ -131,7 +131,11 @@ static void open_page(uint8_t page, uint8_t cursor) {
         }
     }
     for (uint8_t i = 0; i < choice_count(); ++i) choice(i);
-    footer(); DISPLAY_ON;
+    footer();
+    if (page == BUILD_END) {
+        vsync();
+        set_bkg_palette(0,8,liner_pal);
+    } else DISPLAY_ON;
     last_keys = joypad();
 }
 

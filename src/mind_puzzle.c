@@ -86,7 +86,7 @@ uint8_t mind_overlay(uint8_t j,uint8_t e) BANKED {
     }else if(e&(J_A|J_START|J_B)){close_panel();}
     return 0;
 }
-enum {P_WALK,P_TAKE,P_REC,P_LEVER,P_GATE,P_BIKE,P_ROAD,P_BACK,P_SCHOOL,P_HAWK,P_PAINT,P_SIGNAL,P_CLOCK,P_BALL,P_LISTEN,P_CREEP,P_DESK,P_CLIMB,P_LADDER,P_UPPER,P_ROPE,P_BALCONY,P_BOOTH,P_TAPE,P_LAMP,P_MIRROR,P_BEAM,P_PIPE,P_STRIKE,P_ANSWER,P_CHOOSE,P_DECOY,P_HATCH,P_SPEED,P_HIGH,P_BRAKE,P_JUMP,P_LOW,P_TOUCH,P_LATCH,P_END,P_WAIT,P_WALL,P_CLUE,P_PLAY,P_TEACH,P_MARK,P_SPLICE,P_DESK_BELOW,P_CONSOLE,P_HEARD,P_ABOVE,P_COUNT};
+enum {P_WALK,P_TAKE,P_REC,P_LEVER,P_GATE,P_BIKE,P_ROAD,P_BACK,P_SCHOOL,P_HAWK,P_PAINT,P_SIGNAL,P_CLOCK,P_BALL,P_LISTEN,P_CREEP,P_DESK,P_CLIMB,P_LADDER,P_UPPER,P_ROPE,P_BALCONY,P_BOOTH,P_TAPE,P_LAMP,P_MIRROR,P_BEAM,P_PIPE,P_STRIKE,P_ANSWER,P_CHOOSE,P_DECOY,P_HATCH,P_SPEED,P_HIGH,P_BRAKE,P_JUMP,P_LOW,P_TOUCH,P_LATCH,P_WALL,P_CLUE,P_PLAY,P_TEACH,P_MARK,P_SPLICE,P_DESK_BELOW,P_CONSOLE,P_HEARD,P_ABOVE,P_COUNT};
 static const char *const prompts[P_COUNT]={
  "LEFT/RIGHT  WALK","UP  TAKE WALKMAN","B  START RECORDING","HOLD UP  PULL LEVER","THE GATE FALLS SHUT","UP  TAKE THE WALKIE","RIGHT  TO CROSSING","LEFT  TO CROSSING",
  "UP  HAWKINS GYM","UP  HAWK CINEMA","PAINTED BRICKWORK","NEED A RADIO SIGNAL","UP  ENTER CLOCK ROOM",
@@ -95,7 +95,7 @@ static const char *const prompts[P_COUNT]={
  "HOLD UP  LAMP PEDAL","UP  ROTATE MIRROR","A BEAM TO HAWKINS","A HOLLOW SOUND PIPE","UP  TAP THREE KNOCKS",
  "WATCH BOTH ANSWERS","UP  CHOOSE THIS PIPE","TAPE THE FALSE PIPE","UP  OPEN SERVICE WAY","RIGHT PUSH / A OLLIE",
  "UP  GYM ROOF EXIT","LEFT BRAKE/RIGHT GO","A  OLLIE THE GAP","DOWN  TUCK THE RAIL","HOLD UP  REACH IN","HOLD UP  LIFT HATCH",
- "START  END OF SIDE","WAIT FOR THE REPLY","UP  READ THE WALL","UP  BILLY'S STONE","B  PLAY THIS MEMORY","UP  READ CUE SHEET","THE FOOTLIGHT CLICKS","UP  CUT THE FRAME","RADIO ON THE TABLE","BRASS STRIKE PLATE","IT TURNS TO THE BALL","THE EXIT IS ABOVE"
+ "UP  READ THE WALL","UP  BILLY'S STONE","B  PLAY THIS MEMORY","UP  READ CUE SHEET","THE FOOTLIGHT CLICKS","UP  CUT THE FRAME","RADIO ON THE TABLE","BRASS STRIKE PLATE","IT TURNS TO THE BALL","THE EXIT IS ABOVE"
 };
 static uint8_t prompt(void){
     switch(mind_room){
@@ -142,22 +142,31 @@ static uint8_t prompt(void){
            (mind_room==ROOF&&mind_x>260&&mind_x<332))return P_LOW;
         return P_JUMP;
     case HATCH:return near(183,24)?mind_reel?P_TOUCH:P_LATCH:P_WALK;
-    default:return mind_time>96?P_END:P_WAIT;
+    default:return P_WALK;
     }
 }
 void mind_hud(uint8_t force) BANKED {
+    if(mind_room==CONTACT){
+        if(force){
+            line(0,"MAX / LUCAS?");
+            line(1,"");
+        }else if(mind_time==45){
+            line(0,"LUCAS / MAX. I CAN");
+            line(1,"HEAR YOU.");
+        }else if(mind_time==83){
+            line(0,"LUCAS / MAX, I--");
+            line(1,"");
+        }
+        return;
+    }
     uint8_t p=prompt(),head=mind_tape;char top[21];uint8_t i=0;
     if(force||head!=last_head){
-        const char *a=mind_room==CONTACT?"LUCAS / MAX":mind_tape==TAPE_REC?"REC  ":mind_tape==TAPE_PLAY?"LOOP ":"";
+        const char *a=mind_tape==TAPE_REC?"REC  ":mind_tape==TAPE_PLAY?"LOOP ":"";
         while(*a&&i<20)top[i++]=*a++;
-        if(mind_room!=CONTACT){a=names[mind_room];while(*a&&i<20)top[i++]=*a++;}
+        a=names[mind_room];while(*a&&i<20)top[i++]=*a++;
         top[i]=0;line(0,top);last_head=head;
     }
     if(force||p!=last_prompt){line(1,prompts[p]);last_prompt=p;}
-    if(mind_room==CONTACT){
-        if(force||mind_time==45)line(0,mind_time<45?"MAX / THAT'S YOU.":"LUCAS / YEAH.");
-        if(force||mind_time==45||mind_time==100)line(1,mind_time<45?"...":mind_time<100?"DON'T LET GO.":"CHAPTER CLEAR  START");
-    }
 }
 static uint8_t object_bits(uint8_t j){
     if(!(j&J_UP)||!mind_ground)return 0;
@@ -327,7 +336,7 @@ static void escape(uint8_t j,uint8_t up){
             mind_use=12-(mind_reel>>3)%8;mind_pose=mind_reel<15?32:mind_reel<35?33:35;
             if(mind_reel==1)mind_sound(5);
             if(mind_reel==64){
-                mind_flags|=FINISHED;mind_commit();mind_enter(CONTACT,80);mind_sound(3);
+                mind_flags|=FINISHED;mind_commit();mind_enter(CONTACT,80);
             }
         }else if(mind_reel>0)--mind_reel;
     }
