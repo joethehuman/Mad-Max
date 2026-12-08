@@ -82,7 +82,7 @@ static const Roots roots[][7] = {
     {{305,18},{565,20},{827,21},{996,24},{1239,26},{1481,28},{0,0}}
 };
 static const char *const room_names[] = {
-    "HAWKINS HIGH", "CLASSROOMS", "WEST WING", "LOCKER ROOM", "GYM CATWALK", "GYM DOORS", "SNOW BALL", "04 / FIRST RUN"
+    "HAWKINS MIDDLE", "CLASSROOMS", "WEST WING", "LOCKER ROOM", "GYM CATWALK", "GYM DOORS", "SNOW BALL", "04 / FIRST RUN"
 };
 
 static uint16_t distance(int16_t a, int16_t b) { return a>b ? a-b : b-a; }

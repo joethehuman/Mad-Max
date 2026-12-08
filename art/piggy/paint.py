@@ -217,7 +217,7 @@ def corridor(s,kind):
         for x in (64,456):
             gym_window(s,x,40,88)
         s.zone(336,32,96,16,5)
-        s.sign('HAWKINS HIGH',384,37)
+        s.sign('HAWKINS MIDDLE',384,37)
     if kind=='lobby':
         gym_window(s,56,27,80)
         s.zone(56,52,88,12,3)

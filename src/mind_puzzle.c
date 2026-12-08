@@ -42,7 +42,7 @@ static void fixture_state(void){
         else mind_mask|=((1u<<knock_count)-1)<<3;
         break;
     case SPLICE:mind_mask=(mind_flags&LADDER)?1:0;break;
-    case CONTACT:mind_mask=mind_time>=45;break;
+    case CONTACT:mind_mask=mind_time>=RADIO_REPLY;break;
     case HATCH:mind_mask=mind_reel>0;break;
     default:mind_mask=0;
     }
@@ -226,11 +226,11 @@ void mind_hud(uint8_t force) BANKED {
         if(force){
             line(0,"MAX / LUCAS?");
             line(1,"");
-        }else if(mind_time==45){
+        }else if(mind_time==RADIO_REPLY){
             line(0,"LUCAS / MAX. I CAN");
             line(1,"HEAR YOU.");
-        }else if(mind_time==83){
-            line(0,"LUCAS / MAX, I--");
+        }else if(mind_time==RADIO_CUT){
+            line(0,"LUCAS / MAX. I--");
             line(1,"");
         }
         return;
@@ -264,7 +264,7 @@ static void capture(void){
     if(!mind_caught){mind_caught=32;if(mind_loss!=255)++mind_loss;mind_sound(4);}
 }
 static void cemetery(uint8_t e,uint8_t up){
-    if(up && near(30,13)){mind_note("BILLY MAYFIELD","THE STONE IS WARM.","I SEE MY TAPE.");return;}
+    if(up && near(30,13)){mind_note("BILLY HARGROVE","THE STONE IS WARM.",(mind_flags&WALKMAN)?"I HAVE MY WALKMAN.":"I SEE MY TAPE.");return;}
     if(up && near(86,21)&&!(mind_flags&WALKMAN)){
         mind_flags|=WALKMAN;mind_commit();mind_sound(0);
         mind_note("SIDE B  /  WALKMAN","HOLD THE LEVER. LOOK","AT THE GATE AHEAD.");return;
@@ -272,7 +272,7 @@ static void cemetery(uint8_t e,uint8_t up){
     if(mind_real&LEVER)lever_seen=1;
     if(!lever_taught && lever_seen && (mind_flags&WALKMAN) && !(mind_flags&GATE) &&
        near(173,15) && !release_ticks && mind_tape==TAPE_STOP){
-        lever_taught=1;mind_note("LET GO. GATE SHUT.","B, HOLD UP, THEN B.","LET TAPE HOLD IT.");return;
+        lever_taught=1;mind_note("LET GO. GATE SHUT.","B / HOLD UP / B","LET TAPE HOLD IT.");return;
     }
     if(mind_x>=258 && !(mind_flags&GATE)){mind_flags|=GATE;mind_commit();mind_sound(5);}
     if(up && near(347,25)&&!(mind_flags&RADIO)){
