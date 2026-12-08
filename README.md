@@ -26,7 +26,7 @@ Browser controls: arrows = D-pad; **Z** = A; **X** = B; **Enter** = Start; **Shi
 
 ## Building and testing
 
-Run `./build.sh` with the local ModRetro GBDK, PyBoy and Aseprite tools installed. `ASEPRITE=headless ./build.sh` uses the project's cel exporter for a noninteractive Mac session. Both paths rebuild editable masters, pack native art and link the same `build/Mad Max.gbc`; the offline browser export is in `build/web/mad-max/`. Serve that directory over HTTP. The linker preflight rejects an invalid header/checksum, overflowing ROM banks and insufficient stack headroom.
+Run `./build.sh` with the local ModRetro GBDK, PyBoy and Aseprite tools installed. `ASEPRITE=headless ./build.sh` uses the project's cel exporter for a noninteractive Mac session. Both paths rebuild editable masters, pack native art and link the same `build/Mad Max.gbc`; the offline browser export is in `build/web/mad-max/`. Serve that directory over HTTP. The linker checks the exact generated C file set in `tools/generated-c.list` before writing a ROM, then rejects an invalid header/checksum, overflowing ROM banks and insufficient stack headroom. If stray files are reported, keep your saves, move just `build/gen` aside and rerun `./build.sh`. When generator inputs intentionally add or remove a translation unit, review and update the manifest from a clean build.
 
 To verify an exact build, use the ModRetro PyBoy interpreter. The adjacent matching linker `.noi` and matching `build/gen/` graphics are required. Use separate evidence directories. Tests use private battery files; they do not edit your games or cartridges.
 

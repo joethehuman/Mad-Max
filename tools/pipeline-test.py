@@ -7,11 +7,33 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
+from check_generated_c import validate
 from palette import classify
 from review_evidence import exact_credits
 
 
 class PipelineTest(unittest.TestCase):
+    def test_generated_units_reject_missing_or_orphaned_files(self):
+        with tempfile.TemporaryDirectory(prefix='mad-max-generated-') as directory:
+            root = Path(directory)
+            manifest = root/'generated-c.list'
+            manifest.write_text('room.c\n')
+            with self.assertRaisesRegex(ValueError, 'Missing: room[.]c'):
+                validate(root, manifest)
+            room = root/'room.c'
+            room.write_text('/* authored fixture */')
+            validate(root, manifest)
+            orphan = root/'old_room.c'
+            orphan.write_text('/* stale fixture */')
+            with self.assertRaisesRegex(ValueError, 'Unexpected: old_room[.]c'):
+                validate(root, manifest)
+            self.assertTrue(orphan.is_file(), 'validation must not delete results')
+            orphan.unlink()
+            room.unlink()
+            room.symlink_to(manifest)
+            with self.assertRaisesRegex(ValueError, 'Not a regular generated file: room[.]c'):
+                validate(root, manifest)
+
     def test_palette_source_ids_do_not_wrap(self):
         # The final 2bpp palette still has four inks; the source IDs must not
         # alias before the fitter can choose which inks to preserve.

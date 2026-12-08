@@ -2,7 +2,13 @@
 set -eu
 cd "$(dirname "$0")"
 sdk="$HOME/Library/Application Support/modretro-chromatic/toolchain/.local"
-"$sdk/gbdk/bin/lcc" -Isrc -Ibuild/gen -Wm-yC -Wl-yt0x1B -Wm-yo256 -Wm-ya1 -Wm-ynMAXMIND -Wl-j -o 'build/Mad Max.gbc' src/*.c build/gen/*.c
+"$sdk/pyboy-venv/bin/python" -B tools/check_generated_c.py
+# Only link the declared units even if an orphan appears after validation.
+set -- src/*.c
+while IFS= read -r unit; do
+    set -- "$@" "build/gen/$unit"
+done < tools/generated-c.list
+"$sdk/gbdk/bin/lcc" -Isrc -Ibuild/gen -Wm-yC -Wl-yt0x1B -Wm-yo256 -Wm-ya1 -Wm-ynMAXMIND -Wl-j -o 'build/Mad Max.gbc' "$@"
 "$sdk/pyboy-venv/bin/python" tools/check_cart.py "build/Mad Max.gbc"
 
 mkdir -p build/web/mad-max
