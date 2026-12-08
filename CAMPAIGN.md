@@ -8,7 +8,7 @@ The starting point is the repository's main branch at `3b48839`. The six indepen
 | `410802d`, `12ffbd8`, `586ee98` | Layered Fourth Chime film, controlled reactions and lightning, source-vs-frame checks in native and browser emulators |
 | `950a421`, `9ce0c3d`, `75fe6eb` | Chapter 2 mind routes and puzzles, basketball contrast, unbroken Hawk stage marker |
 | `058cbed` | Snow Ball ending with Max, Vecna's voice and a cut to the school; not an early fight |
-| `7523563`, `6ee16d4` | The playable Eleven school route, genuine boss, and clear handoff; hallway staging and readable jacket |
+| `7523563`, `6ee16d4`, `1d94361` | The playable Eleven school route, genuine boss, and clear handoff; hallway staging, readable jacket, and Max’s approved brace, descent and running cels |
 | `3ab5bd8` | Shared two-course runner with two chapter-specific courses, pressure and branching |
 | `3c3e522` | First Run capture, cave awakening and playable memory puzzle route |
 | `219d8c0`, `b980e19` | Later Chapter 5 staging, Holly, hospital tape and boulders; in-game two-line send-off |
