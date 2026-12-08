@@ -33,10 +33,10 @@ def native_palette(run):
     mem[0xff68]=previous & 0xbf
     return bytes(color)
 
-def wait(run,predicate,limit):
+def wait(run,predicate,limit,*buttons):
     for _ in range(limit):
         if predicate(): return
-        run.step(1)
+        run.step(1,*buttons)
     raise AssertionError((run.word('run_x'),run.byte('run_state')))
 
 bad=[]
@@ -49,7 +49,7 @@ for track,key in ((4,'run_palettes'),(6,'final_palettes')):
         run.press('a')
         wait(run,lambda:run.byte('run_state')==2 and run.word('run_x')>=110,800)
         initial=native_palette(run)
-        wait(run,lambda:run.byte('run_state')==3,450)
+        wait(run,lambda:run.byte('run_state')==3,360,'left')
         wait(run,lambda:run.byte('run_state')==2,60)
         run.step(7)
         retry=native_palette(run)
