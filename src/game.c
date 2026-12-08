@@ -12,7 +12,11 @@ volatile uint8_t chapter_state,mark,shown_pose,shown_x,shown_y;
 volatile uint16_t world_x,camera;
 static uint16_t target,next_col,timer;
 static uint8_t sub,speed,phase,push_time,z,air,last,misses,granted,loaded=255,slot,previous_count;
-static uint8_t jump_buffer,fast_roll;
+static uint8_t jump_buffer,fast_roll,bypass_depth,carving;
+enum { BYPASS_DEPTH=12, FORK_ENTRY=72 };
+enum { HIT_LIP=21, SHORT_LANDING, HIT_OVERHEAD, STOOD_UP, HIT_COVER, HIT_BLOCK,
+       CARVE_CUE, ROUGH_LANDING };
+static uint8_t rough_time;
 enum { PUSH_SPEED=60, FAST_SPEED=68, ROLL_SPEED=38 };
 enum { CEMETERY_CHIME=60 };
 static int16_t height,lift;
@@ -77,7 +81,7 @@ static void commit_camera(void){
 }
 void mind_still_frame(void){cam_latch=0;pending=1;vsync();}
 static uint8_t pavement(void){
-    if(world_x<4032 || world_x>5968)return 120;
+    if(world_x<4032 || world_x>5968)return 120+bypass_depth;
     return 120-deck_height[world_x-4032];
 }
 void draw_max(uint8_t pose,uint8_t x,uint8_t y,uint8_t scroll){
@@ -238,11 +242,13 @@ static void follow(void){
 static uint8_t district(void){return world_x<2020?0:world_x<4050?1:2;}
 static void tip(uint8_t index){
     static const char *const lines[]={
-        "RIGHT  PUSH OFF","RELEASE TO COAST","A  OLLIE THE GRATE","LEFT BRAKE / A OLLIE",
-        "DOWN  UNDER THE LINE","HAWKINS MIDDLE / 3PM","MAIN ST / THE HAWK","IRON SPAN / CREEK",
-        "A  POP THE ROOT","DOWN  LOW BRANCH","ROLL OVER THE HUMP","CLEAN POP / SPEED UP",
+        "RIGHT  PUSH OFF","RELEASE TO COAST","TAP A  SHORT GRATE","LEFT BRAKE / A OLLIE",
+        "HOLD DOWN TO CLEAR","HAWKINS MIDDLE / 3PM","MAIN ST / THE HAWK","IRON SPAN / CREEK",
+        "A  POP THE ROOT","HOLD DOWN LOW BRANCH","ROLL OVER THE HUMP","CLEAN POP / SPEED UP",
         "START  RESUME","A  QUICK RETRY","BACK ON YOUR FEET","MAX?","COAST TO THE GATE",
-        "HOLD A  WIDE ROOTS","HOLD A  WIDE GRATE","THE WHEELS GO QUIET","VECNA / MAXINE."
+        "PUSH / HOLD A  ROOTS","PUSH / HOLD A  GRATE","THE WHEELS GO QUIET","VECNA / MAXINE.",
+        "MISSED THE LIP","LANDED TOO SHORT","GET UNDER THE LINE","STAY TUCKED LONGER",
+        "BRAKE OR POP OVER","BLOCKED / B TO CARVE","B  CARVE AROUND","ROUGH LANDING"
     };
     if(index!=last_tip){line(0,lines[index]);last_tip=index;}
 }
@@ -250,11 +256,13 @@ static void cues(void){
     if(world_x<88){tip(0);return;}
     if(mark<MARK_COUNT && world_x+102>=marks[mark].x){
         const Mark *m=&marks[mark];
-        if(m->kind==YIELD)tip(granted?10:3);
+        if(m->kind==BLOCK)tip(CARVE_CUE);
+        else if(m->kind==YIELD)tip(granted?10:3);
         else if(m->kind==LOW)tip(district()==2?9:4);
         else if(m->width>=40)tip(district()==2?17:18);
         else tip(district()==2?8:2);
-    }else if(fast_roll>68)tip(11);
+    }else if(rough_time)tip(ROUGH_LANDING);
+    else if(fast_roll>68)tip(11);
     else if(mark==1)tip(1);
     else if(world_x>=6060)tip(19);
     else if(mark==MARK_COUNT)tip(16);
@@ -263,12 +271,21 @@ static void cues(void){
 static uint8_t ride_palette(void){
     return world_x<=4020?0:world_x<5800?1+(world_x-4021)/445:5;
 }
+// A restored rider is upright on the main line. Leave her tail clear of the
+// last overhead and leave room behind a barricade to rejoin the pavement.
+static uint16_t checkpoint_x(uint8_t cleared){
+    if(!cleared)return 34;
+    const Mark *m=&marks[cleared-1];
+    uint8_t margin=m->kind==BLOCK?16:m->kind==LOW?6:3;
+    return m->x+m->width+margin;
+}
 static void begin_ride(void){
     DISPLAY_OFF;blanks();flags();SPRITES_8x8;
     mark=saves[active_slot].cleared ? 0 : saves[active_slot].ride_mark;
-    world_x=mark ? marks[mark-1].x+marks[mark-1].width+3 : 34;
+    world_x=checkpoint_x(mark);
     camera=world_x>54?world_x-54:0;next_col=camera>>3;
     sub=speed=phase=air=z=misses=granted=push_time=jump_buffer=fast_roll=0;
+    carving=bypass_depth=rough_time=0;
     height=lift=0;palette_stage=ride_palette();last_tip=255;
     for(uint8_t i=0;i<22;i++)column(next_col+i);
     set_bkg_palette(0,8,sunsets[palette_stage]);set_sprite_palette(0,8,pal);
@@ -279,13 +296,15 @@ static void begin_ride(void){
     font_load();cues();move_win(7,136);SHOW_WIN;SHOW_BKG;SHOW_SPRITES;
     SCX_REG=(uint8_t)camera;chapter_state=RIDE;DISPLAY_ON;draw_max(COAST,world_x-camera,pavement(),(uint8_t)camera);chime(8);last=joypad();
 }
-static void crash(void){
+static void crash(uint8_t reason){
     chapter_state=CRASH;timer=0;if(misses<99)++misses;speed=z=air=jump_buffer=fast_roll=0;height=lift=0;
-    grit(0x64,0xa2);tip(13);
+    grit(0x64,0xa2);tip(reason);
 }
 static void ride(uint8_t j,uint8_t hit){
     if(hit&J_START){chapter_state=PAUSED;tip(12);line(1,"B  SAVE AND TITLE");move_win(7,128);silence();return;}
+    uint16_t before=world_x;
     ++phase;
+    if(rough_time)--rough_time;
     if(fast_roll)--fast_roll;
     uint8_t cap=fast_roll?FAST_SPEED:PUSH_SPEED;
     if(j&J_LEFT){speed=speed>4?speed-4:0;push_time=0;}
@@ -310,31 +329,59 @@ static void ride(uint8_t j,uint8_t hit){
     z=height>>4;sub+=speed;world_x+=sub>>5;sub&=31;
     if(mark<MARK_COUNT){
         const Mark *m=&marks[mark];
-        if(world_x>=m->x+2 && world_x<m->x+m->width-2){
-            if(m->kind==LOW){
-                if(!(j&J_DOWN)||air){crash();return;}
-            }else if(m->kind==GAP){
+        uint16_t far=m->x+m->width;
+        // The fork is a painted, grounded carve. Tuck and ollie retain their own inputs.
+        if(m->kind==BLOCK){
+            if((j&J_B) && !air && world_x+102>=m->x && world_x<m->x)carving=1;
+            if(carving && world_x+FORK_ENTRY>=m->x && bypass_depth<BYPASS_DEPTH)
+                bypass_depth+=(world_x>>1)-(before>>1);
+            if(bypass_depth>BYPASS_DEPTH)bypass_depth=BYPASS_DEPTH;
+            if(world_x+4>=m->x && world_x<far+4 && bypass_depth<BYPASS_DEPTH){
+                crash(HIT_BLOCK);return;
+            }
+        }else if(bypass_depth){
+            uint8_t step=(world_x>>1)-(before>>1);
+            bypass_depth=bypass_depth>step?bypass_depth-step:0;
+        }
+        if(m->kind==LOW && world_x+5>=m->x && world_x<far+5){
+            if(!(j&J_DOWN)||air){crash(granted?STOOD_UP:HIT_OVERHEAD);return;}
+            granted=1;
+        }
+        if(world_x>=m->x && world_x<far){
+            if(m->kind==GAP){
                 uint8_t clearance=world_x>=4050?6:3;
-                if(z<clearance){crash();return;}
-            }else if(z<4){
-                // A rounded cable cover can be rolled under control or popped at speed.
-                if(!granted && speed>ROLL_SPEED){crash();return;}
+                if(world_x<m->x+4 && clearance<5)clearance=5;
+                if(z<clearance && !granted){
+                    // Catch the far rim with the trucks: lose speed, keep riding.
+                    if(world_x+4>=far && lift<=0 && air){
+                        granted=1;speed=speed*3/4;rough_time=28;grit(0x47,0x63);
+                    }else{
+                        uint8_t landed_short=(air && lift<0) || world_x>=m->x+5;
+                        crash(landed_short?SHORT_LANDING:HIT_LIP);
+                        return;
+                    }
+                }
+            }else if(m->kind==YIELD && z<4){
+                if(!granted && speed>ROLL_SPEED+4){crash(HIT_COVER);return;}
                 granted=1;
                 if(speed>ROLL_SPEED)speed=ROLL_SPEED;
             }
         }
-        if(world_x>=m->x+m->width){
+        if(world_x>=far+((m->kind==LOW || m->kind==BLOCK)?5:0)){
             if(m->kind==YIELD && !granted && speed>ROLL_SPEED){
                 fast_roll=100;speed=FAST_SPEED;chime(8);
             }
-            ++mark;granted=0;save_ride(mark);
+            ++mark;granted=carving=0;save_ride(mark);
         }
     }
     if(world_x>=FINISH){save_ride_clear();chapter_state=TRANCE;timer=0;silence();tip(15);return;}
     uint8_t stage=ride_palette();
     if(stage!=palette_stage){set_bkg_palette(0,8,sunsets[stage]);palette_stage=stage;}
-    if(!air && world_x>4032 && world_x<5968 && !(phase&3) &&
-       deck_height[world_x-4032]>deck_height[world_x-4032+1] && !(j&J_LEFT) && speed<FAST_SPEED)++speed;
+    if(!air && before>=4032 && world_x<=5968 && before!=world_x && !(j&J_LEFT)){
+        uint8_t from=deck_height[before-4032],to=deck_height[world_x-4032];
+        if(to>from && speed>1)--speed;
+        if(to<from && speed<FAST_SPEED)++speed;
+    }
     cues();if(world_x<5920)music(district());
 }
 static uint8_t pose(uint8_t j){
@@ -342,8 +389,8 @@ static uint8_t pose(uint8_t j){
     if(chapter_state==REWIND)return timer<9?41:42;
     if(chapter_state==TRANCE)return timer<21?BRAKE:timer<51?0:33;
     if(air)return air<=4?TUCK:OLLIE;
-    if(j&J_LEFT)return BRAKE;
     if(j&J_DOWN)return TUCK;
+    if(j&J_LEFT)return BRAKE;
     if((j&J_RIGHT)&&push_time>14)return push_time>=25?PUSH:push_time>=20?EXTEND:SETTLE;
     return COAST;
 }
@@ -398,14 +445,15 @@ void main(void){
             if((timer>=6 && hit&J_A)||timer>=27){
                 target=marks[mark].x-74;
                 if(mark){
-                    uint16_t safe=marks[mark-1].x+marks[mark-1].width+3;
+                    uint16_t safe=checkpoint_x(mark);
                     if(target<safe)target=safe;
                 }
                 chapter_state=REWIND;timer=0;tip(14);
             }
         }else if(chapter_state==REWIND){
-            ++timer;if(world_x>target+3)world_x-=3;
-            else {world_x=target;chapter_state=RIDE;sub=0;granted=0;speed=ROLL_SPEED;}
+            ++timer;if(bypass_depth)--bypass_depth;
+            if(world_x>target+3)world_x-=3;
+            else {world_x=target;chapter_state=RIDE;sub=0;granted=carving=bypass_depth=rough_time=push_time=0;speed=ROLL_SPEED;}
         }else if(chapter_state==TRANCE){
             if(timer==38)tip(20);
             if(timer==0)chime(3);
