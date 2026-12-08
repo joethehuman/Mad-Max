@@ -49,8 +49,26 @@ try:
     sequence=np.load(ROOT/'build/film-reference.npz')
     cemetery_hashes=[hashlib.sha256(cel.tobytes()).hexdigest() for cel in sequence['frames']]
     cemetery_ticks=sequence['ticks'].tolist()
-    assert len(set(cemetery_hashes))==len(cemetery_hashes) and cemetery_hashes[-1]==cemetery_rgb
-    cemetery_lookup={digest:i for i,digest in enumerate(cemetery_hashes)}
+    # The same approved apex is held before and after a single, localized fork.
+    # Compare the timeline in order: the final image deliberately repeats.
+    assert cemetery_hashes[-4]==cemetery_hashes[-1]==cemetery_rgb
+    assert len(set(cemetery_hashes))==len(cemetery_hashes)-1
+    cemetery_lookup=set(cemetery_hashes)
+    cemetery_timeline=[i for i, ticks in enumerate(cemetery_ticks) for _ in range(ticks)]
+    cemetery_index=0
+    fork_mask=np.any(sequence['frames'][-3] != sequence['frames'][-4], axis=2)
+    fade_mask=np.any(sequence['frames'][-2] != sequence['frames'][-4], axis=2)
+    assert 0 < fade_mask.sum() < fork_mask.sum() < 80 and not (fade_mask & ~fork_mask).any()
+    assert np.all(sequence['frames'][-4][fork_mask] == [200,184,200]), 'fork must stay behind the trees and actors'
+    # Forearm appears from the lower edge, accelerates, then settles at the
+    # raised hand. Track its leading ink over every distinct native rise cel.
+    reach_inks=np.array([(136,72,48),(176,104,72),(200,136,96)])
+    reach_y=[]
+    for frame in sequence['frames'][:-3]:
+        hand=(frame[102:,97:117,None,:]==reach_inks).all(-1).any(-1)
+        if hand.any(): reach_y.append(int(np.where(hand)[0].min())+102)
+    reach_steps=np.diff(reach_y)
+    assert reach_y[-1]==105 and max(reach_steps)<=0 and min(reach_steps)>=-4, reach_y
     cemetery_dwell=[0]*len(cemetery_hashes)
     cemetery_cel=-1
     last_cemetery=None
@@ -119,18 +137,20 @@ try:
             rgb=g.screen.ndarray[:,:,:3]
             digest=hashlib.sha256(rgb.tobytes()).hexdigest()
             if digest in cemetery_lookup:
-                cel=cemetery_lookup[digest]
-                assert cel in (cemetery_cel,cemetery_cel+1),('missing or backward rise cel',cel)
+                assert cemetery_index<len(cemetery_timeline), ('extra cemetery frame',g.frame_count)
+                cel=cemetery_timeline[cemetery_index]
+                assert digest==cemetery_hashes[cel],('unexpected cemetery pose or dwell',g.frame_count,cel,cemetery_index)
+                cemetery_index+=1
                 assert last_cemetery is None or g.frame_count==last_cemetery+1,'interrupted rise'
                 last_cemetery=g.frame_count
                 cemetery_cel=cel
                 cemetery_dwell[cel]+=1
                 if cemetery_dwell[cel]==1:
                     g.screen.image.save(review / f'witness-{cel:02}.png')
-                if digest==cemetery_rgb:
-                    if cemetery_dwell[cel]==1:snap('rise')
-                    if 59<=cemetery_dwell[cel]<=80:
-                        peak_chime=max(peak_chime,int(np.abs(g.sound.ndarray.astype(int)).max(initial=0)))
+                if digest==cemetery_rgb and cemetery_dwell[cel]==1:snap('rise')
+                if cel==len(cemetery_hashes)-3:
+                    assert g.memory[0xff22]==0x64, 'fourth-chime thunder did not coincide with the fork'
+                    peak_chime=max(peak_chime,int(np.abs(g.sound.ndarray.astype(int)).max(initial=0)))
             elif state==5:
                 last_trance=digest
             elif state==6:
@@ -167,6 +187,6 @@ try:
       'pause_frames':24,'stress_input_frames':stress_frames,'retry_frame':retry_at,'checked_OAM_and_framebuffer_frames':check.frames,
       'pose_ids':sorted(check.poses),'max_objects_on_scanline':check.max_scanline,'largest_camera_step_pixels':check.camera_step,
       'largest_horizontal_anchor_step_pixels':check.anchor_step,'cemetery_rgb_sha256':cemetery_rgb,
-      'cemetery_cel_ticks':cemetery_dwell,'verified_cemetery_frames':sum(cemetery_dwell),'peak_fourth_chime_pcm':peak_chime,'events':events}
+      'reach_leading_y':reach_y,'fork_pixels':int(fork_mask.sum()),'cemetery_cel_ticks':cemetery_dwell,'verified_cemetery_frames':sum(cemetery_dwell),'peak_fourth_chime_pcm':peak_chime,'events':events}
     print(json.dumps(report,indent=2));(review/'Emulator run.json').write_text(json.dumps(report,indent=2)+'\n')
 finally:g.stop(save=False);temp.cleanup();cart_folder.cleanup()

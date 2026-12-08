@@ -14,7 +14,6 @@ static uint16_t target,next_col,timer;
 static uint8_t sub,speed,phase,push_time,z,air,last,misses,granted,loaded=255,slot,previous_count;
 static uint8_t jump_buffer,fast_roll;
 enum { PUSH_SPEED=60, FAST_SPEED=68, ROLL_SPEED=38 };
-enum { CEMETERY_CHIME=60 };
 static int16_t height,lift;
 static uint8_t palette_stage,last_tip=255;
 static volatile uint8_t cam_latch,pending;
@@ -194,10 +193,12 @@ static void cemetery_film(void){
         }
         __critical{SET_SHADOW_OAM_ADDRESS(initial);film_next=i;}
         vsync();displayed_at=(uint8_t)sys_time;
+        // The layered film ends with the bright fork, afterimage, and unlit
+        // apex. Trigger the thunder/chime on the fork's display, not its upload.
+        if(i+3u==rise_count){grit(0x64,0x93);chime(1);}
     }
     for(uint8_t held=0;held<rise_shots[rise_count-1].ticks;++held){
         if(held+1u==rise_shots[rise_count-1].ticks)film_next=254;
-        if(held==CEMETERY_CHIME){grit(0x64,0x93);chime(1);}
         vsync();
     }
     __critical{
