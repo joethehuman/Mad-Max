@@ -234,10 +234,14 @@ box(372,23,414,54,ink);box(374,25,412,52,steel);box(376,27,410,49,teal)
 ln(387,45,391,42,ice);ln(391,42,395,45,ice);ln(395,45,391,48,ice);ln(391,48,387,45,ice)
 for x=376,410,7 do box(x,26,x+2,27,cream) end
 ln(373,58,412,58,ink,3);ln(412,58,425,65,brass);pt(412,58,gold)
--- Repeat the monitor's light diamond over the dark stage edge, so the
--- player's stage mark still reads when the nearby panel turns on.
-poly({366,76,373,71,380,76,373,80},ink)
-ln(367,76,373,72,cream);ln(373,72,379,76,cream);ln(379,76,373,79,gold);ln(373,79,367,76,gold)
+-- Same cool diamond as the monitor. Keep the cue inside an even dark
+-- two-tile plate; the curtain can cover the tile immediately to its left.
+box(368,72,383,78,ink)
+local mark={{373,72},{374,72},{371,73},{372,73},{375,73},{376,73},
+            {369,74},{370,74},{377,74},{378,74},{369,75},{378,75},
+            {369,76},{370,76},{377,76},{378,76},{371,77},{372,77},
+            {375,77},{376,77},{373,78},{374,78}}
+for _,p in ipairs(mark) do pt(p[1]+2,p[2],ice) end
 box(368,67,378,70,ink);ln(369,68,377,68,brass);pt(370,68,cream)
 box(422,65,431,74,steel);box(423,66,430,70,black);pt(426,68,coral)
 tape(431,101,gold);roots(474,106,-1,black)

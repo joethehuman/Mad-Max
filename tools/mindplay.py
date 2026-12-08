@@ -182,9 +182,12 @@ def theater():
     go(311);settled();snap('raised-curtain')
     # The floor diamond must match the authored cue even with the curtain lifted.
     cam=w('camera')
-    mark=g.screen.ndarray[72:80,368-cam:380-cam,:3]
-    ref=np.load(root/'build/mind/cinema-lcd.npz')['frames'][0,72:80,368:380]
-    assert np.array_equal(mark,ref),('stage mark mismatch',state(),cam)
+    mark=g.screen.ndarray[72:79,370-cam:382-cam,:3]
+    ref=np.load(root/'build/mind/cinema-lcd.npz')['frames'][:,72:79,370:382]
+    ink=(184,208,192)
+    for cel in ref:
+        assert (cel==ink).all(axis=2).sum()==22, "incomplete stage mark in packed art"
+    assert np.array_equal(mark,ref[0]),('stage mark mismatch',state(),cam)
     go(429);settled();press('up');note('THE MARK IS DARK.');close()
     capture=True;go(372);settled();assert w('mask')&8;snap('lit-footlight')
     step(130);assert w('mask')&14==14 and w('flags')&4096;snap('booth-unlocked')
