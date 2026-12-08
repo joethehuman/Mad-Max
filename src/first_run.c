@@ -320,7 +320,7 @@ static void effects(void) {
 
 enum { KEEP_MOVING, LEAP, DUCK, SHADOW, FORK, HIGH_PATH, LOW_PATH, CLOCK_LANDMARK,
        FIND_LIGHT, LANDING, RETRY_FALL, RETRY_STORM, CLEARED, PAUSE,
-       TAPE, CHAIN, COVER_CLOSED, LUCAS, PORTAL_JUMP, PORTAL_AHEAD, NO_PROMPT };
+       TAPE, CHAIN, COVER_CLOSED, LUCAS, PORTAL_JUMP, PORTAL_AHEAD, COVER_GONE, RETRY_RIDGE, NO_PROMPT };
 static void prompt(uint8_t id) {
     static const char *const lines[] = {
         "FOLLOW THE MUSIC >", "A  JUMP AT CRACKS", "DOWN  DUCK THE SWEEP",
@@ -329,14 +329,14 @@ static void prompt(uint8_t id) {
         "KEEP RUNNING >", "GROUND GAVE WAY", "THE STORM CAUGHT UP",
         "LUCAS / MAX?", "START  RESUME", "LUCAS'S TAPE >",
         "JUMP THEN TUCK", "COVER OUT / UP RIDGE", "LUCAS >",
-        "HOLD A AT THE EDGE", "LONG GAP: HOLD A"
+        "HOLD A AT THE EDGE", "LONG GAP: HOLD A", "THE COVER IS GONE", "GROUND GAVE WAY"
     };
     if (id == last_prompt) return;
     last_prompt = id;
     line(0, id==CLEARED && !finale ? "THE LIGHT IS HERE..." : lines[id]);
-    if (id == PAUSE || (id == CLEARED && !finale) || id == RETRY_FALL || id == RETRY_STORM) {
+    if (id == PAUSE || (id == CLEARED && !finale) || id == RETRY_FALL || id == RETRY_STORM || id == RETRY_RIDGE) {
         line(1, id == PAUSE ? "B  BACK TO TAPE" : id == CLEARED ?
-                "MAX / LUCAS?" : "A  QUICK RETRY");
+                "MAX / LUCAS?" : id == RETRY_RIDGE ? "UP  TAKE THE RIDGE" : "A  QUICK RETRY");
         move_win(7, 128);
     } else move_win(7, 136);
 }
@@ -352,7 +352,7 @@ static void final_cues(void) {
     else if (run_x >= FINAL_FORK_HINT && fork == final_forks + 1 && run_x < fork->start)
         tip = COVER_CLOSED;
     else if (fork == final_forks && run_x < fork->merge) tip = run_path == UPPER ? HIGH_PATH : LOW_PATH;
-    else if (fork == final_forks + 1 && run_x < fork->merge) tip = CHAIN;
+    else if (fork == final_forks + 1 && run_x < fork->merge) tip = run_path==LOWER ? COVER_GONE : CHAIN;
     else if (run_x >= FINAL_LIP - 158)
         tip = run_x >= FINAL_LIP + 40 ? LUCAS :
               run_x < FINAL_LIP - 68 ? PORTAL_AHEAD : PORTAL_JUMP;
@@ -485,7 +485,9 @@ static void miss(uint8_t reason) {
     age = 0;
     silence();
     grit(0x65, 0xa3);
-    prompt(reason == FALL ? RETRY_FALL : RETRY_STORM);
+    uint8_t collapse=finale && reason==FALL && run_path==LOWER &&
+        run_hazard<course->hazard_count && course->hazards[run_hazard].kind==COLLAPSE;
+    prompt(collapse ? RETRY_RIDGE : reason == FALL ? RETRY_FALL : RETRY_STORM);
 }
 
 static void stumble(void) {
