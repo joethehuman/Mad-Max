@@ -10,6 +10,8 @@ while IFS= read -r unit; do
 done < tools/generated-c.list
 "$sdk/gbdk/bin/lcc" -Isrc -Ibuild/gen -Wm-yC -Wl-yt0x1B -Wm-yo256 -Wm-ya1 -Wm-ynMAXMIND -Wl-j -o 'build/Mad Max.gbc' "$@"
 "$sdk/pyboy-venv/bin/python" tools/check_cart.py "build/Mad Max.gbc"
+# Verify the actual linked renderer/table ABI before staging the web ROM.
+"$sdk/pyboy-venv/bin/python" -B tools/storm_obj_pack.py --check --verify-rom
 
 mkdir -p build/web/mad-max
 cp -R web/. build/web/mad-max/

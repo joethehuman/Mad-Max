@@ -81,5 +81,9 @@ for base in range(0,len(parts),10):
         s+=arr('p'+str(i),(v for x,y,p,b in out for v in (x,y,p)))
         s+=arr('t'+str(i),(v for x,y,p,b in out for v in b))
     cfile(f'pose{base//10}.c',s,1+base//10)
-cfile('sheet.c','#include "game.h"\n'+'\n'.join(decl)+'\nconst Pose poses[50]={'+','.join(table)+'};\n'+arr('pal', (v for p in pals for v in (0,*(rgb(c) for c in p))),'uint16_t'))
+# One layout byte before the native descriptor table keeps all 50 count
+# fields on the same page as their bank byte in this stock link. The
+# cycle-matched banked draw entry uses INC C / DEC C rather than BC.
+# link.sh verifies the linked addresses on every build, before packaging.
+cfile('sheet.c','#include "game.h"\n'+'\n'.join(decl)+'\nconst uint8_t storm_pose_layout_pad=0;\nconst Pose poses[50]={'+','.join(table)+'};\n'+arr('pal', (v for p in pals for v in (0,*(rgb(c) for c in p))),'uint16_t'))
 Path('packing-report.json').write_text(json.dumps(packstats,indent=2))
