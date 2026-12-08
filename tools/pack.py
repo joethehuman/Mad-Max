@@ -1,4 +1,4 @@
-import json
+from levitation import encode_levitation, write_vram
 from palette import *
 shadow=Image.open(BUILD/'shadow.png').convert('RGBA')
 shadow_bytes=b''.join(tilebytes(np.asarray(shadow.crop((x,0,x+8,8)))[:,:,3].astype(bool)*2) for x in range(0,32,8))
@@ -88,40 +88,6 @@ def opening_tiles(image, swatches):
         tiles.append((tilebytes(error[:, palette].argmin(axis=1)), palette))
     return tiles, pals
 
-def levitation_tiles(image):
-    """Recover the authored shade index exactly within each tile's original CGB palette."""
-    meta = json.loads((ROOT/'art/levitation-palettes.json').read_text())
-    palettes = np.array([[int(ink,16) for ink in row] for row in meta['palettes_rgb555']])
-    rows = meta['tile_palette_rows']
-    if palettes.shape != (8,4) or (palettes < 0).any() or (palettes > 0x7fff).any():
-        raise ValueError('The levitation plate requires eight four-color RGB555 palettes')
-    if len(rows) != 18 or any(len(row) != 20 or set(row) - set('01234567') for row in rows):
-        raise ValueError('The levitation plate requires one palette per 8×8 tile on the 20×18 map')
-    if image.size != (160,144) or image.convert('RGBA').getchannel('A').getextrema() != (255,255):
-        raise ValueError('The levitation master must be one opaque 160×144 frame')
-
-    # The donor LCD exposes five-bit channels shifted left three. Art tools can
-    # also expand five bits to eight by repeating the high bits in the low three.
-    shades = np.stack([(palettes >> shift) & 31 for shift in (0,5,10)], axis=-1)
-    lcd = (shades << 3).astype(np.uint8)
-    expanded = lcd | (shades >> 2)
-    tiles = []
-    expected = np.empty((144,160,3), dtype=np.uint8)
-    for cell, pixels in enumerate(tileviews(image)):
-        y, x = divmod(cell,20)
-        palette = int(rows[y][x])
-        exact = np.all(pixels[:,None] == lcd[palette], axis=-1)
-        exact |= np.all(pixels[:,None] == expanded[palette], axis=-1)
-        if not exact.any(axis=1).all():
-            dy,dx = divmod(int(np.flatnonzero(~exact.any(axis=1))[0]),8)
-            raise ValueError(f'Pixel ({x*8+dx},{y*8+dy}) is outside levitation palette {palette}')
-        indices = exact.argmax(axis=1).reshape(8,8)
-        tiles.append((tilebytes(indices),palette))
-        expected[y*8:y*8+8,x*8:x*8+8] = lcd[palette][indices]
-    np.savez_compressed(BUILD/'film-reference.npz',frames=expected[None])
-    return tiles, lcd
-
-
 def signed_plate(tiles):
     """Serialize VRAM-bank 0 and 1 writes for a single signed-tile BG at $9800."""
     if len(tiles) != 20*18:
@@ -132,13 +98,6 @@ def signed_plate(tiles):
     attributes = bytes(palette | ((slots[pattern] >> 8) << 3) for pattern, palette in tiles)
     data = bytearray()
 
-    def write(address, values):
-        for offset in range(0,len(values),240):
-            chunk = values[offset:offset+240]
-            dest = address+offset
-            data.extend((dest & 255, dest >> 8, len(chunk)))
-            data.extend(chunk)
-
     for bank, grid in enumerate((tile_map,attributes)):
         # Signed ID 0 starts at $9000, while ID 128 starts at $8800.
         # Each half has contiguous pattern bytes in the master allocation order.
@@ -146,12 +105,12 @@ def signed_plate(tiles):
         lower = b''.join(bank_patterns[128:])
         upper = b''.join(bank_patterns[:128])
         if len(bank_patterns) == 256:
-            write(0x8800,lower+upper)
+            write_vram(data, 0x8800,lower+upper)
         else:
-            write(0x8800,lower)
-            write(0x9000,upper)
+            write_vram(data, 0x8800,lower)
+            write_vram(data, 0x9000,upper)
         for y in range(18):
-            write(0x9800+y*32,grid[y*20:(y+1)*20])
+            write_vram(data, 0x9800+y*32,grid[y*20:(y+1)*20])
         data.extend((0,0))
     return data
 
@@ -165,18 +124,26 @@ def plate(name, bank, ticks, tiles, palettes):
     registry += 'const Shot '+name+'_shots[]={{'+f'{bank},{ticks},{key}'+'}};\n'
 
 
-# The linker scans every generated C file. Remove only old multi-frame rise
-# cels so an incremental build has exactly the same inputs as a fresh build.
+plate('title',24,1,*opening_tiles(Image.open(BUILD/'title.png'),MENU_SWATCHES))
+rise, rise_palettes, rise_accents, rise_objects = encode_levitation()
+# An incremental build can still have banks from an earlier, longer timeline.
 for stale in GEN.glob('rise*.c'):
     suffix = stale.stem.removeprefix('rise')
-    if suffix.isdecimal() and int(suffix) != 0:
+    if suffix.isdecimal() and int(suffix) >= len(rise):
         stale.unlink()
-
-plate('title',24,1,*opening_tiles(Image.open(BUILD/'title.png'),MENU_SWATCHES))
-plate('rise',25,240,*levitation_tiles(Image.open(BUILD/'rise.png')))
+records = []
+for index, (ticks, data) in enumerate(rise):
+    key, bank = f'rise{index}', 25+index
+    file(bank,key,array(key,data))
+    registry += f'extern const uint8_t {key}[];\n'
+    records.append(f'{{{bank},{ticks},{key}}}')
+registry += 'const Shot rise_shots[]={' + ','.join(records) + '};\n'
+registry += f'const uint8_t rise_count={len(rise)};\n'
+for name, colors in (('rise_pal',rise_palettes), ('rise_accents',rise_accents), ('rise_objects',rise_objects)):
+    registry += array(name,colors,'uint16_t')
 plate('other',55,1,*classify([Image.open(BUILD/'other.png')],reserve_ui=True))
 # Banks 56–60 hold gameplay and menus. Room data starts at 64.
 plate('dedication',61,1,*opening_tiles(Image.open(BUILD/'dedication.png'),DEDICATION_SWATCHES))
 plate('liner',62,1,*opening_tiles(Image.open(BUILD/'liner.png'),MENU_SWATCHES))
 (GEN/'registry.c').write_text('#include "game.h"\n'+registry)
-print(f'Packed {width} road columns and one native levitation frame.')
+print(f'Packed {width} road columns and {len(rise)} exact levitation cels.')

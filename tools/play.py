@@ -46,7 +46,14 @@ def event(name):events.append((g.frame_count,name))
 try:
     # SHA-256 of the 160x144 RGB24 LCD capture from Joe's supplied standalone cartridge.
     cemetery_rgb='e6d1fd033c4b5da44ed46885ff7cfbf40f88e20666562059f50460315341431b'
-    cemetery_hold=240
+    sequence=np.load(ROOT/'build/film-reference.npz')
+    cemetery_hashes=[hashlib.sha256(cel.tobytes()).hexdigest() for cel in sequence['frames']]
+    cemetery_ticks=sequence['ticks'].tolist()
+    assert len(set(cemetery_hashes))==len(cemetery_hashes) and cemetery_hashes[-1]==cemetery_rgb
+    cemetery_lookup={digest:i for i,digest in enumerate(cemetery_hashes)}
+    cemetery_dwell=[0]*len(cemetery_hashes)
+    cemetery_cel=-1
+    last_cemetery=None
     opening=Movie('Opening')
     for _ in range(220):
         tick()
@@ -68,7 +75,7 @@ try:
     g.tick(2,True,True);assert mem('chapter_state')==1
     start=g.frame_count;event('ride begins')
     pause_tested=False;paused_at=0;stress_frames=0;crash_at=None;retry_at=None
-    last_state=1;first_cemetery=None;first_wake=None;cemetery_frames=0;peak_chime=0
+    last_state=1;first_wake=None;peak_chime=0
     last_trance=None;ride_line=RideLine()
     for t in range(16000):
         state=mem('chapter_state');x=word('world_x');mark=mem('mark')
@@ -111,20 +118,24 @@ try:
         if state in (5,6,7):
             rgb=g.screen.ndarray[:,:,:3]
             digest=hashlib.sha256(rgb.tobytes()).hexdigest()
-            if digest==cemetery_rgb:
-                if first_cemetery is None:
-                    first_cemetery=g.frame_count;snap('rise')
-                assert g.frame_count==first_cemetery+cemetery_frames,'interrupted cemetery still'
-                cemetery_frames+=1
-                if 179<=cemetery_frames<=200:
-                    peak_chime=max(peak_chime,int(np.abs(g.sound.ndarray.astype(int)).max(initial=0)))
+            if digest in cemetery_lookup:
+                cel=cemetery_lookup[digest]
+                assert cel in (cemetery_cel,cemetery_cel+1),('missing or backward rise cel',cel)
+                assert last_cemetery is None or g.frame_count==last_cemetery+1,'interrupted rise'
+                last_cemetery=g.frame_count
+                cemetery_cel=cel
+                cemetery_dwell[cel]+=1
+                if digest==cemetery_rgb:
+                    if cemetery_dwell[cel]==1:snap('rise')
+                    if 59<=cemetery_dwell[cel]<=80:
+                        peak_chime=max(peak_chime,int(np.abs(g.sound.ndarray.astype(int)).max(initial=0)))
             elif state==5:
                 last_trance=digest
             elif state==6:
-                # The two VRAM uploads are covered by black. One completed ride
-                # image can still be in the emulator's front buffer on entry.
-                assert not rgb.any() or (cemetery_frames==0 and digest==last_trance), (
-                    'unexpected cemetery transition image',g.frame_count, digest)
+                # The upload at the entrance and the cut to the wake are covered by black.
+                if rgb.any() and not (cemetery_cel<0 and digest==last_trance):
+                    g.screen.image.save(review/'Unexpected cemetery frame.png')
+                    raise AssertionError(('unexpected cemetery image',g.frame_count,cemetery_cel,digest))
         if state==7:
             if first_wake is None:first_wake=g.frame_count
             if g.frame_count-first_wake==42:snap('wake')
@@ -138,9 +149,9 @@ try:
             snap('handoff');break
     else:raise AssertionError(('route timeout',mem('chapter_state'),word('world_x'),mem('mark')))
     assert mark==len(ROUTE) and retry_at and pause_tested and stress_frames==64
-    assert cemetery_frames==cemetery_hold,('cemetery hold',cemetery_frames,cemetery_hold)
+    assert cemetery_dwell==cemetery_ticks,('cemetery timing',cemetery_dwell,cemetery_ticks)
     assert peak_chime>0,'fourth chime was silent during the cemetery hold'
-    print('Verified cemetery framebuffer for',cemetery_frames,'consecutive VBlanks.',flush=True)
+    print('Verified every rise and apex framebuffer:',cemetery_dwell,flush=True)
     opening.save();montage.save();cut.save()
     for name in ('title','school','miss','hawk','span','rise','wake','handoff'):
         assert name in shots,name
@@ -154,6 +165,6 @@ try:
       'pause_frames':24,'stress_input_frames':stress_frames,'retry_frame':retry_at,'checked_OAM_and_framebuffer_frames':check.frames,
       'pose_ids':sorted(check.poses),'max_objects_on_scanline':check.max_scanline,'largest_camera_step_pixels':check.camera_step,
       'largest_horizontal_anchor_step_pixels':check.anchor_step,'cemetery_rgb_sha256':cemetery_rgb,
-      'verified_cemetery_frames':cemetery_frames,'peak_fourth_chime_pcm':peak_chime,'events':events}
+      'cemetery_cel_ticks':cemetery_dwell,'verified_cemetery_frames':sum(cemetery_dwell),'peak_fourth_chime_pcm':peak_chime,'events':events}
     print(json.dumps(report,indent=2));(review/'Emulator run.json').write_text(json.dumps(report,indent=2)+'\n')
 finally:g.stop(save=False);temp.cleanup();cart_folder.cleanup()

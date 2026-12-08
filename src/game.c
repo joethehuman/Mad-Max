@@ -14,7 +14,7 @@ static uint16_t target,next_col,timer;
 static uint8_t sub,speed,phase,push_time,z,air,last,misses,granted,loaded=255,slot,previous_count;
 static uint8_t jump_buffer,fast_roll;
 enum { PUSH_SPEED=60, FAST_SPEED=68, ROLL_SPEED=38 };
-enum { CEMETERY_CHIME=180 };
+enum { CEMETERY_CHIME=60 };
 static int16_t height,lift;
 static uint8_t palette_stage,last_tip=255;
 static volatile uint8_t cam_latch,pending;
@@ -106,7 +106,7 @@ void draw_max(uint8_t pose,uint8_t x,uint8_t y,uint8_t scroll){
     vsync();
     shown_pose=pose;shown_x=x;shown_y=y;SWITCH_ROM(caller_bank);
 }
-static void paint_shot(const Shot *s){
+static const uint8_t *paint_shot(const Shot *s){
     SWITCH_ROM(s->bank);
     const uint8_t *p=s->data;
     for(uint8_t b=0;b<2;b++){
@@ -118,6 +118,7 @@ static void paint_shot(const Shot *s){
         }
     }
     VBK_REG=0;
+    return p;
 }
 // Enter during VBlank. Black covers the VRAM upload, then the whole still opens together.
 static void plate(const Shot *s,const uint16_t *colors){
@@ -125,6 +126,39 @@ static void plate(const Shot *s,const uint16_t *colors){
     HIDE_SPRITES;set_bkg_palette(0,8,black);
     blanks();flags();paint_shot(s);vsync();set_bkg_palette(0,8,colors);
     SHOW_BKG;
+}
+static void cemetery_film(void){
+    uint8_t displayed_at=(uint8_t)sys_time;
+    blanks();flags();SPRITES_8x8;
+    static const uint16_t black[32]={0};
+    set_bkg_palette(0,8,black);
+    set_sprite_palette(0,8,rise_objects);
+    for(uint8_t i=0;i<rise_count;++i){
+        // Write patterns and the hidden map while the last complete pose is live.
+        const uint8_t *objects=paint_shot(&rise_shots[i]);
+        uint8_t count=*objects++;
+        DISABLE_OAM_DMA;
+        memcpy((void *)shadow_OAM,objects,count*sizeof(OAM_item_t));
+        for(uint8_t j=count;j<40;++j)shadow_OAM[j].y=0;
+        if(i){
+            uint8_t hold=rise_shots[i-1].ticks-1;
+            while((uint8_t)(sys_time-displayed_at)<hold)vsync();
+        }
+        ENABLE_OAM_DMA;
+        vsync();
+        // OAM DMA, map selection and the extra palette change share this VBlank.
+        if(!i){set_bkg_palette(0,7,rise_pal);SHOW_BKG;SHOW_SPRITES;}
+        set_bkg_palette(7,1,rise_accents+(uint16_t)i*4);
+        if(i&1)LCDC_REG|=LCDCF_BG9C00;else LCDC_REG&=~LCDCF_BG9C00;
+        displayed_at=(uint8_t)sys_time;
+    }
+    for(uint8_t held=0;held<rise_shots[rise_count-1].ticks;++held){
+        if(held==CEMETERY_CHIME){grit(0x64,0x93);chime(1);}
+        vsync();
+    }
+    plate(other_shots,other_pal);chapter_state=WAKE;timer=0;
+    set_bkg_palette(7,1,sunsets[0]+28);font_load();set_sprite_palette(0,8,pal);
+    SHOW_SPRITES;silence();
 }
 /* This entry point is called from banked menu code. Load the whole card
    with the LCD off, then return its caller's bank before adding live text. */
@@ -305,16 +339,6 @@ void main(void){
             ++timer;uint8_t p=timer<30?41:timer<50?42:timer<80?0:timer<94?32:33;
             draw_max(p,84,128,0);if(timer==32)chime(2);if(timer==123)end_card();continue;
         }
-        if(chapter_state==FILM){
-            vsync();
-            ++timer;
-            if(timer==CEMETERY_CHIME){grit(0x64,0x93);chime(1);}
-            if(timer==rise_shots[0].ticks){
-                plate(other_shots,other_pal);chapter_state=WAKE;timer=0;
-                set_bkg_palette(7,1,sunsets[0]+28);font_load();set_sprite_palette(0,8,pal);SHOW_SPRITES;silence();
-            }
-            continue;
-        }
         if(chapter_state==PAUSED){
             if(hit&J_START){chapter_state=RIDE;move_win(7,136);cues();}
             else if(hit&J_B){chapter_state=TITLE;menu_page=MAIN_MENU;}
@@ -341,7 +365,7 @@ void main(void){
             if(timer==68)chime(1);
             if(++timer==101){
                 vsync();chapter_state=FILM;
-                plate(rise_shots,rise_pal);timer=0;continue;
+                cemetery_film();continue;
             }
         }
         follow();draw_max(pose(j),world_x-camera,pavement()-z,(uint8_t)camera);
