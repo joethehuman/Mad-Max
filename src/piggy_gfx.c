@@ -4,13 +4,14 @@
 #include <string.h>
 
 extern const uint8_t pig_obj_tiles[], pig_obj_count;
-extern const uint16_t pig_obj_colors[];
+extern const uint16_t pig_obj_colors[], pig_cameo_inks[];
+extern const uint8_t pig_cameo_tiles[],pig_cameo_count;
+extern const uint8_t *const pig_cameos[];
 extern const uint8_t *const pig_parts[];
 static const PigScene *scene;
 static uint8_t left_column, object_slot, last_variant, last_health, variant_count;
 static uint8_t usage[15];
 static uint8_t column_buffer[36];
-static uint8_t variants[8*42];
 static const uint8_t empty_heart[]={
     0x66,0x00,0x99,0x00,0x81,0x00,0x81,0x00,0x42,0x00,0x24,0x00,0x18,0x00,0x00,0x00
 };
@@ -64,12 +65,17 @@ void pig_load(void) BANKED {
     set_sprite_palette(0,8,pig_room==FIRST_RUN?pal:pig_obj_colors);
     VBK_REG=0;
     if(pig_room!=FIRST_RUN)set_sprite_data(64,pig_obj_count,pig_obj_tiles);
+    if(pig_room==BALLROOM){
+        set_sprite_palette(DEMO_INK,2,pig_cameo_inks);
+        set_sprite_palette(MAX_INK,1,pig_cameo_inks+8);
+        /* OBJ-only lower half of VRAM bank 1; BG uses signed tile addressing. */
+        VBK_REG=1;set_sprite_data(0,pig_cameo_count,pig_cameo_tiles);VBK_REG=0;
+    }
     left_column=pig_camera>>3;
     for(uint8_t i=0;i<22;++i)column(left_column+i,1);
     last_variant=0;last_health=255;
     if(scene->variants){
         read_bank(scene->room,&variant_count,scene->variants,1);
-        read_bank(scene->room,variants,scene->variants+1,(uint16_t)variant_count*8);
         last_variant=255;
     }
     font_load();
@@ -85,9 +91,18 @@ static void ballroom_tiles(void) {
     uint8_t variant=pig_door_open?2:pig_boss_phase>=2?1:0;
     if(last_variant==variant)return;
     last_variant=variant;
-    const uint8_t *p=variants;
+    /* The camera never scrolls here. Reuse the small column buffer on phase
+       changes, instead of retaining the whole variant table in WRAM. */
     uint8_t off=2+variant*2;
-    for(uint8_t i=0;i<variant_count;++i,p+=8)queue(p[0],p[1],p[off],p[off+1]);
+    const uint8_t *source=scene->variants+1;
+    for(uint8_t i=0;i<variant_count;){
+        uint8_t count=variant_count-i;
+        if(count>4)count=4;
+        read_bank(scene->room,column_buffer,source,count*8);
+        const uint8_t *p=column_buffer;
+        for(uint8_t j=0;j<count;++j,p+=8)queue(p[0],p[1],p[off],p[off+1]);
+        source+=count*8;i+=count;
+    }
 }
 
 static void window_text(void) {
@@ -105,13 +120,14 @@ static void window_text(void) {
 
 static void object(int16_t x, int16_t y, uint8_t tile, uint8_t prop) {
     if(x<=-8 || x>=160 || y<=-8 || y>=120 || object_slot>=40)return;
-    /* An unaligned tile covers at most two eight-line bands. Counting
-       both bands conservatively keeps the hardware scanline limit. */
-    uint8_t first=y<0?0:(uint8_t)y>>3;
-    uint8_t last=y+7>=120?14:(uint8_t)(y+7)>>3;
-    if(usage[first]>=10 || usage[last]>=10)return;
-    ++usage[first];
-    if(first!=last)++usage[last];
+    /* The two-actor release has a build-verified per-line plan. Applying an
+       approximate band cap there would clip a perfectly legal 10-object row. */
+    if(!pig_outro){
+        uint8_t first=y<0?0:(uint8_t)y>>3;
+        uint8_t last=y+7>=120?14:(uint8_t)(y+7)>>3;
+        if(usage[first]>=10 || usage[last]>=10)return;
+        ++usage[first];if(first!=last)++usage[last];
+    }
     OAM_item_t *part=&shadow_OAM[object_slot++];
     part->x=x+8;part->y=y+16;part->tile=tile;part->prop=prop;
 }
@@ -130,10 +146,20 @@ static void art(uint8_t pose, int16_t world, uint8_t bottom, uint8_t prop, uint8
     }
 }
 
+static void cameo(uint8_t pose,uint8_t world,uint8_t feet) {
+    const uint8_t *part=pig_cameos[pose];
+    uint8_t n=*part++;
+    for(uint8_t i=0;i<n;++i,part+=4)
+        object((int16_t)world+part[0]-32, (int16_t)feet+part[1]-40, part[2],part[3]);
+}
+
 static void actors(void) {
     uint8_t face=pig_left?S_FLIPX:0;
     uint8_t blink=pig_invincible>12 && (pig_invincible&4);
     art(pig_pose,pig_x,pig_y,(blink?MAX_INK:ELEVEN_INK)|face,0);
+    /* The player is always first; keep the suspended face intact before
+       the remaining arena budget goes to projectiles and hit sparks. */
+    if(pig_room==BALLROOM)cameo(0,124,88);
     if(pig_fx_ticks) {
         int16_t x=pig_x+(pig_left?-20:20);
         if(pig_fx==SWISH)art(SWISH,x,pig_y-9,PSYCHIC_INK|face,2);
@@ -184,19 +210,20 @@ static void ballroom_cast(void) {
     case BOSS_OPEN:vecna=VECNA_KNEEL;break;
     case BOSS_REEL:case BOSS_DOWN:vecna=VECNA_HURT;break;
     }
-    if(!pig_door_open || pig_boss_ticks>197) art(vecna,112,118,VECNA_INK,0);
+    if(!pig_door_open)art(vecna,112,118,VECNA_INK,0);
     if(pig_outro) {
-        uint8_t walk=pig_outro-1;
-        art(walk && ((walk>>1)&1)?MAX_STEP:MAX_FREE,129+walk,120,MAX_INK,0);
+        uint8_t t=232-pig_boss_ticks;
+        uint8_t feet=t<32?88+t:120;
+        uint8_t run=t>48?t-48:0;
+        if(run<58)cameo(run?2+((run>>2)&1):1,124+run,feet);
         return;
     }
-    art(MAX_BOUND,130,112,MAX_INK,0);
-    if(pig_boss_phase<1)art(BINDING,123,92,HAZARD_INK,1);
-    if(pig_boss_phase<2)art(BINDING,137,101,HAZARD_INK|S_FLIPX,1);
-    if(pig_boss_phase<3 || (pig_boss_phase==3 && (pig_beat&8)))art(BINDING,129,112,HAZARD_INK,1);
+    if(pig_boss_phase<1)art(BINDING,117,68,HAZARD_INK,1);
+    if(pig_boss_phase<2)art(BINDING,131,77,HAZARD_INK|S_FLIPX,1);
+    if(pig_boss_phase<3 || (pig_boss_phase==3 && (pig_beat&8)))art(BINDING,123,88,HAZARD_INK,1);
     if(pig_phase_time>84) {
-        art(CRACK,129,100,PSYCHIC_INK,1);
-        art(GLINT,142,91,HAZARD_INK,1);
+        art(CRACK,123,76,PSYCHIC_INK,1);
+        art(GLINT,136,67,HAZARD_INK,1);
     }
     if(pig_boss_action==SWEEP_TELL) {
         for(uint8_t x=15;x<109;x+=16)
@@ -226,7 +253,8 @@ void pig_draw(void) BANKED {
         return;
     }
     memset(usage,0,sizeof(usage));object_slot=0;
-    if(!pig_intro)actors();
+    if(pig_outro)art(ELEVEN_STAND,pig_x,120,ELEVEN_INK,0);
+    else if(!pig_intro)actors();
     else {
         art(ELEVEN_FOCUS,24,120,ELEVEN_INK,0);
         if(pig_beat&4)art(AURA,36,110,PSYCHIC_INK,1);
