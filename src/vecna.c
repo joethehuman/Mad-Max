@@ -12,9 +12,11 @@ uint8_t vecna_room, vecna_progress, vecna_stop, vecna_x, vecna_y, vecna_holly_x;
 uint8_t vecna_view, vecna_cel, vecna_feedback;
 static uint8_t walk, holly_y, holly_pose, holly_left, hint_level;
 static uint8_t view_spot, locked, paused, last_keys, dark_entry;
-static uint8_t pending_reveal;
-extern uint16_t vecna_destination_inks[32];
-extern uint8_t vecna_transfer_id;
+static uint16_t vecna_destination_inks[32];
+extern const uint8_t *const vecna_live_maps[];
+extern const uint8_t vecna_live_banks[];
+void vecna_copy_live(uint8_t,uint8_t,uint16_t,const uint8_t *,uint8_t);
+void vecna_read_inks(uint8_t,const uint16_t *,uint16_t *);
 static const char *message_top, *message_bottom;
 
 void vecna_load_plate(const MemoryPlate *plate, uint8_t cel, uint8_t dark);
@@ -49,6 +51,25 @@ static void feedback(uint8_t frames, const char *top, const char *bottom) {
     say(top,bottom);
 }
 
+/* These transfers are driven by actual bytes, not per-room delays.
+   Bank 107 owns scheduling; the small fixed-bank leaves are the only
+   code which executes while a source bank is selected. */
+static void stage_live_plate(uint8_t id,uint8_t cel) {
+    const MemoryPlate *p=&vecna_plates[id];
+    const uint8_t *tiles=p->patterns;
+    uint16_t remaining=p->count;
+    for(uint8_t block=0;remaining;++block) {
+        uint8_t n=remaining>128?128:remaining;
+        vecna_copy_live(p->bank,block>>1,block&1?0x8800:0x9000,tiles,n);
+        tiles+=(uint16_t)n<<4; remaining-=n;
+    }
+    vecna_read_inks(p->bank,p->palettes,vecna_destination_inks);
+    const uint8_t *native=vecna_live_maps[id]+((uint16_t)cel<<10);
+    uint8_t map_bank=vecna_live_banks[id];
+    vecna_copy_live(map_bank,0,0x9800,native,32);
+    vecna_copy_live(map_bank,1,0x9800,native+512,32);
+}
+
 static void open_plate(uint8_t plate, uint8_t cel) {
     /* Present black rather than disconnecting the LCD. Pattern/map writes and
        the first line of dialogue must never become visible in isolation. */
@@ -59,12 +80,11 @@ static void open_plate(uint8_t plate, uint8_t cel) {
     blanks(); flags();
     SPRITES_8x8;
     mind_map_count=0; mind_mask=0;
-    vecna_transfer_id=plate;
-    vecna_load_plate(&vecna_plates[plate],cel,2);
+    stage_live_plate(plate,cel);
     /* In Chapter 5 the font/window and Holly patterns are never overwritten
        by a memory plate. Other chapters may have repurposed their slots. */
     if (cold) { font_load(); vecna_load_holly(); }
-    dark_entry=0; pending_reveal=1;
+    dark_entry=0;
     message_top=message_bottom=0;
     vecna_cel=cel;
     move_win(7,128); SHOW_WIN; SHOW_BKG;
@@ -76,7 +96,6 @@ static void open_plate(uint8_t plate, uint8_t cel) {
 static void reveal(uint8_t actors) {
     set_bkg_palette(0,8,vecna_destination_inks);
     if (actors) SHOW_SPRITES;
-    pending_reveal=0;
     /* One completed destination field. Keep the initiating command spent;
        the ordinary poll after this field reads the actual pad, not a button
        pressed and released during the transfer. This also lets the player
@@ -197,7 +216,6 @@ static void render(uint8_t pose) {
     DISABLE_OAM_DMA;
     pose_holly();
     draw_max(pose,vecna_x,vecna_y,0);
-    if (pending_reveal) reveal(1);
 }
 
 static uint8_t room_cel(void) {
@@ -260,7 +278,7 @@ static void enter(uint8_t room, uint8_t x) {
         show_room(); partner_goal();
         /* Begin with the correct climbing pose immediately, not with a
            two-field glimpse of her standing beside/in front of the rungs. */
-        render(room==VECNA_LADDER ? 20+((vecna_y>>2)&1u) : 0);
+        render(room==VECNA_LADDER ? 20+((vecna_y>>2)&1u) : 0); reveal(1);
     }
 }
 
@@ -304,7 +322,7 @@ static void look(uint8_t plate, uint8_t cel) {
 
 static void leave_view(void) {
     show_room();
-    render(0);
+    render(0); reveal(1);
 }
 
 static void open_shaft(void) {
@@ -319,6 +337,7 @@ static void open_shaft(void) {
         }
         SCY_REG=(frame&2) && frame<20;
         render(0);
+        if (!frame) reveal(1);
     }
     SCY_REG=0;
     vecna_feedback=0;
@@ -444,7 +463,7 @@ void vecna_draw_threshold(void) BANKED {
     chapter_state=12;
     vecna_room=VECNA_MINE; dark_entry=1;
     show_room();
-    stage_threshold();
+    stage_threshold(); reveal(1);
 }
 
 static uint8_t leave_shaft(void) {
