@@ -8,6 +8,19 @@ from palette import BUILD,ROOT,tilebytes
 def write_vram(data,address,values):
     for offset in range(0,len(values),240):
         p=address+offset;c=values[offset:offset+240];data.extend((p&255,p>>8,len(c)));data.extend(c)
+
+def update_patterns(data, base_address, updates):
+    start = 0
+    block = bytearray()
+    for index, pattern in sorted(updates):
+        address = base_address + index * 16
+        if address != start + len(block):
+            write_vram(data, start, block)
+            start = address
+            block = bytearray()
+        block.extend(pattern)
+    write_vram(data, start, block)
+
 def rgb(s):
     return sum(((int(s[k:k+2],16)>>3)<<(5*i)) for i,k in enumerate((0,2,4)))
 def palette(*cs):return tuple(rgb(c) for c in cs)
@@ -52,6 +65,7 @@ def encode_levitation():
     regions=[2,3,7,9,10]
     sheet=Image.open(BUILD/'rise.png').convert('RGB');meta=json.loads((BUILD/'rise.json').read_text())['frames']
     pages=[[bytes(360),bytes(360)] for _ in range(2)];live={};plates=[];accents=[];frames=[]
+    object_pages = [{}, {}]
     _,upper_cost,_=working(base,topobj)
     for i,entry in enumerate(meta):
         r=entry['frame'];x,y=r['x'],r['y'];frame=np.array(sheet.crop((x,y,x+160,y+144)));frames.append(frame)
@@ -63,7 +77,9 @@ def encode_levitation():
         accent=min(cands,key=lambda p:sum(min(n,upper_cost(s,p)[0]) for s,n in over)) if cands else base[7]
         top=base[:7]+[accent];accents.extend(accent)
         sets=[(top,topobj,*working(top,topobj)),(low,objlow,*working(low,objlow))]
-        used={n:[[],[]] for n in regions};packed=[];sprites=[];patterns=bytearray();rowcount=[0]*18
+        used={n:[[],[]] for n in regions};packed=[];sprites=[];rowcount=[0]*18
+        page = i % 2
+        object_patterns = []
         for j,(t,inks) in enumerate(zip(tiles,kws)):
             row,col=divmod(j,20);side=int(row>=12);bg,obj,spill,score,choose=sets[side];slot=choose(inks);pal=bg[slot]
             remain=np.ones((8,8),bool);codes=np.zeros((8,8),np.uint8)
@@ -78,8 +94,9 @@ def encode_levitation():
                     m=(t==v)&remain;mask[m]=code;remain &=~m
                     if h+8 in used and v!=(topobj if side else objlow)[h][code-1]:
                         used[h+8][side].extend((row*8+np.flatnonzero(m.any(axis=1))).tolist())
-                sprites.append((row*8+16,col*8+8,len(patterns)//16,h|((i%2)<<3)))
-                patterns.extend(tilebytes(mask));rowcount[row]+=1
+                object_patterns.append(tilebytes(mask))
+                sprites.append((row*8+16, col*8+8, h | (page << 3)))
+                rowcount[row]+=1
             assert not remain.any()
         if max(rowcount)>10 or len(sprites)>128:raise ValueError((i,len(sprites),rowcount))
         jobs=[]
@@ -87,28 +104,38 @@ def encode_levitation():
             if not used[n][1]:continue
             a=max(used[n][0],default=4);b=min(used[n][1])-1
             jobs.append((max(a,35),b,40+k,bytes(4)))
-        stream=schedule(sprites,jobs)
+        # Reuse object tiles already in this inactive VRAM bank. Their palette
+        # and position are selected by OAM, so neither affects tile identity.
+        previous_objects = object_pages[page]
+        distinct_patterns = dict.fromkeys(object_patterns)
+        object_tiles = {p: previous_objects[p] for p in distinct_patterns if p in previous_objects}
+        unused_slots = iter(sorted(set(range(128)) - set(object_tiles.values())))
+        object_updates = []
+        for pattern in distinct_patterns:
+            if pattern not in object_tiles:
+                slot = next(unused_slots)
+                object_tiles[pattern] = slot
+                object_updates.append((slot, pattern))
+        object_pages[page] = object_tiles
+        stream=schedule([(y, x, object_tiles[pat], attr)
+                         for (y, x, attr), pat in zip(sprites, object_patterns)], jobs)
         pats=list(dict.fromkeys(p for p,_ in packed));free=iter(sorted(set(range(512))-set(live.values())))
         current={p:live.get(p) for p in pats};new={};data=bytearray()
         for pat in pats:
             if current[pat] is None:
                 loc=next(free);current[pat]=loc;new[loc]=pat
-        live=current;page=i%2
+        live=current
         for bank in (0,1):
-            if bank==page:write_vram(data,0x8000,patterns)
-            updates=sorted((0x8800+((loc&255)^128)*16,pat) for loc,pat in new.items() if loc//256==bank)
-            start=0;block=bytearray()
-            for addr,pat in updates:
-                if addr!=start+len(block):
-                    write_vram(data,start,block);start,block=addr,bytearray()
-                block.extend(pat)
-            write_vram(data,start,block)
+            if bank==page:
+                update_patterns(data, 0x8000, object_updates)
+            update_patterns(data, 0x8800, [((loc & 255) ^ 128, pat)
+                                          for loc, pat in new.items() if loc // 256 == bank])
             grid=bytes(((live[p]>>8)<<3)|slot if bank else live[p]&255 for p,slot in packed)
             for row in range(18):
                 ss=slice(row*20,row*20+20)
                 if i<2 or grid[ss]!=pages[page][bank][ss]:write_vram(data,(0x9c00 if page else 0x9800)+row*32,grid[ss])
             pages[page][bank]=grid;data.extend((0,0))
         data.extend(stream);plates.append((round(entry['duration']*59.7275/1000),data))
-        print(i,'patterns',len(sprites),'scanline peak',max(rowcount),'events',stream[1+stream[0]*4],flush=True)
+        print(i,'objects',len(sprites),'object uploads',len(object_updates),'scanline peak',max(rowcount),'events',stream[1+stream[0]*4],flush=True)
     np.savez_compressed(BUILD/'film-reference.npz',frames=frames,ticks=[t for t,_ in plates])
     return plates,[c for p in base for c in p],accents,[c for p in topobj for c in (0,*p)]

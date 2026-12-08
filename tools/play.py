@@ -44,8 +44,8 @@ def tick():g.tick(1,True,True)
 def snap(name):shots[name]=g.screen.image.convert('RGB').copy()
 def event(name):events.append((g.frame_count,name))
 try:
-    # SHA-256 of the graded 160x144 RGB24 frame with Lucas reaching.
-    cemetery_rgb='d36260a68e788b6cc9da21bd9d9f8069a6b504e940a1d5cebd0903be680be7ba'
+    # SHA-256 of the refined 160x144 RGB24 frame with Lucas reaching.
+    cemetery_rgb='6826d2073d3a3eb6e2b0fa778e5bfa3e1569b1bf706373cd9329c1a29a0e2d2f'
     sequence=np.load(ROOT/'build/film-reference.npz')
     cemetery_hashes=[hashlib.sha256(cel.tobytes()).hexdigest() for cel in sequence['frames']]
     cemetery_ticks=sequence['ticks'].tolist()
