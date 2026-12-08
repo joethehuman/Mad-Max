@@ -1,9 +1,8 @@
 """Editable course and pixel paintings for the second storm chase."""
 from pathlib import Path
-from random import Random
 
 from first_run import (
-    ROWS, PALETTES, TileSet, array, clock, clouds, ledge, rgb, ruins, stamp, storm,
+    ROWS, PALETTES, TileSet, array, clock, storm_ceiling, ledge, rgb, ruins, stamp, storm,
 )
 
 # x, width, warning, lane (0 = shared, 1 = high, 2 = covered)
@@ -133,9 +132,8 @@ def paint_world(tiles):
                     continue
                 rows[row][col] = im, x, top, palette
 
-    sky = stamp(192, 128, lambda d: clouds(d, Random(11))).crop((24, 0, 120, 128))
-    for x in range(0, COLS * 8, sky.width):
-        apply(sky, x, 0, 0)
+    # Return to the same weather, with different air openings beyond the mine.
+    storm_ceiling(apply, COLS * 8, (1, 0, 2, 0, 1, 2, 1, 0, 2, 1, 2), (24,120))
     for x, y, kind in ((144, 32, 2), (272, 40, 0), (512, 40, 1),
                        (632, 32, 1), (896, 32, 2), (1048, 24, 1),
                        (1296, 16, 2), (1440, 24, 0), (1696, 40, 1),

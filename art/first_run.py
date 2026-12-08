@@ -1,5 +1,6 @@
 """Editable tile paintings and course layout for First Run."""
 from pathlib import Path
+import sys
 from random import Random
 from PIL import Image, ImageDraw
 
@@ -66,6 +67,29 @@ def clouds(d, rng):
         d.line((x, y, x + rng.randrange(1, 8), y - 1), fill=rng.choice((1, 2)))
     d.line([(130, 0), (120, 8), (132, 10), (115, 21), (119, 21), (111, 28)], fill=2)
     d.line([(130, 0), (120, 8), (132, 10), (124, 15)], fill=3)
+
+
+def storm_ceiling(apply, width, order, legacy_crop):
+    """Arrange the three painted 128px shelves, then layer the retained lower haze.
+
+    The layered .aseprite is the native master. Each join shares nine pixels of
+    dusk at the top; the broken streamers terminate before the panel edges.
+    The old painting is only used below world y64 to preserve the lower sky.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+    from export_ase import frames
+    rgba, _ = next(frames(Path(__file__).with_name('Storm ceiling.aseprite')))
+    inks = {tuple(bytes.fromhex(c)) + (255,): i for i,c in enumerate(PALETTES[0])}
+    assert rgba.size == (384, 64), 'Storm ceiling must retain its three native panels'
+    atlas = Image.new('L', rgba.size)
+    atlas.putdata([inks[rgba.getpixel((x,y))] for y in range(64) for x in range(384)])
+    panels = [atlas.crop((x,0,x+128,64)) for x in (0,128,256)]
+    for i,x in enumerate(range(0,width,128)):
+        apply(panels[order[i % len(order)]], x, 0, 0)
+    ext = stamp(192,128,lambda d: clouds(d,Random(11))).crop(
+        (legacy_crop[0],64,legacy_crop[1],128))
+    for x in range(0,width,ext.width):
+        apply(ext,x,64,0)
 
 
 def ruins(kind):
@@ -180,9 +204,8 @@ def paint_world(tiles):
                     continue
                 rows[row][col] = tiles.tile(im, x, top, palette)
 
-    sky = stamp(192, 128, lambda d: clouds(d, Random(11)))
-    for x in range(0, COLS * 8, 192):
-        apply(sky, x, 0, 0)
+    # Light breaks for the clock, and a low shelf pushes back before the false exit.
+    storm_ceiling(apply, COLS * 8, (0, 2, 1, 2, 0, 1, 0, 2, 1, 0, 1, 2, 1), (0,192))
     formations = [ruins(k) for k in range(3)]
     for i, (x, y) in enumerate((
         (104, 32), (376, 48), (680, 24), (928, 32), (1176, 48), (1480, 32),
@@ -340,9 +363,13 @@ def generate(out):
         storm_cells.extend(tiles.tile(im, x, 0, 5) for x in (0, 8))
     solid = [tiles.tile(stamp(8, 8, lambda d: d.polygon(
         [(0, i), (7, i - 3), (7, i), (0, i + 4)], fill=1)), 0, 0, 5) for i in (2, 5)]
-    print(f'First Run: {len(tiles.patterns)} resident background tiles')
+    # The original scene-upload is 441 tiles.  Retain that exact bank extent,
+    # addresses and transfer time even when the new art deduplicates better.
+    resident = max(441, len(tiles.patterns))
+    pattern_block = b''.join(tiles.patterns).ljust(resident * 16, b'\0')
+    print(f'First Run: {len(tiles.patterns)} unique / {resident} uploaded background tiles')
     out.joinpath('first_run_art.c').write_text('#pragma bank 112\n#include <stdint.h>\n' +
-        array('run_patterns', b''.join(tiles.patterns)) +
+        array('run_patterns', pattern_block) +
         array('run_palettes', (rgb(c) for pal in PALETTES for c in pal), 'uint16_t') +
         array('run_objects', objects()) +
         array('run_intro_patterns', b''.join(intro_tiles.patterns)) +
@@ -357,7 +384,7 @@ def generate(out):
     out.joinpath('first_run_course.h').write_text(
         f'#define RUN_COLS {COLS}\n#define RUN_FINISH {FINISH}u\n'
         f'#define RUN_INTRO_TILES {len(intro_tiles.patterns)}u\n'
-        f'#define RUN_TILES {len(tiles.patterns)}u\n#define RUN_FORK {FORK_START}u\n'
+        f'#define RUN_TILES {resident}u\n#define RUN_FORK {FORK_START}u\n'
         f'#define RUN_FORK_TOP {FORK_TOP}u\n#define RUN_MERGE {MERGE_START}u\n#define RUN_MERGE_END {MERGE_END}u\n'
         f'#define RUN_MAP_CHUNK {chunk}u\n'
         + 'static const Hazard hazards[] = {\n'
