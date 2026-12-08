@@ -15,8 +15,12 @@ static uint8_t last_keys;
 
 static const SaveGame *selected_save(void) { return &saves[active_slot]; }
 static uint8_t next_track(void) { return selected_save()->cleared + 1; }
-static uint8_t playable(uint8_t track) {
-    return track <= PLAYABLE_TRACKS && track <= next_track();
+static uint8_t built(uint8_t track) { return track <= PLAYABLE_TRACKS || (track >= VECNA_TRACK && track <= FINAL_RUN_TRACK); }
+static uint8_t playable(uint8_t track) { return built(track) && track <= next_track(); }
+static uint8_t track_cursor(void) {
+    uint8_t track = next_track();
+    while (track > 1 && !built(track)) --track;
+    return track - 1;
 }
 
 /* Every text cell uses the same 1bpp ink inside a native CGB tile. Updating the
@@ -45,7 +49,7 @@ static void choice(uint8_t index) {
         break;
     case SLOT_MENU:
         y = 8 + 3*index;
-        label = index ? "TRACK LIST" : (next_track() > PLAYABLE_TRACKS ? "END OF SIDE" : "RESUME");
+        label = index ? "TRACK LIST" : (!built(next_track()) ? "END OF SIDE" : "RESUME");
         break;
     case ERASE_SLOT:
         y = 9 + 3*index; label = index ? "ERASE SLOT" : "KEEP SAVE";
@@ -55,7 +59,7 @@ static void choice(uint8_t index) {
         y = 4 + 2*index; enabled = playable(track);
         track_label[1] = '0' + track;
         memcpy(track_label + 3, tracks[index], strlen(tracks[index]));
-        track_label[16] = track > PLAYABLE_TRACKS ? '-' :
+        track_label[16] = !built(track) ? '-' :
                           !enabled ? '#' : track < next_track() ? '*' : ' ';
         track_label[17] = 0; label = track_label;
         break;
@@ -77,6 +81,9 @@ static void choice(uint8_t index) {
 static const char *summary(uint8_t slot) {
     const SaveGame *s = &saves[slot];
     if (!s->occupied) return "EMPTY";
+    if (s->cleared >= FINAL_RUN_TRACK) return "06 / COMPLETE";
+    if (s->cleared >= VECNA_TRACK) return "06 / FINAL RUN";
+    if (s->cleared == VECNA_TRACK - 1) return "05 / VECNAS MIND";
     if (s->cleared >= PLAYABLE_TRACKS) return "02 / COMPLETE";
     return s->cleared ? "02 / MAX'S MIND" : "01 / MAD MAX";
 }
@@ -91,7 +98,7 @@ static void footer(void) {
         message = saves[opening_cursor].occupied ? "A OPEN      B BACK" : "EMPTY       B BACK"; break;
     case TRACK_LIST: {
         uint8_t track = opening_cursor + 1;
-        if (track > PLAYABLE_TRACKS) message = "COMING SOON B BACK";
+        if (!built(track)) message = "COMING SOON B BACK";
         else if (!playable(track)) message = "LOCKED      B BACK";
         else if (track < next_track()) message = "A REPLAY    B BACK";
         else message = "A PLAY      B BACK";
@@ -111,7 +118,14 @@ static uint8_t choice_count(void) {
 
 static void open_page(uint8_t page, uint8_t cursor) {
     opening_page = page; opening_cursor = cursor;
-    if (page == MAIN_MENU) opening_background(title_shots, title_pal);
+    if (page == MAIN_MENU) {
+        opening_background(title_shots, title_pal);
+#ifdef TAPE_HANDOFF_REVIEW
+        print_at(2,10,16,INK,"THE SHAFT REVIEW");
+#elif defined(CHAPTER_FIVE_REVIEW)
+        print_at(2,10,16,INK,"CHAPTER 5 REVIEW");
+#endif
+    }
     else {
         opening_background(liner_shots, liner_pal);
         print_at(2,1,13,PAPER,headings[page]);
@@ -124,10 +138,14 @@ static void open_page(uint8_t page, uint8_t cursor) {
             print_at(2,4,16,PAPER,active_slot ? "ERASE SLOT 2?" : "ERASE SLOT 1?");
             print_at(2,6,17,PAPER,"LOSE ALL PROGRESS");
         } else if (page == BUILD_END) {
-            print_at(2,4,16,PAPER,"CHAPTER 2 CLEAR");
-            print_at(2,7,16,PAPER,"THIS BUILD ENDS");
-            print_at(2,8,16,PAPER,"AFTER TRACK 02.");
-            print_at(2,10,17,PAPER,"03-06 COMING SOON");
+            if (selected_save()->cleared >= FINAL_RUN_TRACK) {
+                print_at(2,4,16,PAPER,"FINAL RUN CLEAR");
+            } else {
+                print_at(2,4,16,PAPER,"CHAPTER 2 CLEAR");
+                print_at(2,7,16,PAPER,"THIS BUILD ENDS");
+                print_at(2,8,16,PAPER,"AFTER TRACK 02.");
+                print_at(2,10,17,PAPER,"03-04 COMING SOON");
+            }
         }
     }
     for (uint8_t i = 0; i < choice_count(); ++i) choice(i);
@@ -165,7 +183,11 @@ static uint8_t choose(void) {
         } else open_page(NEW_SLOT,saves[0].occupied && !saves[1].occupied);
         break;
     case NEW_SLOT:
+#if defined(CHAPTER_FIVE_REVIEW) || defined(TAPE_HANDOFF_REVIEW)
+        if (save_vecna_review(opening_cursor)) return VECNA_TRACK;
+#else
         if (save_create(opening_cursor)) return 1;
+#endif
         active_slot = opening_cursor; open_page(ERASE_SLOT,0); break;
     case CONTINUE_SLOT:
         if (saves[opening_cursor].occupied) {
@@ -173,14 +195,14 @@ static uint8_t choose(void) {
         }
         break;
     case SLOT_MENU:
-        if (opening_cursor) open_page(TRACK_LIST,next_track() > PLAYABLE_TRACKS ? PLAYABLE_TRACKS-1 : next_track()-1);
-        else if (next_track() > PLAYABLE_TRACKS) open_page(BUILD_END,0);
+        if (opening_cursor) open_page(TRACK_LIST,track_cursor());
+        else if (!built(next_track())) open_page(BUILD_END,0);
         else return next_track();
         break;
     case TRACK_LIST:
         if (playable(opening_cursor+1)) return opening_cursor+1;
         break;
-    case BUILD_END: open_page(TRACK_LIST,PLAYABLE_TRACKS-1); break;
+    case BUILD_END: open_page(TRACK_LIST,track_cursor()); break;
     case ERASE_SLOT:
         if (opening_cursor) save_erase(active_slot);
         open_page(NEW_SLOT,active_slot); break;

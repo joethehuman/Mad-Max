@@ -1,10 +1,10 @@
 # Mad Max
 
-A two-chapter Game Boy Color cartridge for Emma. The illustrated dedication reads “Built for Emma by Dad.” It plays for about 2½ seconds. A or Start skips to the cassette title.
+A Game Boy Color cartridge for Emma. The illustrated dedication reads “Built for Emma by Dad.” It plays for about 2½ seconds. A or Start skips to the cassette title.
 
 **New Game** starts Chapter 1 in an empty slot. **Continue** opens a slot and offers **Resume** or **Track List**. Use Up and Down to choose, A or Start to confirm, and B to go back. Selecting an occupied slot under New Game opens a separate erase prompt. Keep Save is the default. Erasing returns to the slot picker.
 
-Chapter 1 saves after each obstacle. At the end, Start or A enters Chapter 2 and B opens the track list. Chapter 2 saves room entries, discoveries and safe footing. Finishing it saves completion and opens the end-of-side card after the cutscene. A cleared track can be replayed from its beginning while the campaign checkpoint stays available in Continue. Tracks 03 through 06 appear on the liner as upcoming chapters.
+Chapter 1 saves after each obstacle. At the end, Start or A enters Chapter 2 and B opens the track list. Chapter 2 saves room entries, discoveries and safe footing. Finishing it saves completion and opens the end-of-side card after the cutscene. A cleared track can be replayed from its beginning while the campaign checkpoint stays available in Continue. In the shaft review build, the liner opens Track 06 after clearing Track 05.
 
 ## Handheld controls
 
@@ -20,6 +20,14 @@ Chapter 1 saves after each obstacle. At the end, Start or A enters Chapter 2 and
 On the ride, tap A for a short grate and hold A to carry across a wide drain or roots. Hold Down until the board is past the low line. At striped cable covers, brake to roll over or ollie the whole cover at speed for a short boost. A after a fall gives a rolling retry at that obstacle. Continue matches a save from the original route to the corresponding stretch of the new one.
 
 In Chapter 2 the tape holds about three seconds and starts looping automatically when full. Its recording belongs to the room. Room entries and lasting discoveries save automatically. Continue restores Max's last safe footing and her discoveries. A standing receiver in the gym and a projection booth at the Hawk can be investigated in either order. Each supplies something Max needs at the crossing. The gym has an optional route to the roof, and someone left a tape on the lower floor of the cinema.
+
+## Shaft handoff review
+
+Build with `ASEPRITE=headless TAPE_HANDOFF_REVIEW=1 ./build.sh`. Open `build/Mad Max - Tape Handoff Review.gbc` using `node preview.mjs` with the ROM path. Choose **New Game** and an empty slot to start on the ladder. Hold **Down** to descend and walk **Right** to the boulders. Crossing the threshold plays the scene and unlocks **Final Run** in that slot. **Continue → Resume** starts at the same run checkpoint.
+
+The bedside and parting boulders are layered Aseprite masters in `art/tape/`. The film uses the playable shaft entrance, the approved Max poses, and Final Run's camera and movement for the last shot. The seam pulses on the cassette's note attacks. The cartridge plays one original cue from the recorder through the handoff, changing the mix as the rocks open.
+
+Run `tools/tapeplay.py` using the ModRetro PyBoy Python and the review ROM's matching linker symbols. It replays the actual ladder descent and threshold, captures the 160×144 framebuffer and APU, then checks the save journal, cold Continue, and the first debris warning and jump.
 
 ## Project and art
 

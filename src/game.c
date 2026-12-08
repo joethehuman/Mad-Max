@@ -1,5 +1,8 @@
 #include "mind.h"
 #include "campaign.h"
+#include "vecna.h"
+#include "first_run.h"
+#include "tape.h"
 #include "course.h"
 #include "deck.h"
 #include <string.h>
@@ -379,6 +382,18 @@ void main(void){
             else if(track==2){
                 mind_play(saves[active_slot].cleared==1);
                 menu_page=mind_room==CONTACT?BUILD_END:MAIN_MENU;
+                chapter_state=TITLE;
+            }else if(track==VECNA_TRACK){
+                if(vecna_play(saves[active_slot].cleared==VECNA_TRACK-1)==VECNA_THRESHOLD) {
+                    tape_handoff();
+                    uint8_t result=final_run_play_from_tape();
+                    menu_page=result==FIRST_RUN_OPENING_REACHED?BUILD_END:MAIN_MENU;
+                }
+                chapter_state=TITLE;
+            }else if(track==FINAL_RUN_TRACK){
+                chapter_state=12;
+                uint8_t result=final_run_play();
+                menu_page=result==FIRST_RUN_OPENING_REACHED?BUILD_END:MAIN_MENU;
                 chapter_state=TITLE;
             }
             continue;

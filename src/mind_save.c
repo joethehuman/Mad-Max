@@ -1,13 +1,14 @@
 #pragma bank 59
 #include "mind.h"
 #include "campaign.h"
+#include "vecna.h"
 #include "course.h"
 #include <string.h>
 
 /* The original Moonwake journal and CRC-CCITT routine are MIT licensed.
    See licenses/Moonwake-MIT.txt. Each player has their own pair of records.
    The two v2 records at A000/A020 stay readable and are never written. */
-enum { LEGACY_CRC = 12, RECORD_CRC = 15, RECORD_SIZE = RECORD_CRC + 2 };
+enum { LEGACY_CRC = 12, OLD_CRC = 15, FIRST_RUN_CRC = 16, RECORD_CRC = 19, RECORD_SIZE = RECORD_CRC + 2 };
 SaveGame saves[SAVE_SLOTS];
 uint8_t active_slot;
 static uint16_t sequence[SAVE_SLOTS];
@@ -30,13 +31,16 @@ static uint16_t word(const uint8_t *p) { return p[0] | ((uint16_t)p[1] << 8); }
 static void put(uint8_t *p, uint16_t v) { p[0] = v; p[1] = v >> 8; }
 
 static uint8_t valid(const uint8_t *p, uint8_t slot, uint8_t legacy) {
-    uint8_t end = legacy ? LEGACY_CRC : RECORD_CRC;
     uint8_t version = p[2];
-    if (legacy ? version != 2 : (version != 3 && version != 4)) return 0;
+    if (legacy ? version != 2 : (version < 3 || version > 6)) return 0;
+    uint8_t end = legacy ? LEGACY_CRC : version == 6 ? RECORD_CRC :
+                  version == 5 ? FIRST_RUN_CRC : OLD_CRC;
     if (p[0] != 'M' || p[1] != 'X' ||
         crc(p, end) != word(p + end)) return 0;
     if (!legacy && (p[11] != slot || p[12] > TRACK_COUNT ||
                     (version == 3 ? p[13] >= sizeof(v3_ride_mark) : p[13] > MARK_COUNT) || p[14] > 1)) return 0;
+    if (version >= 5 && p[15] > 1) return 0;
+    if (version == 6 && (p[16] >= VECNA_ROOM_COUNT || p[17] > 63 || p[18] >= VECNA_STOPS)) return 0;
     return p[5] <= HATCH && word(p + 6) < mind_width[p[5]];
 }
 
@@ -56,6 +60,11 @@ static uint8_t read_pair(uint8_t slot, uint8_t legacy) {
     s->room = p[5]; s->x = word(p+6); s->flags = word(p+8); s->y = p[10] ? p[10] : 116;
     s->cleared = legacy ? ((s->flags & FINISHED) ? 2 : 1) : p[12];
     s->ride_mark = legacy ? 0 : p[13];
+    /* Chapter 4 review tapes have a separate clear marker in v5. */
+    if (p[2] >= 5 && p[15] && s->cleared < VECNA_TRACK - 1) s->cleared = VECNA_TRACK - 1;
+    if (p[2] == 6) {
+        s->vecna_room = p[16]; s->vecna_progress = p[17]; s->vecna_stop = p[18];
+    }
     if (p[2] == 3) s->ride_mark = v3_ride_mark[p[13]];
     if (!legacy) { latest[slot] = copy; sequence[slot] = word(p+3); }
     return 1;
@@ -70,15 +79,20 @@ void saves_load(void) BANKED {
 static void commit(uint8_t slot) {
     const SaveGame *s = &saves[slot];
     uint8_t p[RECORD_SIZE];
-    p[0] = 'M'; p[1] = 'X'; p[2] = 4; put(p+3, ++sequence[slot]);
+    p[0] = 'M'; p[1] = 'X'; p[2] = s->cleared >= VECNA_TRACK - 1 ? 6 : 4; put(p+3, ++sequence[slot]);
     p[5] = s->room; put(p+6, s->x); put(p+8, s->flags); p[10] = s->y;
     p[11] = slot; p[12] = s->cleared; p[13] = s->ride_mark; p[14] = s->occupied;
-    put(p+RECORD_CRC, crc(p, RECORD_CRC));
+    uint8_t end = p[2] == 6 ? RECORD_CRC : OLD_CRC;
+    if (p[2] == 6) {
+        p[15] = 1;
+        p[16] = s->vecna_room; p[17] = s->vecna_progress; p[18] = s->vecna_stop;
+    }
+    put(p+end, crc(p, end));
     latest[slot] ^= 1;
     volatile uint8_t *dest = (volatile uint8_t *)(0xa040u + slot * 64u + latest[slot] * 32u);
     ENABLE_RAM; SWITCH_RAM(0);
     dest[0] = 0;
-    for (uint8_t i = 1; i < RECORD_SIZE; ++i) dest[i] = p[i];
+    for (uint8_t i = 1; i < end + 2; ++i) dest[i] = p[i];
     dest[0] = p[0];  /* A power cut before this byte leaves the previous copy current. */
     DISABLE_RAM;
 }
@@ -120,3 +134,37 @@ void save_mind(uint8_t room, uint16_t x, uint8_t y) BANKED {
     if (mind_flags & FINISHED) s->cleared = 2;
     commit(active_slot);
 }
+
+uint8_t save_track_clear(uint8_t track) BANKED {
+    SaveGame *s = &saves[active_slot];
+    if (!s->occupied || !track || track > TRACK_COUNT || s->cleared != track - 1) return 0;
+    s->cleared = track;
+    commit(active_slot);
+    return 1;
+}
+
+void save_vecna(uint8_t room, uint8_t progress, uint8_t stop) BANKED {
+    SaveGame *s = &saves[active_slot];
+    if (!s->occupied || s->cleared != VECNA_TRACK - 1) return;
+    if (room == s->vecna_room && progress == s->vecna_progress && stop == s->vecna_stop) return;
+    s->vecna_room = room; s->vecna_progress = progress; s->vecna_stop = stop;
+    commit(active_slot);
+}
+
+#if defined(CHAPTER_FIVE_REVIEW) || defined(TAPE_HANDOFF_REVIEW)
+uint8_t save_vecna_review(uint8_t slot) BANKED {
+    SaveGame *s = &saves[slot];
+    if (s->occupied) return 0;
+    active_slot = slot;
+    memset(s, 0, sizeof(*s));
+    s->occupied = 1; s->room = GRAVE; s->x = 39; s->y = 116;
+    s->ride_mark = MARK_COUNT;
+    s->cleared = VECNA_TRACK - 2;
+#ifdef TAPE_HANDOFF_REVIEW
+    s->vecna_room = VECNA_LADDER;
+    s->vecna_progress = VECNA_CAVE_OPEN | VECNA_SCHOOL_OPEN | VECNA_WHEEL_OPEN | VECNA_SHAFT_OPEN;
+    s->vecna_stop = 2;
+#endif
+    return save_track_clear(VECNA_TRACK - 1);
+}
+#endif

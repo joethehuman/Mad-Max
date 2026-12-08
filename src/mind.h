@@ -13,7 +13,7 @@ typedef struct {uint8_t cols,first,patchbank,count;const uint8_t *chunks[3];cons
 enum { PATCH_LIMIT=60 };
 typedef struct {uint8_t lo,hi,tile,attr;} MapWrite;
 extern MapWrite mind_map_writes[PATCH_LIMIT];
-extern volatile uint8_t mind_map_count;
+extern volatile uint8_t mind_map_count, mind_map_peak, mind_vblank_overrun;
 void mind_still_frame(void);
 extern const Room rooms[];
 extern const uint8_t listener_tiles[];

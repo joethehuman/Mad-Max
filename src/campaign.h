@@ -2,10 +2,11 @@
 #define MAX_CAMPAIGN_H
 #include "game.h"
 
-enum { SAVE_SLOTS = 2, TRACK_COUNT = 6, PLAYABLE_TRACKS = 2 };
+enum { SAVE_SLOTS = 2, TRACK_COUNT = 6, PLAYABLE_TRACKS = 2, FIRST_RUN_TRACK = 4, VECNA_TRACK = 5, FINAL_RUN_TRACK = 6 };
 typedef struct {
     uint8_t occupied, cleared, ride_mark, room, y;
     uint16_t x, flags;
+    uint8_t vecna_room, vecna_progress, vecna_stop;
 } SaveGame;
 extern SaveGame saves[SAVE_SLOTS];
 extern uint8_t active_slot;
@@ -15,6 +16,10 @@ uint8_t save_create(uint8_t slot) BANKED;
 void save_erase(uint8_t slot) BANKED;
 void save_ride(uint8_t next_mark) BANKED;
 void save_ride_clear(void) BANKED;
+uint8_t save_track_clear(uint8_t track) BANKED;
+#if defined(CHAPTER_FIVE_REVIEW) || defined(TAPE_HANDOFF_REVIEW)
+uint8_t save_vecna_review(uint8_t slot) BANKED;
+#endif
 void save_mind(uint8_t room, uint16_t x, uint8_t y) BANKED;
 
 enum { DEDICATION, MAIN_MENU, NEW_SLOT, CONTINUE_SLOT, SLOT_MENU, TRACK_LIST, BUILD_END, ERASE_SLOT };
