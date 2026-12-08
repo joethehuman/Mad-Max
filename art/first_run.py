@@ -206,7 +206,7 @@ def paint_world(tiles):
         apply(stamp(32, 32, glimmer), at, y, 4, True)
 
     apply(stamp(40, 96, clock), 3920, 16, 3, True)
-    apply(stamp(64, 104, rift), FINISH - 32, 0, 4, True)
+    apply(stamp(64, 104, rift), FINISH - 16, 0, 4, True)
 
     # In the sheltered line, the rock above leaves a cave mouth visible
     # between the ridge and the lower floor.

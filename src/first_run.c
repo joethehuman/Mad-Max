@@ -325,7 +325,7 @@ static void prompt(uint8_t id) {
         "WATCH THE SHADOW", "UP RIDGE  DOWN COVER", "RIDGE / HOLD A",
         "COVER / KEEP LOW", "THE BROKEN CLOCK", "THE LIGHT IS CLOSE",
         "KEEP RUNNING >", "GROUND GAVE WAY", "THE STORM CAUGHT UP",
-        "MAX / LUCAS?", "START  RESUME", "LUCAS'S TAPE >",
+        "LUCAS / MAX?", "START  RESUME", "LUCAS'S TAPE >",
         "JUMP THEN TUCK", "COVER OUT / UP RIDGE", "LUCAS >",
         "HOLD A AT THE EDGE", "LONG GAP: HOLD A"
     };
