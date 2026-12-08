@@ -6,7 +6,7 @@
 
 enum { INTRO_NONE, INTRO_HEARD_VECNA, INTRO_SEARCH };
 enum { NO_OBJECT = 255, FULL_HEALTH = 5, GYM_HEALTH = 4, BOSS_X = 112, HALL_SHORTCUT = 209, WEST_DOOR = 1719 };
-enum { LUNGE_HIT = 1, DEBRIS_HIT, ROOT_HIT, SWEEP_HIT, CHAIR_HIT, BLOCKED, EMPTY_SHOVE, CATCH_LATE, GAP_HIT };
+enum { LUNGE_HIT = 1, DEBRIS_HIT, ROOT_HIT, SWEEP_HIT, CHAIR_HIT, BLOCKED, EMPTY_SHOVE, CATCH_LATE, GAP_HIT, GAP_RETURN };
 enum { CUE_JUMP, CUE_SHOVE, CUE_FOCUS, CUE_CATCH, CUE_THROW, CUE_HIT, CUE_DAMAGE, CUE_TELL, CUE_BREAK, CUE_DOOR, CUE_CLANG };
 
 uint8_t pig_room, pig_health, pig_boss_phase, pig_boss_action, pig_boss_ticks, pig_phase_time;
@@ -193,7 +193,10 @@ static void catwalk_rescue(void) {
         if(x>=right && x-right<48u) { x=right+48u; break; }
     }
     if(pig_barrier && x>pig_barrier_x-8u)x=pig_barrier_x-8u;
-    damage(GAP_HIT,0); /* Existing hurt protection still applies. */
+    /* A preceding combat hit protects the heart, not the explanation.
+       No fresh damage sound, knockback, or extended grace on this path. */
+    if(pig_invincible)hint(GAP_RETURN,122);
+    else damage(GAP_HIT,0);
     pig_x=safe_catwalk_x=x; fx=x*16; fy=GROUND*16;
     vy=0; grounded=1; knock=0; jump_buffer=grace=0;
 }
@@ -599,7 +602,7 @@ static const char *first_caption(void) {
     if(message_time) {
         static const char *const messages[]={
             "", "THE LUNGE HIT", "DEBRIS HIT", "THE ROOTS HIT", "THE SWEEP HIT", "THE CHAIR HIT",
-            "GUARD HELD", "SHOVE MISSED", "NOTHING CAUGHT", "THE CATWALK GAVE WAY"
+            "GUARD HELD", "SHOVE MISSED", "NOTHING CAUGHT", "THE CATWALK GAVE WAY", "BACK ON THE CATWALK"
         };
         return messages[pig_cause];
     }
@@ -649,7 +652,7 @@ static const char *second_caption(void) {
     if(message_time) {
         static const char *const fixes[]={
             "", "JUMP OR TAP B EARLY", "FACE IT AND HOLD B", "A JUMP THE ROOTS", "A JUMP THE FLOOR",
-            "FACE IT AND HOLD B", "WAIT FOR RECOVERY", "FACE IT / STEP IN", "HOLD AS IT COMES IN", "HOLD A OVER THE GAP"
+            "FACE IT AND HOLD B", "WAIT FOR RECOVERY", "FACE IT / STEP IN", "HOLD AS IT COMES IN", "HOLD A OVER THE GAP", "HOLD A OVER THE GAP"
         };
         if(pig_room==BALLROOM && pig_cause==BLOCKED && !sweep_again)return "JUMP THEN TAP B";
         return fixes[pig_cause];
