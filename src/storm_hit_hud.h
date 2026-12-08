@@ -30,6 +30,7 @@ static const RunFork *effects_fork(uint16_t x, uint8_t lookahead) NAKED {
     same_fork_budget$:
         ; Established timing: the two-fork Final Run scan costs 548 more T.
         ld a,(_run_stumble)
+        ld c,a
         cp #36
         jp c,cold_fork$
         ld a,e
@@ -44,18 +45,20 @@ static const RunFork *effects_fork(uint16_t x, uint8_t lookahead) NAKED {
         ; Page-local lookups: course and x band, recovery timer, then base HUD.
         ld h,#>_hud_zones
         ld b,(hl)
-        ld a,(_run_stumble)
+        ld a,c
         ld l,a
         ld h,#>_hud_times
         ld a,(hl)
         or b
         ld b,a
         ld a,(_last_prompt)
-        and #31
         ld l,a
         ld h,#>_hud_cues
         ld a,(hl)
         or b
+        ld hl,#HUD_MUTE
+        or (hl)
+        ld h,#>_hud_cues
         or #64
         ld l,a
         ld a,(hl)
@@ -71,18 +74,24 @@ static const RunFork *effects_fork(uint16_t x, uint8_t lookahead) NAKED {
         ld l,a
         jp (hl)
     no_row$:
-        ld c,#71
+        ld c,#70
     inactive_row_delay$:
         dec c
         jr nz,inactive_row_delay$
+        nop
 
         ld bc,#0
         ret
     cold_fork$:
-        ld c,#46
+        xor a
+        ld hl,#HUD_MUTE
+        ld (hl),a
+        ld HUD_SINK,a
+        ld c,#43
     cold_fork_delay$:
         dec c
         jr nz,cold_fork_delay$
+        nop
         nop
         ld bc,#0
         ret

@@ -56,6 +56,17 @@ static int16_t storm_col, height, lift;
 static uint8_t checkpoint, subpixel, speed, stride, crouch, air, jump_buffer, clipped, age;
 static uint8_t last_prompt, pending_path;
 static uint16_t storm_colors[2][4];
+/* Only presentation state. Pause dismisses the current recovery row, never the
+   collision or its timer. Only KEEP_MOVING can be temporarily sent to an
+   offscreen window row; more urgent authored lines always get visible row 0. */
+/* Storm scroll uploads at most 1*16 + 3*14 = 58 of 60 queued cells.
+   Borrow the last cell while inside these chapters. Other scenes retain all
+   60 slots; unlike new global WRAM this does not shift the boot/LCD phase. */
+#define STORM_HUD_SCRATCH_OFS 236
+typedef char storm_queue_budget_check[(RUN_ROWS + 3 * STORM_ROWS < PATCH_LIMIT &&
+    (PATCH_LIMIT - 1) * sizeof(MapWrite) == STORM_HUD_SCRATCH_OFS) ? 1 : -1];
+#define HUD_MUTE (_mind_map_writes+STORM_HUD_SCRATCH_OFS)
+#define HUD_SINK (_mind_map_writes+STORM_HUD_SCRATCH_OFS+1)
 
 static void rom_read(uint8_t bank, void *dest, const void *source, uint16_t count) NONBANKED {
     uint8_t caller = CURRENT_BANK;
@@ -360,25 +371,7 @@ static void effects(void) {
 enum { KEEP_MOVING, LEAP, DUCK, SHADOW, FORK, HIGH_PATH, LOW_PATH, CLOCK_LANDMARK,
        FIND_LIGHT, LANDING, RETRY_FALL, RETRY_STORM, CLEARED, PAUSE,
        TAPE, CHAIN, COVER_CLOSED, LUCAS, PORTAL_JUMP, PORTAL_AHEAD, COVER_GONE, RETRY_RIDGE, NO_PROMPT };
-static void prompt(uint8_t id) {
-    static const char *const lines[] = {
-        "FOLLOW THE MUSIC >", "A  JUMP AT CRACKS", "DOWN  DUCK THE SWEEP",
-        "WATCH THE SHADOW", "UP RIDGE  DOWN COVER", "RIDGE / HOLD A",
-        "COVER / KEEP LOW", "THE BROKEN CLOCK", "THE LIGHT IS CLOSE",
-        "KEEP RUNNING >", "GROUND GAVE WAY", "THE STORM CAUGHT UP",
-        "LUCAS / MAX?", "START  RESUME", "LUCAS'S TAPE >",
-        "JUMP THEN TUCK", "COVER OUT / UP RIDGE", "LUCAS >",
-        "HOLD A AT THE EDGE", "LONG GAP: HOLD A", "THE COVER IS GONE", "GROUND GAVE WAY"
-    };
-    if (id == last_prompt) return;
-    last_prompt = id;
-    line(0, id==CLEARED && !finale ? "THE LIGHT IS HERE..." : lines[id]);
-    if (id == PAUSE || (id == CLEARED && !finale) || id == RETRY_FALL || id == RETRY_STORM || id == RETRY_RIDGE) {
-        line(1, id == PAUSE ? "B  BACK TO TAPE" : id == CLEARED ?
-                "MAX / LUCAS?" : id == RETRY_RIDGE ? "UP  TAKE THE RIDGE" : "A  QUICK RETRY");
-        move_win(7, 128);
-    } else move_win(7, 136);
-}
+#include "storm_prompt.h"
 
 static void final_cues(void) {
     const RunFork *fork = fork_at(run_x, 136);
@@ -736,6 +729,16 @@ static uint8_t play(const RunCourse *selected, uint8_t snow_ball_intro, uint8_t 
                 if (finale) NR51_REG &= (uint8_t)~0x44;
                 prompt(PAUSE);
                 SHOW_WIN;
+                __asm
+                    ; An interruption cancels only an existing collision.
+                    ld a,(_run_stumble)
+                    add a,#255
+                    sbc a,a
+                    and #12
+                    ld HUD_MUTE,a
+                    xor a
+                    ld HUD_SINK,a
+                __endasm;
                 vsync();
                 continue;
             }

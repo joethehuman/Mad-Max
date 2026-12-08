@@ -43,7 +43,7 @@ def literal_run(seq, regs):
 
 def write_routines():
     # src/storm_hit_hud.h has spent these T-cycles by the indexed dispatch.
-    dispatch = 276 + 12 + sum((4, 8, 4, 8, 8, 4, 4))
+    dispatch = 288 + 12 + sum((4, 8, 4, 8, 8, 4, 4))
     target = 1460  # the shorter early-fork return budget; Track 06 pays its extra 548 separately
     end = ["ld bc,#0", "ret"]
     code = []
@@ -53,6 +53,9 @@ def write_routines():
         code += [f"; {row}", f"row{index}$:", "ld hl,#0x9c00"]
         code += [f"ld {reg},#{tile}" for tile, reg in regs.items()]
         clock, waiting = dispatch + 12 + 8*len(regs), []
+        sink = ["ld a,#31" if index in (1,2) else "ld a,#0", "ld HUD_SINK,a"]
+        clock += 24
+        code += sink
 
         # If entry happens during an already-open HBlank, do not assume that
         # all of it remains: check before each short burst. Eight tiles always
