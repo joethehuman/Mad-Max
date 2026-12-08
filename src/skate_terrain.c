@@ -1,6 +1,7 @@
 #pragma bank 148
 #include "mind.h"
 #include "deck.h"
+#include "campaign.h"
 
 uint8_t road_height(uint16_t x) BANKED { return deck_height[x-4032]; }
 

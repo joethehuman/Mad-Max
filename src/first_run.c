@@ -1,7 +1,7 @@
 #pragma bank 111
 #include "first_run.h"
 #include "campaign.h"
-#include "piggy.h"
+void piggy_release_recap(void) BANKED; /* Narrative renderer, no combat engine. */
 #include "mind.h"
 #include "tape.h"
 #include <string.h>
