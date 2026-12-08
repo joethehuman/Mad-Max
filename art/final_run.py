@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from first_run import (
-    ROWS, PALETTES, TileSet, array, clock, storm_ceiling, ledge, rgb, ruins, stamp, storm,
+    ROWS, PALETTES, TileSet, array, clock, storm_ceiling, fixed_sky_slots, ledge, rgb, ruins, stamp, storm,
 )
 
 # x, width, warning, lane (0 = shared, 1 = high, 2 = covered)
@@ -119,7 +119,7 @@ def lantern(d):
     d.point((7, 3), fill=3)
 
 
-def paint_world(tiles):
+def paint_world(tiles, sky=storm_ceiling):
     rows = [[None] * COLS for _ in range(ROWS)]
 
     def apply(im, at, y, palette, transparent=False):
@@ -133,7 +133,7 @@ def paint_world(tiles):
                 rows[row][col] = im, x, top, palette
 
     # Return to the same weather, with different air openings beyond the mine.
-    storm_ceiling(apply, COLS * 8, (1, 0, 2, 0, 1, 2, 1, 0, 2, 1, 2), (24,120))
+    sky(apply, COLS * 8, (1, 0, 2, 0, 1, 2, 1, 0, 2, 1, 2), (24,120))
     for x, y, kind in ((144, 32, 2), (272, 40, 0), (512, 40, 1),
                        (632, 32, 1), (896, 32, 2), (1048, 24, 1),
                        (1296, 16, 2), (1440, 24, 0), (1696, 40, 1),
@@ -179,9 +179,10 @@ def generate(out):
         edge.append(tiles.tile(stamp(8, 8, lambda d: d.polygon(
             [(0, i), (7, i - 3), (7, i), (0, i + 4)], fill=1)), 0, 0, 5))
     colors = PALETTES[:4] + (PORTAL,) + PALETTES[5:]
-    print(f'Final Run: {len(tiles.patterns)} resident background tiles')
+    patterns, world, edge = fixed_sky_slots(paint_world, tiles, world, edge, {0,3,14,15,16})
+    print(f'Final Run: {len(tiles.patterns)} unique / {len(patterns)} uploaded background tiles')
     out.joinpath('final_run_art.c').write_text(f'#pragma bank {ART_BANK}\n#include <stdint.h>\n' +
-        array('final_patterns', b''.join(tiles.patterns)) +
+        array('final_patterns', b''.join(patterns)) +
         array('final_palettes', (rgb(c) for pal in colors for c in pal), 'uint16_t') +
         array('final_storm', (v for cell in edge for v in cell)) +
         array('final_start_tiles', (tile for row in world for tile, _ in row[:22])) +
@@ -194,7 +195,7 @@ def generate(out):
     out.joinpath('final_run_course.h').write_text(
         f'#define FINAL_ART_BANK {ART_BANK}\n#define FINAL_MAP_BANK {MAP_BANK}\n'
         f'#define FINAL_COLS {COLS}u\n#define FINAL_FINISH {FINISH}u\n'
-        f'#define FINAL_TILES {len(tiles.patterns)}u\n'
+        f'#define FINAL_TILES {len(patterns)}u\n'
         f'#define FINAL_FORK_HINT {FORKS[1][0] - 136}u\n'
         f'#define FINAL_LIP {HAZARDS[-1][0]}u\n'
         + 'static const RunFork final_forks[] = {\n'

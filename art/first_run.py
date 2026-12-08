@@ -69,6 +69,14 @@ def clouds(d, rng):
     d.line([(130, 0), (120, 8), (132, 10), (124, 15)], fill=3)
 
 
+def legacy_ceiling(apply, width, order, legacy_crop):
+    """Recover legacy slot identities used by the LCD rows below the world."""
+    src = stamp(192,128,lambda d: clouds(d,Random(11))).crop(
+        (legacy_crop[0],0,legacy_crop[1],128))
+    for x in range(0,width,src.width):
+        apply(src,x,0,0)
+
+
 def storm_ceiling(apply, width, order, legacy_crop):
     """Arrange the three painted 128px shelves, then layer the retained lower haze.
 
@@ -191,7 +199,7 @@ class TileSet:
         return index & 255, palette | (8 if index >= 256 else 0)
 
 
-def paint_world(tiles):
+def paint_world(tiles, sky=storm_ceiling):
     rows = [[(0, 0)] * COLS for _ in range(ROWS)]
 
     def apply(im, at, y, palette, transparent=False):
@@ -205,7 +213,7 @@ def paint_world(tiles):
                 rows[row][col] = tiles.tile(im, x, top, palette)
 
     # Light breaks for the clock, and a low shelf pushes back before the false exit.
-    storm_ceiling(apply, COLS * 8, (0, 2, 1, 2, 0, 1, 0, 2, 1, 0, 1, 2, 1), (0,192))
+    sky(apply, COLS * 8, (0, 2, 1, 2, 0, 1, 0, 2, 1, 0, 1, 2, 1), (0,192))
     formations = [ruins(k) for k in range(3)]
     for i, (x, y) in enumerate((
         (104, 32), (376, 48), (680, 24), (928, 32), (1176, 48), (1480, 32),
@@ -351,6 +359,40 @@ def array(name, values, ctype='uint8_t', cols=24):
     return f'const {ctype} {name}[] = {{\n' + ',\n'.join(lines) + '\n};\n'
 
 
+def fixed_sky_slots(painter, tiles, world, edge, inherited):
+    """Reuse only retired weather slots; leave native tile IDs stable.
+
+    The course maps cover exactly 16 rows. The 2 rows underneath can retain
+    tile IDs from the preceding chapter, pause/retry or developer menu. They
+    are not covered by the 16xN world-map test. Preserve their tile bytes,
+    all other still-used patterns (including storm/VBK), and the original
+    transfer extent. This remap happens *only* in the asset build.
+    """
+    previous = TileSet()
+    painter(previous, legacy_ceiling)
+    def tile_index(cell):
+        ident, attr = cell
+        return ident + (256 if attr & 8 else 0)
+    for cell in edge:
+        bits = tiles.patterns[tile_index(cell)]
+        if bits not in previous.lookup:
+            previous.lookup[bits] = len(previous.patterns)
+            previous.patterns.append(bits)
+    occupied = {bits: old for bits,old in previous.lookup.items() if bits in tiles.lookup}
+    free = [i for i,bits in enumerate(previous.patterns) if bits not in occupied and i not in inherited]
+    for bits in tiles.patterns:
+        if bits not in occupied:
+            if not free:
+                raise ValueError('Native storm art exceeds the unchanged transfer allocation')
+            slot = free.pop()  # Prefer higher IDs; keep low common UI tile indices intact.
+            previous.patterns[slot] = bits
+            occupied[bits] = slot
+    def mapped(cell):
+        ix = occupied[tiles.patterns[tile_index(cell)]]
+        return ix & 255, (cell[1] & ~8) | (8 if ix >= 256 else 0)
+    return previous.patterns, [[mapped(cell) for cell in row] for row in world], list(map(mapped,edge))
+
+
 def generate(out):
     tiles = TileSet()
     world = paint_world(tiles)
@@ -363,18 +405,18 @@ def generate(out):
         storm_cells.extend(tiles.tile(im, x, 0, 5) for x in (0, 8))
     solid = [tiles.tile(stamp(8, 8, lambda d: d.polygon(
         [(0, i), (7, i - 3), (7, i), (0, i + 4)], fill=1)), 0, 0, 5) for i in (2, 5)]
-    # The original scene-upload is 441 tiles.  Retain that exact bank extent,
-    # addresses and transfer time even when the new art deduplicates better.
-    resident = max(441, len(tiles.patterns))
-    pattern_block = b''.join(tiles.patterns).ljust(resident * 16, b'\0')
+    protected = set(range(35)) | {41, 50, 126}
+    patterns, world, storm_cells = fixed_sky_slots(
+        paint_world, tiles, world, storm_cells + solid, protected)
+    resident = len(patterns)
     print(f'First Run: {len(tiles.patterns)} unique / {resident} uploaded background tiles')
     out.joinpath('first_run_art.c').write_text('#pragma bank 112\n#include <stdint.h>\n' +
-        array('run_patterns', pattern_block) +
+        array('run_patterns', b''.join(patterns)) +
         array('run_palettes', (rgb(c) for pal in PALETTES for c in pal), 'uint16_t') +
         array('run_objects', objects()) +
         array('run_intro_patterns', b''.join(intro_tiles.patterns)) +
         array('run_intro', (v for cell in intro_cells for v in cell)) +
-        array('run_storm', (v for cell in storm_cells + solid for v in cell)))
+        array('run_storm', (v for cell in storm_cells for v in cell)))
     chunk = 192
     for at in range(0, COLS, chunk):
         block = (v for x in range(at, min(at + chunk, COLS)) for row in world for v in row[x])
