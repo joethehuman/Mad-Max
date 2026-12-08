@@ -30,8 +30,14 @@ static void load_colors_and_tiles(const PigScene *s) NONBANKED {
     const uint8_t *tiles=s->tiles;
     uint16_t count=s->tile_count;
     SWITCH_ROM(s->room);
-    VBK_REG=0; set_bkg_data(0,count<128?count:128,tiles);
-    if(count>128){VBK_REG=1;set_bkg_data(0,count-128,tiles+2048);VBK_REG=0;}
+    VBK_REG=0;
+    tape_copy_tile_block(0x9000,tiles,count<128?count:128);
+    if(count>128){
+        count-=128; VBK_REG=1;
+        tape_copy_tile_block(0x9000,tiles+2048,count<128?count:128);
+        if(count>128)tape_copy_tile_block(0x8800,tiles+4096,count-128);
+        VBK_REG=0;
+    }
     SWITCH_ROM(old);
 }
 
