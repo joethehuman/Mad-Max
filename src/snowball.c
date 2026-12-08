@@ -6,7 +6,7 @@ enum {
     LIGHTS_OUT = 192,
     VECNA_LINE = 318,
     TITLE_AT = 507,
-    TITLE_HOLD = 140,
+    TITLE_HOLD = 72,
     TITLE_LIGHT = 4
 };
 

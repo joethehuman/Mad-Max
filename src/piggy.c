@@ -576,7 +576,7 @@ static const char *first_caption(void) {
     if(paused) return "START RESUME";
     if(failure)return "A  TRY AGAIN";
     if(storm_done)return "A  TRACK LIST";
-    if(pig_intro)return "ELEVEN: MAX?";
+    if(pig_intro)return "ELEVEN: THAT VOICE.";
     if(pig_outro)return "ELEVEN: MAX. RUN!";
     if(message_time) {
         static const char *const messages[]={
@@ -626,7 +626,7 @@ static const char *second_caption(void) {
     if(paused) return dev_mode || saves[active_slot].cleared!=2 ? "B  RETURN TO TITLE" : "B SAVE AT LAST DOOR";
     if(failure)return reach_gym?"FROM THE GYM DOORS":"FROM THE LAST DOOR";
     if(storm_done)return "FIRST RUN CONTINUES";
-    if(pig_intro)return "INSIDE THE GYM.";
+    if(pig_intro)return "IT'S FROM THE GYM.";
     if(pig_outro)return "  ";
     if(message_time) {
         static const char *const fixes[]={
@@ -685,7 +685,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
         uint8_t j=joypad(), e=j&~last;
         last=j;
         if(pig_intro) {
-            if((room_frames>75 && (e&(J_A|J_START))) || room_frames>=216){
+            if((room_frames>75 && (e&(J_A|J_START))) || room_frames>=132){
                 pig_intro=0;room_frames=0;continue;
             }
             ++room_frames; ++pig_beat;
