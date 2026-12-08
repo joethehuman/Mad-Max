@@ -12,8 +12,9 @@ uint8_t vecna_room, vecna_progress, vecna_stop, vecna_x, vecna_y, vecna_holly_x;
 uint8_t vecna_view, vecna_cel, vecna_feedback;
 static uint8_t walk, holly_y, holly_pose, holly_left, hint_level;
 static uint8_t view_spot, locked, paused, last_keys, dark_entry;
-static uint8_t pending_reveal, ready_levels, ready_epoch;
+static uint8_t pending_reveal;
 extern uint16_t vecna_destination_inks[32];
+extern uint8_t vecna_transfer_id;
 static const char *message_top, *message_bottom;
 
 void vecna_load_plate(const MemoryPlate *plate, uint8_t cel, uint8_t dark);
@@ -58,6 +59,7 @@ static void open_plate(uint8_t plate, uint8_t cel) {
     blanks(); flags();
     SPRITES_8x8;
     mind_map_count=0; mind_mask=0;
+    vecna_transfer_id=plate;
     vecna_load_plate(&vecna_plates[plate],cel,2);
     /* In Chapter 5 the font/window and Holly patterns are never overwritten
        by a memory plate. Other chapters may have repurposed their slots. */
@@ -75,17 +77,12 @@ static void open_plate(uint8_t plate, uint8_t cel) {
 static void reveal(uint8_t actors) {
     set_bkg_palette(0,8,vecna_destination_inks);
     if (actors) SHOW_SPRITES;
-    uint8_t scripted=pending_reveal==2;
     pending_reveal=0;
-    if (!scripted) {
-        /* Never re-arm the initiating action from pad noise sampled inside a
-           covered transfer. A release must be observable at the destination.
-           A direction, unlike a command, may legitimately straddle its first
-           field; sample it once and let the first live update coalesce it. */
-        ready_levels=joypad();
-        ready_epoch=1;
-        vsync();
-    }
+    /* One completed destination field. Keep the initiating command spent;
+       the ordinary poll after this field reads the actual pad, not a button
+       pressed and released during the transfer. This also lets the player
+       see STAND BACK before the shaft motion begins. */
+    vsync();
 }
 
 static void swap(uint8_t plate, uint8_t cel) {
@@ -309,7 +306,6 @@ static void leave_view(void) {
 static void open_shaft(void) {
     vecna_view=0;
     open_plate(VECNA_RIM,0);
-    pending_reveal=2;
 
     feedback(30,"THE GROUND MOVES","STAND BACK");
     for (uint8_t frame=0;frame<27;++frame) {
@@ -461,22 +457,11 @@ uint8_t vecna_play(uint8_t resume) BANKED {
     vecna_progress=resume?saved->vecna_progress:0;
     vecna_stop=resume?saved->vecna_stop:0;
     vecna_room=room;
-    paused=locked=ready_epoch=0;
+    paused=locked=0;
     enter(room,spawns[room]);
-    last_keys=joypad(); ready_epoch=0;
+    last_keys=joypad();
     for (;;) {
         uint8_t keys=joypad(),hit=keys&~last_keys;
-        if (ready_epoch) {
-            ready_epoch=0;
-            /* The B legend is part of that first presented field. An
-               independently pressed Back spanning the reveal can cancel
-               this view exactly once; a spent B from its source may not. */
-            if (vecna_view && (ready_levels&J_B) && !(last_keys&J_B)) hit|=J_B;
-            uint8_t allowed=vecna_room==VECNA_LADDER ? J_UP|J_DOWN : J_LEFT|J_RIGHT;
-            uint8_t direction=keys&allowed;
-            if (!vecna_view && !direction && (ready_levels&allowed))
-                keys |= ready_levels&allowed;
-        }
         last_keys=keys;
         if (paused) {
             if (hit&J_START) { paused=0; instructions(); }
