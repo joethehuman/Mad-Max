@@ -19,7 +19,9 @@ enum {COAST=43,PUSH,EXTEND,SETTLE,TUCK,OLLIE,BRAKE};
 volatile uint8_t chapter_state,mark,shown_pose,shown_x,shown_y;
 volatile uint16_t world_x,camera;
 static uint16_t target,next_col,timer;
-static uint8_t sub,speed,phase,push_time,z,air,last,misses,granted,loaded=255,slot,previous_count;
+static uint8_t sub,speed,phase,push_time,z,air,last,misses,granted;
+uint8_t loaded=255,slot; /* Read by the course-only bank selector. */
+static uint8_t previous_count;
 static uint8_t jump_buffer,fast_roll,bypass_depth,carving;
 enum { BYPASS_DEPTH=12, FORK_ENTRY=72 };
 enum { HIT_LIP=21, SHORT_LANDING, HIT_OVERHEAD, STOOD_UP, HIT_COVER, HIT_BLOCK,
@@ -100,6 +102,12 @@ void draw_max(uint8_t pose,uint8_t x,uint8_t y,uint8_t scroll){
     const Pose *f=&poses[pose];const uint8_t *q=f->part;
     DISABLE_OAM_DMA;
     SWITCH_ROM(f->bank);
+    /* The runner has same-address mirrored 2bpp banks. Its cycle-matched ROMX
+       entry joins at this fixed-bank MBC write, then uses this unchanged body.
+       tools/storm_obj_pack.py --verify-rom checks the latch opcode and layout. */
+    __asm
+        _storm_after_bank_latch::
+    __endasm;
     if(loaded!=pose){slot^=32;VBK_REG=0;set_sprite_data(slot,f->count,f->tile);loaded=pose;}
     uint8_t i=0;
     for(;i<f->count;i++,q+=3){
@@ -146,7 +154,7 @@ static void wake_plate(const Shot *s,const uint16_t *colors){
 }
 extern const uint16_t witness_inks[];
 static uint8_t aligned_space[3*256];
-static uint8_t scripts[2][6*64+1];
+uint8_t film_row_workspace[2][6*64+1];
 static uint8_t *scan;
 static volatile uint8_t film_active,film_next;
 static const uint8_t register_index[]={2*8,3*8,7*8,1*8,2*8};
@@ -254,7 +262,7 @@ static void film_vblank(void){
     set_bkg_palette(2,2,rise_pal+8);
     set_bkg_palette(7,1,rise_accents+4u*film_active);
     set_sprite_palette(1,2,rise_objects+4);
-    scan=scripts[film_active&1u];LYC_REG=*scan;
+    scan=film_row_workspace[film_active&1u];LYC_REG=*scan;
     if(film_active&1u)LCDC_REG|=LCDCF_BG9C00;else LCDC_REG&=~LCDCF_BG9C00;
     SHOW_BKG;SHOW_SPRITES;
 }
@@ -276,7 +284,7 @@ static void cemetery_film(void){
         uint8_t count=*p++;
         memcpy(initial,p,4u*count);memset(initial+4u*count,0,4u*(40-count));p+=4u*count;
         uint16_t len=6u*(*p++);
-        memcpy(scripts[page],p,len);scripts[page][len]=255;
+        memcpy(film_row_workspace[page],p,len);film_row_workspace[page][len]=255;
         if(i){
             uint8_t hold=rise_shots[i-1].ticks-1;
             while((uint8_t)(sys_time-displayed_at)<hold)vsync();

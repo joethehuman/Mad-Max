@@ -3,6 +3,7 @@
 #include "campaign.h"
 void piggy_release_recap(void) BANKED; /* Narrative renderer, no combat engine. */
 #include "mind.h"
+#include "storm_obj.h"
 #include "tape.h"
 #include <string.h>
 
@@ -48,11 +49,12 @@ static const RunCourse final_course = {
     COUNT(final_checkpoints), COUNT(final_forks), FINAL_MAP_BANK, FINAL_FINISH
 };
 static const RunCourse *course;
-static uint8_t finale;
+uint8_t finale; /* Read by the bank-111 selector. */
 
 volatile uint8_t run_state, run_path, run_fail, run_stumble, run_hazard;
 volatile uint16_t run_x, run_gap, run_elapsed;
-static uint16_t view_x, left_col, score_tick;
+uint16_t view_x, left_col; /* Renderer camera, shared inside bank 111. */
+static uint16_t score_tick;
 static int16_t storm_col, height, lift;
 static uint8_t checkpoint, subpixel, speed, stride, crouch, air, jump_buffer, clipped, age;
 static uint8_t last_prompt, pending_path;
@@ -439,9 +441,10 @@ static void reveal_course(uint8_t from_gym) NONBANKED {
     if(from_gym){
         /* Replace the normal reveal wait with a real runner OAM commit.
            The gym has a different OBJ palette, sprite map and bank. Hidden
-           until this same VBlank publishes the runner and its own palette. */
+           until this same VBlank publishes the runner and its own palette.
+           The selector must own the priming upload as well as later poses. */
         HIDE_SPRITES;
-        draw_max(12, run_x-view_x, floor_at(run_x,run_path), view_x);
+        storm_draw_max(12, run_x-view_x, floor_at(run_x,run_path), view_x);
         set_sprite_palette(0,8,pal);
     }else vsync();
     SWITCH_ROM(finale ? FINAL_ART_BANK : ART_BANK);
@@ -491,7 +494,7 @@ static void approach(uint8_t cinematic, uint8_t retry, uint8_t from_gym) {
     }
     if (retry) {
         uint16_t colors[32];
-        draw_max(12, run_x - view_x, floor_at(run_x, run_path), view_x);
+        storm_draw_max(12, run_x - view_x, floor_at(run_x, run_path), view_x);
         rom_read(finale ? FINAL_ART_BANK : ART_BANK, colors,
                  finale ? final_palettes : run_palettes, sizeof(colors));
         set_bkg_palette(0, 8, colors);
@@ -652,7 +655,7 @@ static void render(void) {
     uint8_t feet = floor_at(run_x, run_path) - (height >> 4);
     if (run_state == RETRY && run_fail == FALL) feet += age < 13 ? age * 2 : 26;
     if (run_state == CLEAR && height) pose = 23;
-    draw_max(pose, run_x - view_x, feet, view_x);
+    storm_draw_max(pose, run_x - view_x, feet, view_x);
     if (!(age & 7) && run_state != CLEAR) set_bkg_palette(5, 1, storm_colors[(age >> 3) & 1]);
 }
 
