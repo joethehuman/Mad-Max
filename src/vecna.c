@@ -12,6 +12,8 @@ uint8_t vecna_room, vecna_progress, vecna_stop, vecna_x, vecna_y, vecna_holly_x;
 uint8_t vecna_view, vecna_cel, vecna_feedback;
 static uint8_t walk, holly_y, holly_pose, holly_left, hint_level;
 static uint8_t view_spot, locked, paused, last_keys, dark_entry;
+static uint8_t pending_reveal, ready_levels, ready_epoch;
+extern uint16_t vecna_destination_inks[32];
 static const char *message_top, *message_bottom;
 
 void vecna_load_plate(const MemoryPlate *plate, uint8_t cel, uint8_t dark);
@@ -47,18 +49,43 @@ static void feedback(uint8_t frames, const char *top, const char *bottom) {
 }
 
 static void open_plate(uint8_t plate, uint8_t cel) {
-    // Keep only the film-to-play reveal dim. In-room inspections use
-    // their original short blocking upload and button timing.
-    if (dark_entry) tape_dim_display();
-    else { DISPLAY_OFF; blanks(); flags(); }
+    /* Present black rather than disconnecting the LCD. Pattern/map writes and
+       the first line of dialogue must never become visible in isolation. */
+    static const uint16_t black[32]={0};
+    uint8_t cold=dark_entry;
+    if (LY_REG<144 || LY_REG>148) vsync();
+    HIDE_SPRITES; HIDE_WIN; set_bkg_palette(0,8,black);
+    blanks(); flags();
     SPRITES_8x8;
     mind_map_count=0; mind_mask=0;
-    vecna_load_plate(&vecna_plates[plate],cel,dark_entry);
-    dark_entry=0;
-    font_load();
+    vecna_load_plate(&vecna_plates[plate],cel,2);
+    /* In Chapter 5 the font/window and Holly patterns are never overwritten
+       by a memory plate. Other chapters may have repurposed their slots. */
+    if (cold) { font_load(); vecna_load_holly(); }
+    dark_entry=0; pending_reveal=1;
     message_top=message_bottom=0;
     vecna_cel=cel;
     move_win(7,128); SHOW_WIN; SHOW_BKG;
+}
+
+/* Called at VBlank, after the first complete HUD (and OAM for a room)
+   is staged. Observe the pad at the two ends of the first visible field:
+   the action which launched the loader is spent, separate new presses are
+   eligible after the destination can actually be seen. */
+static void reveal(uint8_t actors) {
+    set_bkg_palette(0,8,vecna_destination_inks);
+    if (actors) SHOW_SPRITES;
+    uint8_t scripted=pending_reveal==2;
+    pending_reveal=0;
+    if (!scripted) {
+        /* Never re-arm the initiating action from pad noise sampled inside a
+           covered transfer. A release must be observable at the destination.
+           A direction, unlike a command, may legitimately straddle its first
+           field; sample it once and let the first live update coalesce it. */
+        ready_levels=joypad();
+        ready_epoch=1;
+        vsync();
+    }
 }
 
 static void swap(uint8_t plate, uint8_t cel) {
@@ -174,6 +201,7 @@ static void render(uint8_t pose) {
     DISABLE_OAM_DMA;
     pose_holly();
     draw_max(pose,vecna_x,vecna_y,0);
+    if (pending_reveal) reveal(1);
 }
 
 static uint8_t room_cel(void) {
@@ -192,8 +220,7 @@ static void show_room(void) {
     vecna_view=0; vecna_feedback=0;
     open_plate(vecna_room,room_cel());
     set_sprite_palette(0,8,pal);
-    vecna_load_holly();
-    DISPLAY_ON; SHOW_SPRITES;
+
 }
 
 /* With the incoming CAVE plate all BG patterns are in VRAM bank 0.
@@ -269,9 +296,9 @@ static void look(uint8_t plate, uint8_t cel) {
     view_spot=cel;
     vecna_feedback=locked=0;
     open_plate(plate,cel);
-    DISPLAY_ON;
     instructions();
     vsync();
+    reveal(0);
 }
 
 static void leave_view(void) {
@@ -282,8 +309,8 @@ static void leave_view(void) {
 static void open_shaft(void) {
     vecna_view=0;
     open_plate(VECNA_RIM,0);
-    vecna_load_holly();
-    DISPLAY_ON; SHOW_SPRITES;
+    pending_reveal=2;
+
     feedback(30,"THE GROUND MOVES","STAND BACK");
     for (uint8_t frame=0;frame<27;++frame) {
         if (frame==4 || frame==11 || frame==20) {
@@ -415,7 +442,7 @@ static void stage_threshold(void) {
 
 void vecna_draw_threshold(void) BANKED {
     chapter_state=12;
-    vecna_room=VECNA_MINE;
+    vecna_room=VECNA_MINE; dark_entry=1;
     show_room();
     stage_threshold();
 }
@@ -434,11 +461,22 @@ uint8_t vecna_play(uint8_t resume) BANKED {
     vecna_progress=resume?saved->vecna_progress:0;
     vecna_stop=resume?saved->vecna_stop:0;
     vecna_room=room;
-    paused=locked=0;
+    paused=locked=ready_epoch=0;
     enter(room,spawns[room]);
-    last_keys=joypad();
+    last_keys=joypad(); ready_epoch=0;
     for (;;) {
         uint8_t keys=joypad(),hit=keys&~last_keys;
+        if (ready_epoch) {
+            ready_epoch=0;
+            /* The B legend is part of that first presented field. An
+               independently pressed Back spanning the reveal can cancel
+               this view exactly once; a spent B from its source may not. */
+            if (vecna_view && (ready_levels&J_B) && !(last_keys&J_B)) hit|=J_B;
+            uint8_t allowed=vecna_room==VECNA_LADDER ? J_UP|J_DOWN : J_LEFT|J_RIGHT;
+            uint8_t direction=keys&allowed;
+            if (!vecna_view && !direction && (ready_levels&allowed))
+                keys |= ready_levels&allowed;
+        }
         last_keys=keys;
         if (paused) {
             if (hit&J_START) { paused=0; instructions(); }
