@@ -171,8 +171,8 @@ static void terrain_column(uint16_t col, uint8_t *pairs) {
 static void paint_column(uint16_t col, uint8_t rows, uint8_t queued) {
     uint8_t pairs[RUN_ROWS * 2];
     uint8_t x = col & 31;
-    terrain_column(col, pairs);
     int16_t dist = storm_col - (int16_t)col;
+    if (rows > STORM_ROWS || dist < 0) terrain_column(col, pairs);
     if (dist >= 0) {
         uint8_t storm[STORM_ROWS * 4 + 4];
         rom_read(finale ? FINAL_ART_BANK : ART_BANK, storm,
@@ -186,13 +186,15 @@ static void paint_column(uint16_t col, uint8_t rows, uint8_t queued) {
     }
     if (queued) {
         uint16_t address = 0x9800u + x;
-        for (uint8_t y = 0; y < rows; ++y, address += 32) {
-            MapWrite *w = mind_map_writes + mind_map_count++;
+        MapWrite *w = mind_map_writes + mind_map_count;
+        const uint8_t *pixel = pairs;
+        for (uint8_t y = rows; y; --y, address += 32, ++w) {
             w->lo = address;
             w->hi = address >> 8;
-            w->tile = pairs[y * 2];
-            w->attr = pairs[y * 2 + 1];
+            w->tile = *pixel++;
+            w->attr = *pixel++;
         }
+        mind_map_count += rows;
     } else {
         uint8_t strip[RUN_ROWS];
         for (uint8_t y = 0; y < rows; ++y) strip[y] = pairs[y * 2 + 1];
