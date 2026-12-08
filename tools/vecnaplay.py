@@ -237,8 +237,7 @@ def main():
     parser.add_argument("--integrated",action="store_true",help="Use the First Run controller replay and closing film")
     parser.add_argument("--evidence",type=Path,default=Path("build/vecna-replay"))
     args=parser.parse_args()
-    openingplay.ROM=args.rom.resolve()
-    symbols = {name:int(address,16) for name,address in re.findall(
+        symbols = {name:int(address,16) for name,address in re.findall(
         r"DEF _(\w+) 0x(\w+)", (args.symbols or args.rom.with_suffix(".noi")).read_text())}
     shots={}
     def shot(label):
@@ -251,7 +250,8 @@ def main():
             slot = bytearray(b"MX\x04\x07\x00\x09\x27\x00\x00\x04\x74\x00\x03\x00\x01")
             slot += crc_hqx(slot[1:],0xffff).to_bytes(2,"little")
             tape[0x40:0x40+len(slot)] = slot
-            run=Run(folder,symbols,bytes(tape))
+            run=Run(folder,symbols,bytes(tape),rom=args.rom.resolve())
+            assert run.cart.read_bytes()==args.rom.read_bytes()
             run.title()
             run.track_list(0)
             run.page(openingplay.LIST,3)
@@ -269,7 +269,8 @@ def main():
             assert "Chapter 4 capture" in shots
             run.step(8)
         else:
-            run=Run(folder,symbols,None if args.review else review_tape())
+            run=Run(folder,symbols,None if args.review else review_tape(),rom=args.rom.resolve())
+            assert run.cart.read_bytes()==args.rom.read_bytes()
             run.title()
             if args.review:
                 run.press("a")

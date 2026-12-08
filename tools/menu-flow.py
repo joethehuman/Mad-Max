@@ -15,7 +15,6 @@ p=ArgumentParser(description=__doc__)
 p.add_argument('rom',type=Path)
 p.add_argument('frames',type=Path)
 a=p.parse_args()
-menu.ROM=a.rom.resolve()
 s={k:int(v,16) for k,v in re.findall(
     r'^DEF _(\w+) 0x(\w+)',a.rom.with_suffix('.noi').read_text(),re.M)}
 a.frames.mkdir(parents=True,exist_ok=True)
@@ -29,7 +28,8 @@ def tape(flags,cleared):
 
 def attempt(label, battery, function):
     with TemporaryDirectory(prefix='menu-check-') as d:
-        r=menu.Run(d,s,battery)
+        r=menu.Run(d,s,battery,rom=a.rom.resolve())
+        assert r.cart.read_bytes()==a.rom.read_bytes()
         try:
             r.title()
             function(r)

@@ -10,7 +10,6 @@ p=ArgumentParser(description=__doc__)
 p.add_argument('rom',type=Path)
 p.add_argument('frames',type=Path)
 a=p.parse_args()
-menu.ROM=a.rom.resolve()
 symbols={k:int(v,16) for k,v in re.findall(
     r'^DEF _(\w+) 0x(\w+)',a.rom.with_suffix('.noi').read_text(),re.M)}
 a.frames.mkdir(parents=True,exist_ok=True)
@@ -25,7 +24,8 @@ def dev(r,track):
 
 def run(label,track,func):
     with TemporaryDirectory(prefix='feedback-check-') as d:
-        r=menu.Run(d,symbols)
+        r=menu.Run(d,symbols,rom=a.rom.resolve())
+        assert r.cart.read_bytes()==a.rom.read_bytes()
         try:
             dev(r,track)
             func(r)

@@ -12,12 +12,12 @@ p.add_argument('out',type=Path)
 p.add_argument('--expect-honest-cue',action='store_true')
 args=p.parse_args()
 args.out.mkdir(parents=True,exist_ok=True)
-openingplay.ROM=args.rom.resolve()
 symbols={k:int(v,16) for k,v in re.findall(
     r'^DEF _(\w+) 0x(\w+)',args.rom.with_suffix('.noi').read_text(),re.M)}
 events={}
 with tempfile.TemporaryDirectory(prefix='final-wrong-fork-') as d:
-    g=r.Replay(d,symbols)
+    g=r.Replay(d,symbols,rom=args.rom.resolve())
+    assert g.cart.read_bytes()==args.rom.read_bytes()
     g.title()
     g.step(4,'start','select');g.step(10)
     g.page(8,0)

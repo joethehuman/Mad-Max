@@ -247,7 +247,6 @@ def main():
     cli.add_argument('--symbols', type=Path)
     cli.add_argument('--out', type=Path, required=True)
     args = cli.parse_args()
-    openingplay.ROM = args.rom.resolve()
     digest = sha256(openingplay.ROM.read_bytes()).hexdigest()
     symbols = {m[1]: int(m[2], 16) for m in re.finditer(
         r'DEF _(\w+) 0x(\w+)', (args.symbols or args.rom.with_suffix('.noi')).read_text())}

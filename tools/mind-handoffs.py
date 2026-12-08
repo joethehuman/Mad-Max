@@ -11,7 +11,6 @@ p=ArgumentParser(description=__doc__)
 p.add_argument('rom',type=Path)
 p.add_argument('frames',type=Path)
 args=p.parse_args()
-menu.ROM=args.rom.resolve()
 symbols={k:int(v,16) for k,v in re.findall(
     r'^DEF _(\w+) 0x(\w+)',args.rom.with_suffix('.noi').read_text(),re.M)}
 args.frames.mkdir(parents=True,exist_ok=True)
@@ -26,7 +25,8 @@ def tape(cleared,room,x,flags,y,vr,pr,stop):
 
 def test(label, battery, run):
     with TemporaryDirectory(prefix='mind-handoff-') as d:
-        g=menu.Run(d,symbols,battery)
+        g=menu.Run(d,symbols,battery,rom=args.rom.resolve())
+        assert g.cart.read_bytes()==args.rom.read_bytes()
         su='error'
         try:
             g.title()
