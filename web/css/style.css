@@ -365,3 +365,21 @@ body {
 #debug button:active {
   background: #ddd;
 }
+
+/* Nonblocking player notices, outside the cartridge frame and controls. */
+.player-panel, #enable-sound {
+  position: fixed; z-index: 10; color: #fff; background: #14252b;
+  font: 15px/1.4 system-ui, sans-serif;
+}
+.player-panel {
+  left: 50%; top: 30%; transform: translateX(-50%); max-width: min(90%, 32rem);
+  width: max-content; box-sizing: border-box; border-radius: 8px; padding: 12px 16px;
+}
+.player-panel p { margin: 0; overflow-wrap: anywhere; }
+.player-panel button, #enable-sound {
+  min-height: 44px; padding: 6px 14px; border: 1px solid #a0c8c4;
+  border-radius: 6px; cursor: pointer;
+}
+.player-panel button { margin-top: 10px; }
+#enable-sound { right: max(8px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); }
+.player-panel button:focus-visible, #enable-sound:focus-visible { outline: 3px solid #ffe091; }

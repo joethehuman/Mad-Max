@@ -72,21 +72,26 @@ async function boot(values = {}, initialStorage = {}) {
     body:{append(e){notices.push(e);}}, createElement: tag => makeEl(tag,video),
   });
   class AudioContext {
-    constructor(){this.sampleRate=48000;this.destination={};}
+    constructor(){this.sampleRate=48000;this.destination={};this.state='suspended';Object.assign(this,events());}
     get currentTime(){return time/1000;}
     createBuffer(channels,frames) {
       const data=Array.from({length:channels},()=>new Float32Array(frames));
       return {getChannelData:i=>data[i]};
     }
     createBufferSource(){return {connect(){},start(){}};}
-    suspend(){}
-    resume(){}
+    async suspend(){this.state='suspended';this.fire('statechange');}
+    async resume(){this.state='running';this.fire('statechange');}
   }
   const context = {
     window:win, document:doc, navigator, console, AudioContext,
-    Binjgb: () => loadBinjgb({wasmBinary}),
-    fetch: async file => (file === 'gbstudio.json' ? {json:async()=>config}
-      : {arrayBuffer:async()=>rom.buffer.slice(rom.byteOffset,rom.byteOffset+rom.length)}),
+    Binjgb: options => loadBinjgb(options),
+    // Explicit fixture routes only. Never substitute the ROM for a missing file.
+    fetch: async file => {
+      if(file === 'gbstudio.json')return {ok:true,json:async()=>config};
+      const bytes = file === config.rom ? rom : file === 'js/binjgb.wasm' ? wasmBinary : null;
+      return bytes ? {ok:true,arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length)}
+                   : {ok:false,status:404};
+    },
     localStorage: {
       getItem(k){ if(policy.denyRead) throw new Error('Fixture: denied');
         return storage.has(k) ? storage.get(k) : null; },
@@ -133,7 +138,7 @@ async function boot(values = {}, initialStorage = {}) {
   const A='#controller_a', B='#controller_b';
   const touch=(x,y)=>[{clientX:x,clientY:y}];
   tap(dpad,'touchstart',touch(90,50)); assert(a.button('right'));
-  tap(dpad,'touchmove',touch(80,10)); assert(a.button('up')); assert(!a.button('right'));
+  tap(dpad,'touchmove',touch(80,10)); assert(a.button('up') && a.button('right'));
   tap(dpad,'touchcancel'); assert(!a.button('up'));
   tap(A,'touchstart',touch(80,50)); tap(B,'touchstart',touch(90,50));
   assert(a.button('A')&&a.button('B'));
