@@ -98,6 +98,34 @@ if (sgbEnabled) {
 
 // Extract stuff from the vue.js implementation in demo.js.
 let batteryKey = "mad-max.v1.sram";
+const BATTERY_BYTES = 8192;
+let batteryOriginal = null;
+let batteryWritable = false;
+let batteryNotice = null;
+const JOYPAD_NAMES = ["down", "up", "left", "right", "select", "start", "B", "A"];
+
+function setBatteryNotice(message) {
+  if (!batteryNotice && !message) return;
+  if (!batteryNotice) {
+    batteryNotice = document.createElement("p");
+    batteryNotice.setAttribute("role", "status");
+    batteryNotice.style.cssText =
+      "position:fixed;z-index:20;top:0;left:0;right:0;margin:0;padding:8px 14px;" +
+      "background:#282038;color:#ffe8c6;font:14px system-ui,sans-serif;pointer-events:none";
+    document.body.append(batteryNotice);
+  }
+  batteryNotice.textContent = message || "";
+  batteryNotice.hidden = !message;
+}
+
+function decodeBattery(raw) {
+  const values = JSON.parse(raw);
+  if (!Array.isArray(values) || values.length !== BATTERY_BYTES ||
+      !values.every(value => Number.isInteger(value) && value >= 0 && value <= 255)) {
+    throw new Error("Invalid Mad Max battery data");
+  }
+  return Uint8Array.from(values);
+}
 
 class VM {
   constructor() {
@@ -116,13 +144,13 @@ class VM {
       maxTicks: 0,
     };
     const flushBattery = () => {
-      if (this.extRamUpdated) {
-        this.updateExtRam();
-        this.extRamUpdated = false;
-      }
+      if (this.extRamUpdated && this.updateExtRam()) this.extRamUpdated = false;
     };
     setInterval(flushBattery, 1000);
     window.addEventListener("pagehide", flushBattery);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) flushBattery();
+    });
   }
 
   get paused() {
@@ -148,9 +176,25 @@ class VM {
   }
 
   updateExtRam() {
-    if (!emulator) return;
-    const extram = emulator.getExtRam();
-    localStorage.setItem(batteryKey, JSON.stringify(Array.from(extram)));
+    if (!emulator || !batteryWritable) return true;
+    try {
+      // Do not silently replace another tab's more recent tape.
+      if (localStorage.getItem(batteryKey) !== batteryOriginal) {
+        batteryWritable = false;
+        setBatteryNotice("This browser tape changed in another tab. Reload to use it; this session will not overwrite it.");
+        return true;
+      }
+      const extram = emulator.getExtRam();
+      if (extram.length !== BATTERY_BYTES) throw new Error("Unexpected battery size");
+      const next = JSON.stringify(Array.from(extram));
+      localStorage.setItem(batteryKey, next);
+      batteryOriginal = next;
+      setBatteryNotice(null);
+      return true;
+    } catch (error) {
+      setBatteryNotice("Could not save the tape to this browser. Retrying while this tab stays open.");
+      return false;
+    }
   }
 }
 
@@ -168,19 +212,52 @@ const vm = new VM();
 })();
 
 function readBattery() {
-  const saved = localStorage.getItem(batteryKey);
-  if (saved !== null) return new Uint8Array(JSON.parse(saved));
-  if (webConfig.previewBattery) {
-    return Uint8Array.from(atob(webConfig.previewBattery), byte => byte.charCodeAt(0));
+  batteryWritable = false;
+  try {
+    batteryOriginal = localStorage.getItem(batteryKey);
+  } catch (error) {
+    setBatteryNotice("Browser storage is unavailable. Progress in this session will not be saved.");
+    return new Uint8Array();
   }
-  // The old player shared a generic key. Only import a recognizable Max tape.
-  // The ROM validates the sequences and CRCs. The old key stays intact.
-  const prior = localStorage.getItem("mad-max.sram");
-  if (prior !== null) return new Uint8Array(JSON.parse(prior)); // import; never overwrite the older player
-  const legacy = new Uint8Array(JSON.parse(localStorage.getItem("extram")));
-  const isMaxTape = [0, 32].some(i =>
-    legacy[i] === 0x4d && legacy[i + 1] === 0x58 && legacy[i + 2] === 2);
-  return isMaxTape ? legacy : new Uint8Array();
+  if (batteryOriginal !== null) {
+    try {
+      const saved = decodeBattery(batteryOriginal);
+      batteryWritable = true;
+      return saved;
+    } catch (error) {
+      setBatteryNotice("This browser tape could not be read. This session will not replace it.");
+      return new Uint8Array();
+    }
+  }
+
+  try {
+    if (webConfig.previewBattery) {
+      const preview = Uint8Array.from(atob(webConfig.previewBattery), byte => byte.charCodeAt(0));
+      if (preview.length !== BATTERY_BYTES) throw new Error("Invalid preview battery length");
+      batteryWritable = true;
+      return preview;
+    }
+    // Only this player's dedicated old key or a recognizable Max tape from
+    // the old shared key can be imported. Neither old key is ever written.
+    const prior = localStorage.getItem("mad-max.sram");
+    if (prior !== null) {
+      const saved = decodeBattery(prior);
+      batteryWritable = true;
+      return saved;
+    }
+    const shared = localStorage.getItem("extram");
+    let legacy = new Uint8Array();
+    if (shared !== null) {
+      try { legacy = decodeBattery(shared); } catch (error) { /* another game's key */ }
+    }
+    const isMaxTape = [0, 32].some(i =>
+      legacy[i] === 0x4d && legacy[i + 1] === 0x58 && legacy[i + 2] === 2);
+    batteryWritable = true;
+    return isMaxTape ? legacy : new Uint8Array();
+  } catch (error) {
+    setBatteryNotice("Browser tape data is unavailable or unreadable. Progress in this session will not be saved.");
+    return new Uint8Array();
+  }
 }
 
 function makeWasmBuffer(module, ptr, size) {
@@ -218,7 +295,8 @@ class Emulator {
       throw new Error("Invalid ROM.");
     }
 
-    this.gamepad = new Gamepad(module, this.e);
+    this.joySources = new Map(JOYPAD_NAMES.map(name => [name, new Set()]));
+    this.gamepad = new Gamepad((name, pressed) => this.setJoyp(name, pressed, "gamepad"));
     this.audio = new Audio(module, this.e);
     this.video = new Video(module, this.e, $("canvas"));
     this.rewind = new Rewind(module, this.e);
@@ -414,18 +492,23 @@ class Emulator {
     this.boundButtonTouchEnd = this.buttonTouchEnd.bind(this);
     selectEl.addEventListener("touchstart", this.boundButtonTouchStart);
     selectEl.addEventListener("touchend", this.boundButtonTouchEnd);
+    selectEl.addEventListener("touchcancel", this.boundButtonTouchEnd);
     startEl.addEventListener("touchstart", this.boundButtonTouchStart);
     startEl.addEventListener("touchend", this.boundButtonTouchEnd);
+    startEl.addEventListener("touchcancel", this.boundButtonTouchEnd);
     bEl.addEventListener("touchstart", this.boundButtonTouchStart);
     bEl.addEventListener("touchend", this.boundButtonTouchEnd);
+    bEl.addEventListener("touchcancel", this.boundButtonTouchEnd);
     aEl.addEventListener("touchstart", this.boundButtonTouchStart);
     aEl.addEventListener("touchend", this.boundButtonTouchEnd);
+    aEl.addEventListener("touchcancel", this.boundButtonTouchEnd);
 
     this.boundDpadTouchStartMove = this.dpadTouchStartMove.bind(this);
     this.boundDpadTouchEnd = this.dpadTouchEnd.bind(this);
     dpadEl.addEventListener("touchstart", this.boundDpadTouchStartMove);
     dpadEl.addEventListener("touchmove", this.boundDpadTouchStartMove);
     dpadEl.addEventListener("touchend", this.boundDpadTouchEnd);
+    dpadEl.addEventListener("touchcancel", this.boundDpadTouchEnd);
 
     this.boundTouchRestore = this.touchRestore.bind(this);
     window.addEventListener("touchstart", this.boundTouchRestore);
@@ -434,77 +517,59 @@ class Emulator {
   unbindTouch() {
     selectEl.removeEventListener("touchstart", this.boundButtonTouchStart);
     selectEl.removeEventListener("touchend", this.boundButtonTouchEnd);
+    selectEl.removeEventListener("touchcancel", this.boundButtonTouchEnd);
     startEl.removeEventListener("touchstart", this.boundButtonTouchStart);
     startEl.removeEventListener("touchend", this.boundButtonTouchEnd);
+    startEl.removeEventListener("touchcancel", this.boundButtonTouchEnd);
     bEl.removeEventListener("touchstart", this.boundButtonTouchStart);
     bEl.removeEventListener("touchend", this.boundButtonTouchEnd);
+    bEl.removeEventListener("touchcancel", this.boundButtonTouchEnd);
     aEl.removeEventListener("touchstart", this.boundButtonTouchStart);
     aEl.removeEventListener("touchend", this.boundButtonTouchEnd);
+    aEl.removeEventListener("touchcancel", this.boundButtonTouchEnd);
 
     dpadEl.removeEventListener("touchstart", this.boundDpadTouchStartMove);
     dpadEl.removeEventListener("touchmove", this.boundDpadTouchStartMove);
     dpadEl.removeEventListener("touchend", this.boundDpadTouchEnd);
+    dpadEl.removeEventListener("touchcancel", this.boundDpadTouchEnd);
 
     window.removeEventListener("touchstart", this.boundTouchRestore);
   }
 
   buttonTouchStart(event) {
-    if (event.currentTarget.id in this.touchFuncs) {
-      this.touchFuncs[event.currentTarget.id](true);
-      event.currentTarget.classList.add("btnPressed");
-      event.preventDefault();
-    }
+    this.updateTouchButton(event, true);
   }
 
   buttonTouchEnd(event) {
-    if (event.currentTarget.id in this.touchFuncs) {
-      this.touchFuncs[event.currentTarget.id](false);
-      event.currentTarget.classList.remove("btnPressed");
+    this.updateTouchButton(event, event.targetTouches.length > 0);
+  }
+
+  updateTouchButton(event, pressed) {
+    const target = event.currentTarget;
+    const button = this.touchFuncs[target.id];
+    if (button) {
+      button(pressed, "touch");
+      target.classList.toggle("btnPressed", pressed);
       event.preventDefault();
     }
   }
 
   dpadTouchStartMove(event) {
     const rect = event.currentTarget.getBoundingClientRect();
-    const x =
-      (2 * (event.targetTouches[0].clientX - rect.left)) / rect.width - 1;
-    const y =
-      (2 * (event.targetTouches[0].clientY - rect.top)) / rect.height - 1;
-
-    if (Math.abs(x) > OSGP_DEADZONE) {
-      if (y > x && y < -x) {
-        this.setJoypLeft(true);
-        this.setJoypRight(false);
-      } else if (y < x && y > -x) {
-        this.setJoypLeft(false);
-        this.setJoypRight(true);
-      }
-    } else {
-      this.setJoypLeft(false);
-      this.setJoypRight(false);
-    }
-
-    if (Math.abs(y) > OSGP_DEADZONE) {
-      if (x > y && x < -y) {
-        this.setJoypUp(true);
-        this.setJoypDown(false);
-      } else if (x < y && x > -y) {
-        this.setJoypUp(false);
-        this.setJoypDown(true);
-      }
-    } else {
-      this.setJoypUp(false);
-      this.setJoypDown(false);
-    }
+    const touch = event.targetTouches[0];
+    const x = touch && rect.width ? (2 * (touch.clientX - rect.left)) / rect.width - 1 : 0;
+    const y = touch && rect.height ? (2 * (touch.clientY - rect.top)) / rect.height - 1 : 0;
+    const horizontal = Math.abs(x) >= Math.abs(y) && Math.abs(x) > OSGP_DEADZONE;
+    const vertical = Math.abs(y) > Math.abs(x) && Math.abs(y) > OSGP_DEADZONE;
+    this.setJoypLeft(horizontal && x < 0, "touch");
+    this.setJoypRight(horizontal && x > 0, "touch");
+    this.setJoypUp(vertical && y < 0, "touch");
+    this.setJoypDown(vertical && y > 0, "touch");
     event.preventDefault();
   }
 
   dpadTouchEnd(event) {
-    this.setJoypLeft(false);
-    this.setJoypRight(false);
-    this.setJoypUp(false);
-    this.setJoypDown(false);
-    event.preventDefault();
+    this.dpadTouchStartMove(event);
   }
 
   touchRestore() {
@@ -600,12 +665,19 @@ class Emulator {
     window.addEventListener("keydown", this.boundKeyDown);
     window.addEventListener("keyup", this.boundKeyUp);
     window.addEventListener("blur", this.boundWindowBlur);
+    window.addEventListener("pagehide", this.boundWindowBlur);
+    this.boundPageVisibility = () => {
+      if (document.hidden) this.windowBlur();
+    };
+    document.addEventListener("visibilitychange", this.boundPageVisibility);
   }
 
   unbindKeys() {
     window.removeEventListener("keydown", this.boundKeyDown);
     window.removeEventListener("keyup", this.boundKeyUp);
-    window.removeEventListener("blur", this.boundWindowBlur); 
+    window.removeEventListener("blur", this.boundWindowBlur);
+    window.removeEventListener("pagehide", this.boundWindowBlur);
+    document.removeEventListener("visibilitychange", this.boundPageVisibility);
   }
 
   keyDown(event) {
@@ -619,7 +691,7 @@ class Emulator {
         this.touchEnabled = false;
         this.updateOnscreenGamepad();
       }
-      this.keyFuncs[key](true);
+      this.keyFuncs[key](true, "key:" + key);
       event.preventDefault();
     }
   }
@@ -627,20 +699,22 @@ class Emulator {
   keyUp(event) {
     const key = event.key.toLowerCase();
     if (key in this.keyFuncs) {
-      this.keyFuncs[key](false);
+      this.keyFuncs[key](false, "key:" + key);
       event.preventDefault();
     }
   }
 
   windowBlur() {
-    this.setJoypDown(false);
-    this.setJoypUp(false);
-    this.setJoypLeft(false);
-    this.setJoypRight(false);
-    this.setJoypA(false);
-    this.setJoypB(false);
-    this.setJoypSelect(false);
-    this.setJoypStart(false);
+    for (const [name, sources] of this.joySources) {
+      if (sources.size) {
+        sources.clear();
+        this.module["_set_joyp_" + name](this.e, false);
+      }
+    }
+    for (const element of [selectEl, startEl, bEl, aEl]) {
+      element.classList.remove("btnPressed");
+    }
+    this.gamepad.resetSample();
     if (this.isRewinding) {
       this.autoRewind = false;
       vm.paused = false;
@@ -689,29 +763,37 @@ class Emulator {
     }
   }
 
-  setJoypDown(set) {
-    this.module._set_joyp_down(this.e, set);
+  setJoyp(name, set, source) {
+    const sources = this.joySources.get(name);
+    const before = sources.size > 0;
+    if (set) sources.add(source);
+    else sources.delete(source);
+    const after = sources.size > 0;
+    if (before !== after) this.module["_set_joyp_" + name](this.e, after);
   }
-  setJoypUp(set) {
-    this.module._set_joyp_up(this.e, set);
+  setJoypDown(set, source) {
+    this.setJoyp("down", set, source);
   }
-  setJoypLeft(set) {
-    this.module._set_joyp_left(this.e, set);
+  setJoypUp(set, source) {
+    this.setJoyp("up", set, source);
   }
-  setJoypRight(set) {
-    this.module._set_joyp_right(this.e, set);
+  setJoypLeft(set, source) {
+    this.setJoyp("left", set, source);
   }
-  setJoypSelect(set) {
-    this.module._set_joyp_select(this.e, set);
+  setJoypRight(set, source) {
+    this.setJoyp("right", set, source);
   }
-  setJoypStart(set) {
-    this.module._set_joyp_start(this.e, set);
+  setJoypSelect(set, source) {
+    this.setJoyp("select", set, source);
   }
-  setJoypB(set) {
-    this.module._set_joyp_B(this.e, set);
+  setJoypStart(set, source) {
+    this.setJoyp("start", set, source);
   }
-  setJoypA(set) {
-    this.module._set_joyp_A(this.e, set);
+  setJoypB(set, source) {
+    this.setJoyp("B", set, source);
+  }
+  setJoypA(set, source) {
+    this.setJoyp("A", set, source);
   }
   serialCallback(_x) {
       // CM: Added a noop here to prevent binjgb throwing an error when
@@ -721,9 +803,8 @@ class Emulator {
 }
 
 class Gamepad {
-  constructor(module, e) {
-    this.module = module;
-    this.e = e;
+  constructor(setButton) {
+    this.setButton = setButton;
   }
 
   // Load a key map for gamepad-to-gameboy buttons
@@ -733,49 +814,49 @@ class Gamepad {
         gb_key: "b",
         gp_button: 0,
         type: "button",
-        gp_bind: this.module._set_joyp_B.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("B", pressed),
       },
       {
         gb_key: "a",
         gp_button: 1,
         type: "button",
-        gp_bind: this.module._set_joyp_A.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("A", pressed),
       },
       {
         gb_key: "select",
         gp_button: 8,
         type: "button",
-        gp_bind: this.module._set_joyp_select.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("select", pressed),
       },
       {
         gb_key: "start",
         gp_button: 9,
         type: "button",
-        gp_bind: this.module._set_joyp_start.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("start", pressed),
       },
       {
         gb_key: "up",
         gp_button: 12,
         type: "button",
-        gp_bind: this.module._set_joyp_up.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("up", pressed),
       },
       {
         gb_key: "down",
         gp_button: 13,
         type: "button",
-        gp_bind: this.module._set_joyp_down.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("down", pressed),
       },
       {
         gb_key: "left",
         gp_button: 14,
         type: "button",
-        gp_bind: this.module._set_joyp_left.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("left", pressed),
       },
       {
         gb_key: "right",
         gp_button: 15,
         type: "button",
-        gp_bind: this.module._set_joyp_right.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("right", pressed),
       },
     ];
 
@@ -784,49 +865,49 @@ class Gamepad {
         gb_key: "a",
         gp_button: 0,
         type: "button",
-        gp_bind: this.module._set_joyp_A.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("A", pressed),
       },
       {
         gb_key: "b",
         gp_button: 1,
         type: "button",
-        gp_bind: this.module._set_joyp_B.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("B", pressed),
       },
       {
         gb_key: "select",
         gp_button: 2,
         type: "button",
-        gp_bind: this.module._set_joyp_select.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("select", pressed),
       },
       {
         gb_key: "start",
         gp_button: 3,
         type: "button",
-        gp_bind: this.module._set_joyp_start.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("start", pressed),
       },
       {
         gb_key: "up",
         gp_button: 2,
         type: "axis",
-        gp_bind: this.module._set_joyp_up.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("up", pressed),
       },
       {
         gb_key: "down",
         gp_button: 3,
         type: "axis",
-        gp_bind: this.module._set_joyp_down.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("down", pressed),
       },
       {
         gb_key: "left",
         gp_button: 0,
         type: "axis",
-        gp_bind: this.module._set_joyp_left.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("left", pressed),
       },
       {
         gb_key: "right",
         gp_button: 1,
         type: "axis",
-        gp_bind: this.module._set_joyp_right.bind(null, this.e),
+        gp_bind: (pressed) => this.setButton("right", pressed),
       },
     ];
 
@@ -845,31 +926,25 @@ class Gamepad {
 
   cacheValues(gamepad) {
     // Read Buttons
+    this.gp.buttons.changed.length = gamepad.buttons.length;
+    this.gp.buttons.cur.length = gamepad.buttons.length;
     for (let k = 0; k < gamepad.buttons.length; k++) {
       // .value is for analog, .pressed is for boolean buttons
       this.gp.buttons.cur[k] =
         gamepad.buttons[k].value > 0 || gamepad.buttons[k].pressed == true;
 
-      // Update state changed if not on first input pass
-      if (this.gp.buttons.last !== undefined) {
-        this.gp.buttons.changed[k] =
-          this.gp.buttons.cur[k] != this.gp.buttons.last[k];
-      }
+      this.gp.buttons.changed[k] =
+        this.gp.buttons.cur[k] !== (this.gp.buttons.last[k] ?? false);
     }
 
     // Read Axes
+    this.gp.axes.cur.length = this.gp.axes.changed.length = gamepad.axes.length * 2;
     for (let k = 0; k < gamepad.axes.length; k++) {
-      // Decode each dpad axis into two buttons, one for each direction
-      this.gp.axes.cur[k * 2] = gamepad.axes[k] < 0;
-      this.gp.axes.cur[k * 2 + 1] = gamepad.axes[k] > 0;
-
-      // Update state changed if not on first input pass
-      if (this.gp.axes.last !== undefined) {
-        this.gp.axes.changed[k * 2] =
-          this.gp.axes.cur[k * 2] != this.gp.axes.last[k * 2];
-        this.gp.axes.changed[k * 2 + 1] =
-          this.gp.axes.cur[k * 2 + 1] != this.gp.axes.last[k * 2 + 1];
-      }
+      // Ignore analog drift when no standard d-pad mapping is available.
+      this.gp.axes.cur[k * 2] = gamepad.axes[k] < -0.35;
+      this.gp.axes.cur[k * 2 + 1] = gamepad.axes[k] > 0.35;
+      this.gp.axes.changed[k * 2] = this.gp.axes.cur[k * 2] !== (this.gp.axes.last[k * 2] ?? false);
+      this.gp.axes.changed[k * 2 + 1] = this.gp.axes.cur[k * 2 + 1] !== (this.gp.axes.last[k * 2 + 1] ?? false);
     }
 
     // Save current state for comparison on next input
@@ -906,7 +981,7 @@ class Gamepad {
     // Chrome requires retrieving a new gamepad object
     // every time button state is queried (the existing object
     // will have stale button state). Just do that for all browsers
-    let gamepad = navigator.getGamepads()[this.gp.apiID];
+    let gamepad = navigator.getGamepads?.()[this.gp.apiID];
 
     if (gamepad) {
       if (gamepad.connected) {
@@ -918,6 +993,7 @@ class Gamepad {
   }
 
   update() {
+    if (document.hidden || (document.hasFocus && !document.hasFocus())) return;
     let gamepad = this.getCurrent();
 
     if (gamepad !== undefined) {
@@ -935,6 +1011,7 @@ class Gamepad {
   }
 
   startGamepad(gamepad) {
+    if (!gamepad || this.gp.apiID !== undefined) return;
     // Make sure it has enough buttons and axes
     if (
       gamepad.mapping === GAMEPAD_KEYMAP_STANDARD_STR ||
@@ -951,20 +1028,23 @@ class Gamepad {
         () => this.update(),
         GAMEPAD_POLLING_INTERVAL
       );
+      this.update();
     }
   }
 
+  resetSample() {
+    this.gp.axes.last = [];
+    this.gp.buttons.last = [];
+  }
+
   releaseGamepad() {
-    // Stop polling the gamepad for input
     if (this.gp.timerID !== undefined) {
       clearInterval(this.gp.timerID);
+      this.gp.timerID = undefined;
     }
-
-    // Clear previous button history and controller info
-    this.gp.axes.last = undefined;
-    this.gp.buttons.last = undefined;
+    for (const key of JOYPAD_NAMES) this.setButton(key, false);
+    this.resetSample();
     this.gp.keybinds = undefined;
-
     this.gp.apiID = undefined;
   }
 
@@ -972,7 +1052,7 @@ class Gamepad {
   // and released, it won't fire another connect event.
   // So try to find any that might be present
   checkAlreadyConnected() {
-    let gamepads = navigator.getGamepads();
+    let gamepads = navigator.getGamepads?.() || [];
 
     // If any gamepads are already attached to the page,
     // use the first one that is connected
@@ -987,12 +1067,14 @@ class Gamepad {
 
   // Event handler for when a gamepad is connected
   eventConnected(event) {
-    this.startGamepad(navigator.getGamepads()[event.gamepad.index]);
+    this.startGamepad(navigator.getGamepads?.()[event.gamepad.index]);
   }
 
   // Event handler for when a gamepad is disconnected
   eventDisconnected(event) {
+    if (event.gamepad.index !== this.gp.apiID) return;
     this.releaseGamepad();
+    this.checkAlreadyConnected();
   }
 
   // Register event connection handlers for gamepads
@@ -1002,8 +1084,8 @@ class Gamepad {
       apiID: undefined,
       timerID: undefined,
       keybinds: undefined,
-      axes: { last: undefined, cur: [], changed: [] },
-      buttons: { last: undefined, cur: [], changed: [] },
+      axes: { last: [], cur: [], changed: [] },
+      buttons: { last: [], cur: [], changed: [] },
     };
 
     // Check for previously attached gamepads that might
