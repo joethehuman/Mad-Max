@@ -132,25 +132,99 @@ static uint8_t scripts[2][6*64+1];
 static uint8_t *scan;
 static volatile uint8_t film_active,film_next;
 static const uint8_t register_index[]={2*8,3*8,7*8,1*8,2*8};
-static void film_line(void){
-    uint8_t *p=scan;
-    uint8_t op=p[1];
-    // Program the next compare while the current scanline is still drawing.
-    scan=p+6;LYC_REG=scan[0];
-    if(op<40){
-        volatile uint8_t *dst=(volatile uint8_t *)(0xfe00u+4u*op);
-        while(STAT_REG&3u){}
-        *dst++=p[2];*dst++=p[3];*dst++=p[4];*dst=p[5];
-    } else {
-        op-=40;
-        const uint8_t *src=(const uint8_t *)(witness_inks+4u*op);
-        volatile uint8_t *dest;
-        if(op<3){BCPS_REG=0x80|register_index[op];dest=&BCPD_REG;}
-        else{OCPS_REG=0x80|register_index[op];dest=&OCPD_REG;}
-        while(STAT_REG&3u){}
-        *dest=*src++;*dest=*src++;*dest=*src++;*dest=*src++;
-        *dest=*src++;*dest=*src++;*dest=*src++;*dest=*src;
-    }
+// Each row job is armed on LY==LYC. Decode the next job in mode 2/3;
+// keep the four OAM or eight palette writes together at the front of HBlank.
+// A C loop here can spill the pointer arithmetic *between* OAM writes.
+static void film_line(void) NAKED {
+    __asm
+        ld a,(_scan)
+        ld l,a
+        ld a,(_scan+1)
+        ld h,a
+        inc hl
+        ld a,(hl+)
+        ld b,a
+        ld d,h
+        ld e,l
+        inc hl
+        inc hl
+        inc hl
+        inc hl
+        ld a,(hl)
+        ldh (_LYC_REG),a
+        ld a,l
+        ld (_scan),a
+        ld a,h
+        ld (_scan+1),a
+        ld a,b
+        cp #40
+        jr nc,film_ink$
+        add a,a
+        add a,a
+        ld c,a
+        ld b,#0xfe
+        ld h,d
+        ld l,e
+    film_wait_oam$:
+        ldh a,(_STAT_REG)
+        and #3
+        jr nz,film_wait_oam$
+        ld a,(hl+)
+        ld (bc),a
+        inc c
+        ld a,(hl+)
+        ld (bc),a
+        inc c
+        ld a,(hl+)
+        ld (bc),a
+        inc c
+        ld a,(hl)
+        ld (bc),a
+        ret
+    film_ink$:
+        sub #40
+        ld e,a
+        ld d,#0
+        ld hl,#_register_index
+        add hl,de
+        cp #3
+        ld c,#0x68
+        jr c,film_bg$
+        ld c,#0x6a
+    film_bg$:
+        ld a,(hl)
+        or #0x80
+        ldh (c),a
+        inc c
+        ld a,e
+        add a,a
+        add a,a
+        add a,a
+        ld e,a
+        ld hl,#_witness_inks
+        add hl,de
+    film_wait_ink$:
+        ldh a,(_STAT_REG)
+        and #3
+        jr nz,film_wait_ink$
+        ld a,(hl+)
+        ldh (c),a
+        ld a,(hl+)
+        ldh (c),a
+        ld a,(hl+)
+        ldh (c),a
+        ld a,(hl+)
+        ldh (c),a
+        ld a,(hl+)
+        ldh (c),a
+        ld a,(hl+)
+        ldh (c),a
+        ld a,(hl+)
+        ldh (c),a
+        ld a,(hl)
+        ldh (c),a
+        ret
+    __endasm;
 }
 static void film_vblank(void){
     static const uint16_t black[32]={0};
