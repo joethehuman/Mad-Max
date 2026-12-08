@@ -11,6 +11,8 @@ const templates = path.join(project, "web");
 const romPath = JSON.parse(await readFile(path.join(templates, "gbstudio.json"), "utf8")).rom;
 const cartridge = process.argv[2] || path.join(project, "build/Mad Max - Chapters 1 and 2.gbc");
 const rom = await readFile(cartridge);
+const battery = process.argv[3] ? await readFile(process.argv[3]) : null;
+if (battery && battery.length !== 8192) throw new Error("Expected an 8 KiB Mad Max battery file");
 const cache = path.join(homedir(), ".codex/plugins/cache/openai-curated-remote/modretro-chromatic");
 const installed = process.env.MODRETRO_PLUGIN_ROOT || path.join(cache,
   (await readdir(cache)).sort((a,b) => b.localeCompare(a, undefined, {numeric:true}))[0]);
@@ -36,6 +38,13 @@ const web = await mkdtemp(path.join(tmpdir(), "mad-max-player-"));
 try {
   await cp(templates, web, { recursive: true });
   await writeFile(path.join(web, romPath), rom);
+  if (battery) {
+    const configPath = path.join(web, "gbstudio.json");
+    const config = JSON.parse(await readFile(configPath, "utf8"));
+    config.previewBattery = "review.sav";
+    await writeFile(path.join(web, config.previewBattery), battery);
+    await writeFile(configPath, JSON.stringify(config));
+  }
   const preview = await service.start(web, {
     assetsRoot: path.join(installed, "dist/web-annotations"),
     deviceAssetsRoot: path.join(installed, "assets/devices"),

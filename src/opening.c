@@ -15,8 +15,19 @@ static uint8_t last_keys;
 
 static const SaveGame *selected_save(void) { return &saves[active_slot]; }
 static uint8_t next_track(void) { return selected_save()->cleared + 1; }
+static uint8_t available(uint8_t track) {
+    return track <= PLAYABLE_TRACKS || track == FIRST_RUN_TRACK;
+}
+static uint8_t cleared(uint8_t track) {
+    return track == FIRST_RUN_TRACK ? selected_save()->first_run_clear : track < next_track();
+}
 static uint8_t playable(uint8_t track) {
+    if (track == FIRST_RUN_TRACK) return selected_save()->cleared >= PLAYABLE_TRACKS;
     return track <= PLAYABLE_TRACKS && track <= next_track();
+}
+
+static uint8_t track_cursor(void) {
+    return playable(FIRST_RUN_TRACK) ? FIRST_RUN_TRACK - 1 : next_track() - 1;
 }
 
 /* Every text cell uses the same 1bpp ink inside a native CGB tile. Updating the
@@ -55,8 +66,8 @@ static void choice(uint8_t index) {
         y = 4 + 2*index; enabled = playable(track);
         track_label[1] = '0' + track;
         memcpy(track_label + 3, tracks[index], strlen(tracks[index]));
-        track_label[16] = track > PLAYABLE_TRACKS ? '-' :
-                          !enabled ? '#' : track < next_track() ? '*' : ' ';
+        track_label[16] = !available(track) ? '-' :
+                          !enabled ? '#' : cleared(track) ? '*' : ' ';
         track_label[17] = 0; label = track_label;
         break;
     }
@@ -77,6 +88,7 @@ static void choice(uint8_t index) {
 static const char *summary(uint8_t slot) {
     const SaveGame *s = &saves[slot];
     if (!s->occupied) return "EMPTY";
+    if (s->first_run_clear) return "04 / COMPLETE";
     if (s->cleared >= PLAYABLE_TRACKS) return "02 / COMPLETE";
     return s->cleared ? "02 / MAX'S MIND" : "01 / MAD MAX";
 }
@@ -91,9 +103,9 @@ static void footer(void) {
         message = saves[opening_cursor].occupied ? "A OPEN      B BACK" : "EMPTY       B BACK"; break;
     case TRACK_LIST: {
         uint8_t track = opening_cursor + 1;
-        if (track > PLAYABLE_TRACKS) message = "COMING SOON B BACK";
+        if (!available(track)) message = "COMING SOON B BACK";
         else if (!playable(track)) message = "LOCKED      B BACK";
-        else if (track < next_track()) message = "A REPLAY    B BACK";
+        else if (cleared(track)) message = "A REPLAY    B BACK";
         else message = "A PLAY      B BACK";
         break;
     }
@@ -125,9 +137,8 @@ static void open_page(uint8_t page, uint8_t cursor) {
             print_at(2,6,17,PAPER,"LOSE ALL PROGRESS");
         } else if (page == BUILD_END) {
             print_at(2,4,16,PAPER,"CHAPTER 2 CLEAR");
-            print_at(2,7,16,PAPER,"THIS BUILD ENDS");
-            print_at(2,8,16,PAPER,"AFTER TRACK 02.");
-            print_at(2,10,17,PAPER,"03-06 COMING SOON");
+            print_at(2,7,16,PAPER,"PLAY TRACK 04");
+            print_at(2,8,16,PAPER,"FIRST RUN");
         }
     }
     for (uint8_t i = 0; i < choice_count(); ++i) choice(i);
@@ -173,14 +184,14 @@ static uint8_t choose(void) {
         }
         break;
     case SLOT_MENU:
-        if (opening_cursor) open_page(TRACK_LIST,next_track() > PLAYABLE_TRACKS ? PLAYABLE_TRACKS-1 : next_track()-1);
+        if (opening_cursor) open_page(TRACK_LIST,track_cursor());
         else if (next_track() > PLAYABLE_TRACKS) open_page(BUILD_END,0);
         else return next_track();
         break;
     case TRACK_LIST:
         if (playable(opening_cursor+1)) return opening_cursor+1;
         break;
-    case BUILD_END: open_page(TRACK_LIST,PLAYABLE_TRACKS-1); break;
+    case BUILD_END: open_page(TRACK_LIST,track_cursor()); break;
     case ERASE_SLOT:
         if (opening_cursor) save_erase(active_slot);
         open_page(NEW_SLOT,active_slot); break;
@@ -192,7 +203,7 @@ uint8_t opening_menu(uint8_t first_page) BANKED {
     mind_face=0; silence();
     uint8_t cursor=0;
     if (first_page==MAIN_MENU) cursor=saves[0].occupied || saves[1].occupied;
-    if (first_page==TRACK_LIST) cursor=next_track()>PLAYABLE_TRACKS ? PLAYABLE_TRACKS-1 : next_track()-1;
+    if (first_page==TRACK_LIST) cursor=track_cursor();
     open_page(first_page,cursor);
     for (;;) {
         vsync();

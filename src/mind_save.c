@@ -7,7 +7,7 @@
 /* The original Moonwake journal and CRC-CCITT routine are MIT licensed.
    See licenses/Moonwake-MIT.txt. Each player has their own pair of records.
    The two v2 records at A000/A020 stay readable and are never written. */
-enum { LEGACY_CRC = 12, RECORD_CRC = 15, RECORD_SIZE = RECORD_CRC + 2 };
+enum { LEGACY_CRC = 12, OLD_CRC = 15, RECORD_CRC = 16, RECORD_SIZE = RECORD_CRC + 2 };
 SaveGame saves[SAVE_SLOTS];
 uint8_t active_slot;
 static uint16_t sequence[SAVE_SLOTS];
@@ -30,9 +30,10 @@ static uint16_t word(const uint8_t *p) { return p[0] | ((uint16_t)p[1] << 8); }
 static void put(uint8_t *p, uint16_t v) { p[0] = v; p[1] = v >> 8; }
 
 static uint8_t valid(const uint8_t *p, uint8_t slot, uint8_t legacy) {
-    uint8_t end = legacy ? LEGACY_CRC : RECORD_CRC;
     uint8_t version = p[2];
-    if (legacy ? version != 2 : (version != 3 && version != 4)) return 0;
+    if (legacy ? version != 2 : (version < 3 || version > 5)) return 0;
+    uint8_t end = legacy ? LEGACY_CRC : version == 5 ? RECORD_CRC : OLD_CRC;
+    if (version == 5 && p[15] > 1) return 0;
     if (p[0] != 'M' || p[1] != 'X' ||
         crc(p, end) != word(p + end)) return 0;
     if (!legacy && (p[11] != slot || p[12] > TRACK_COUNT ||
@@ -56,6 +57,7 @@ static uint8_t read_pair(uint8_t slot, uint8_t legacy) {
     s->room = p[5]; s->x = word(p+6); s->flags = word(p+8); s->y = p[10] ? p[10] : 116;
     s->cleared = legacy ? ((s->flags & FINISHED) ? 2 : 1) : p[12];
     s->ride_mark = legacy ? 0 : p[13];
+    s->first_run_clear = p[2] == 5 ? p[15] : 0;
     if (p[2] == 3) s->ride_mark = v3_ride_mark[p[13]];
     if (!legacy) { latest[slot] = copy; sequence[slot] = word(p+3); }
     return 1;
@@ -70,15 +72,17 @@ void saves_load(void) BANKED {
 static void commit(uint8_t slot) {
     const SaveGame *s = &saves[slot];
     uint8_t p[RECORD_SIZE];
-    p[0] = 'M'; p[1] = 'X'; p[2] = 4; put(p+3, ++sequence[slot]);
+    p[0] = 'M'; p[1] = 'X'; p[2] = s->first_run_clear ? 5 : 4; put(p+3, ++sequence[slot]);
     p[5] = s->room; put(p+6, s->x); put(p+8, s->flags); p[10] = s->y;
     p[11] = slot; p[12] = s->cleared; p[13] = s->ride_mark; p[14] = s->occupied;
-    put(p+RECORD_CRC, crc(p, RECORD_CRC));
+    uint8_t end = p[2] == 5 ? RECORD_CRC : OLD_CRC;
+    if (p[2] == 5) p[15] = s->first_run_clear;
+    put(p+end, crc(p, end));
     latest[slot] ^= 1;
     volatile uint8_t *dest = (volatile uint8_t *)(0xa040u + slot * 64u + latest[slot] * 32u);
     ENABLE_RAM; SWITCH_RAM(0);
     dest[0] = 0;
-    for (uint8_t i = 1; i < RECORD_SIZE; ++i) dest[i] = p[i];
+    for (uint8_t i = 1; i < end + 2; ++i) dest[i] = p[i];
     dest[0] = p[0];  /* A power cut before this byte leaves the previous copy current. */
     DISABLE_RAM;
 }
@@ -118,5 +122,12 @@ void save_mind(uint8_t room, uint16_t x, uint8_t y) BANKED {
     if (s->cleared != 1) return;  /* A completed track is replayed off the saved tape. */
     s->room = room; s->x = x; s->y = y; s->flags = mind_flags;
     if (mind_flags & FINISHED) s->cleared = 2;
+    commit(active_slot);
+}
+
+void save_first_run_clear(void) BANKED {
+    SaveGame *s = &saves[active_slot];
+    if (!s->occupied || s->first_run_clear) return;
+    s->first_run_clear = 1;
     commit(active_slot);
 }

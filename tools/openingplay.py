@@ -71,17 +71,18 @@ def dedication_visible(g):
 
 
 class Run:
-    def __init__(self, directory, symbols, battery=None):
+    def __init__(self, directory, symbols, battery=None, rom=ROM, sound=False):
         self.symbols = symbols
         self.cart = Path(directory) / 'review.gbc'
         self.ram = self.cart.with_suffix('.gbc.ram')
-        shutil.copyfile(ROM, self.cart)
+        self.sound = sound
+        shutil.copyfile(rom, self.cart)
         if battery is not None:
             self.ram.write_bytes(battery)
         self.boot()
 
     def boot(self):
-        self.g = PyBoy(str(self.cart), window='null', cgb=True, sound_emulated=False)
+        self.g = PyBoy(str(self.cart), window='null', cgb=True, sound_emulated=self.sound)
         self.g.set_emulation_speed(0)
         self.held = set()
 
@@ -98,7 +99,7 @@ class Run:
         for b in buttons-self.held:
             self.g.button_press(b)
         self.held = buttons
-        self.g.tick(n, True, False)
+        self.g.tick(n, True, self.sound)
 
     def press(self, button):
         self.step(3)

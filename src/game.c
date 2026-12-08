@@ -1,5 +1,6 @@
 #include "mind.h"
 #include "campaign.h"
+#include "first_run.h"
 #include "course.h"
 #include "deck.h"
 #include <string.h>
@@ -379,6 +380,11 @@ void main(void){
             else if(track==2){
                 mind_play(saves[active_slot].cleared==1);
                 menu_page=mind_room==CONTACT?BUILD_END:MAIN_MENU;
+                chapter_state=TITLE;
+            }else if(track==FIRST_RUN_TRACK){
+                chapter_state=10;
+                uint8_t result=first_run_play(1);
+                menu_page=result==FIRST_RUN_OPENING_REACHED?TRACK_LIST:SLOT_MENU;
                 chapter_state=TITLE;
             }
             continue;

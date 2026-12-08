@@ -24,4 +24,5 @@ mkdir -p build/gen
 (cd build/gen && "$py" -B ../../tools/sprites.py)
 "$py" -B tools/pack.py
 "$py" -B tools/mindart.py
+"$py" -B art/first_run.py
 ./link.sh

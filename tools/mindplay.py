@@ -211,15 +211,18 @@ def finale():
     enter_room(10,['up']);step(148);snap('contact');check_ending_pixels();capture=False
     assert w('flags')&1024;menu_press('start');until(lambda:byte('opening_page')==END,[])
     step(12);shots['end-of-side']=g.screen.image.convert('RGB').copy()
-    menu_press('a');assert byte('opening_page')==LIST and byte('opening_cursor')==1
+    menu_press('a');assert byte('opening_page')==LIST and byte('opening_cursor')==3
     shots['cleared-tracks']=g.screen.image.convert('RGB').copy()
-    for i in range(2,6):
-        menu_press('down');menu_press('start')
-        assert byte('opening_page')==LIST and byte('opening_cursor')==i and byte('chapter_state')==0
-    log('service hatch, contact, end of build, all four future tracks blocked')
+    menu_press('a');until(lambda:byte('run_state')==1,[])
+    assert byte('chapter_state')==10
+    until(lambda:byte('run_state')==2,[],limit=180)
+    menu_press('start');assert byte('run_state')==4
+    menu_press('b');assert byte('opening_page')==SLOT and byte('chapter_state')==0
+    log('service hatch, Contact, track list and First Run entry')
     g.stop(save=True);battery=cart.with_suffix('.gbc.ram').read_bytes()
     boot();continue_slot();assert byte('opening_page')==END
-    menu_press('a');menu_press('a');until(lambda:byte('chapter_state')==9 and w('time')>=3,[])
+    menu_press('a');menu_press('up');menu_press('up');menu_press('a')
+    until(lambda:byte('chapter_state')==9 and w('time')>=3,[])
     assert m('room')==0 and w('flags')==0, 'cleared Chapter 2 did not replay from the cemetery'
     menu_press('start');menu_press('b');g.stop(save=True)
     assert cart.with_suffix('.gbc.ram').read_bytes()==battery, 'replay wrote over the completed tape'
