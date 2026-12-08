@@ -448,52 +448,6 @@ def scope(kind, frame):
     return ls
 
 
-HOLLY = (
-    (
-        "................","......HHHH......",".....HFFFFH.....","....HHFFFFH.....",
-        "....HHFSFSH.....","....HHFFFFH.....",".....HFFHH......",".....HTTFH......",
-        "....TTTTTTT.....","....TPTTTFT.....","....TPTTTTF.....","....FTTTTTF.....",
-        ".....TTTTT......",".....TTTTT......",".....TPTPT......",".....TP.TP......",
-        ".....TP.TP......",".....FP.FP......",".....FF.FF......","....PPP.PPP.....",
-    ),
-    (
-        "................","......HHHH......",".....HFFFFH.....","....HHFFFFH.....",
-        "....HHFSFSH.....","....HHFFFFH.....",".....HFFHH......",".....HTTFH......",
-        "....FTTTTTTTFF..","....TPTTTTTFF...","....TPTTTT......","....FTTTTT......",
-        ".....TTTTT......",".....TTTT.......",".....TPTPT......",".....TP.TP......",
-        ".....TP.TP......","....FP...FP.....","....FF...FF.....","...PPP...PPP....",
-    ),
-    (
-        "................",".......HHHH.....","......HFFFFH....",".....HHFFFFH....",
-        ".....HHFSFSH....",".....HHFFFFH....","......HFFHH.....","......HTTFH.....",
-        ".....TTTTTTFF...",".....TPTTTFF....",".....TPTTTF.....",".....FTTTTT.....",
-        "......TTTT......",".....TTTTT......",".....TPTPT......","....TP.TP.......",
-        "....TP.TP.......",".....FP.FP......",".....FF.FF......","....PPP.PPP.....",
-    ),
-    (
-        "................","......HHHH......",".....HFFFFH.....",".....HFFFFH.....",
-        ".....HFFFFH.....",".....HHHHHH.....","...FFHTTTFH.....","...FFTTTTTFF....",
-        "....TTTTTTFFF...","....TPTTTTT.....",".....TTTTT......",".....TTTTT......",
-        ".....TTTTT......",".....TTTTT......",".....TPTPT......","....TP.TP.......",
-        "....TP.TP.......","....FP...FP.....","....FF...FF.....","...PPP...PPP....",
-    ),
-)
-
-
-def holly():
-    colors={"H":"#e4c345","F":"#a0d0e8","S":"#278eb5","T":"#a0d0e8","P":"#278eb5"}
-    images = []
-    for frame in HOLLY:
-        im = Image.new("RGBA",(16,24))
-        d = ImageDraw.Draw(im)
-        for y,row in enumerate(frame,4):
-            for x,val in enumerate(row):
-                if val != ".":
-                    d.point((x,y),colors[val])
-        images.append([im])
-    return images
-
-
 def chunk(code, data):
     return pack("<IH", len(data)+6, code)+data
 
@@ -535,4 +489,4 @@ if __name__ == "__main__":
     }
     for name,frames in scenes.items():
         aseprite(name,frames,("Distance","Landmark","Mechanism"))
-    aseprite("holly",holly(),("Holly",))
+    # holly.aseprite is directly authored; this background recipe never rewrites it.

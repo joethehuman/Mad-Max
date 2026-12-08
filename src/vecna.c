@@ -5,8 +5,7 @@
 #include "tape.h"
 
 enum { SPYGLASS=VECNA_ROOM_COUNT, DOOR_VIEW, WHEEL_VIEW, RIM_VIEW };
-enum { H_IDLE, H_DOOR, H_BRAKE, H_CLIMB };
-enum { FOOT=120, HOLLY_TILE=72, HOLLY_OAM=32, WHEEL_MATCH=2, SHAFT_THRESHOLD=122 };
+enum { FOOT=120, WHEEL_MATCH=2, SHAFT_THRESHOLD=122 };
 
 uint8_t vecna_room, vecna_progress, vecna_stop, vecna_x, vecna_y, vecna_holly_x;
 uint8_t vecna_view, vecna_cel, vecna_feedback;
@@ -114,13 +113,13 @@ static void instructions(void) {
 
 static void pose_holly(void) {
     uint8_t entry=HOLLY_OAM;
-    uint8_t tile=HOLLY_TILE+holly_pose*6;
-    uint8_t prop=4 | (holly_left?S_FLIPX:0);
+    uint8_t tile=holly_pose*HOLLY_PARTS;
+    uint8_t facing=holly_left?S_FLIPX:0;
     for (uint8_t row=0;row<3;++row) {
         for (uint8_t col=0;col<2;++col,++entry,++tile) {
             move_sprite(entry,vecna_holly_x+8+(holly_left?1-col:col)*8-8,holly_y-8+row*8);
-            set_sprite_tile(entry,tile);
-            set_sprite_prop(entry,prop);
+            set_sprite_tile(entry,HOLLY_TILE+tile);
+            set_sprite_prop(entry,holly_props[tile]|facing);
         }
     }
 }
@@ -144,14 +143,17 @@ static void partner_goal(void) {
         break;
     case VECNA_LADDER:
         vecna_holly_x=83; holly_y=vecna_y>52?vecna_y-24:28;
-        holly_pose=H_CLIMB;
+        holly_pose=(holly_y&4u)?H_CLIMB_ALT:H_CLIMB;
         return;
     case VECNA_MINE:
         goal=vecna_x>43?vecna_x-22:24;
         break;
     }
-    if (vecna_holly_x>goal) { --vecna_holly_x; holly_left=1; }
-    else if (vecna_holly_x<goal) ++vecna_holly_x;
+    if (vecna_holly_x != goal) {
+        if (vecna_holly_x>goal) { --vecna_holly_x; holly_left=1; }
+        else ++vecna_holly_x;
+        holly_pose=holly_walk_pose(holly_left?255-vecna_holly_x:vecna_holly_x);
+    }
     holly_y=floor_at(vecna_holly_x);
 }
 
@@ -178,7 +180,7 @@ static void show_room(void) {
     vecna_view=0; vecna_feedback=0;
     open_plate(vecna_room,room_cel());
     set_sprite_palette(0,8,pal);
-    set_sprite_data(HOLLY_TILE,24,holly_tiles);
+    vecna_load_holly();
     DISPLAY_ON; SHOW_SPRITES;
 }
 
@@ -249,7 +251,7 @@ static void leave_view(void) {
 static void open_shaft(void) {
     vecna_view=0;
     open_plate(VECNA_RIM,0);
-    set_sprite_data(HOLLY_TILE,24,holly_tiles);
+    vecna_load_holly();
     DISPLAY_ON; SHOW_SPRITES;
     feedback(30,"THE GROUND MOVES","STAND BACK");
     for (uint8_t frame=0;frame<27;++frame) {

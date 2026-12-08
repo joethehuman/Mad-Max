@@ -17,7 +17,13 @@ typedef struct {
     uint8_t bank;
 } MemoryPlate;
 extern const MemoryPlate vecna_plates[];
-extern const uint8_t holly_tiles[];
+enum { H_IDLE, H_DOOR, H_BRAKE, H_CLIMB, H_STEP, H_PASS, H_CLIMB_ALT, HOLLY_CELS };
+enum { HOLLY_TILE=72, HOLLY_OAM=32, HOLLY_PARTS=6, HOLLY_TILES=HOLLY_PARTS*HOLLY_CELS };
+extern const uint8_t holly_tiles[HOLLY_TILES*16];
+extern const uint8_t holly_attrs[HOLLY_TILES];
+extern uint8_t holly_props[HOLLY_TILES];
+void vecna_load_holly(void) NONBANKED;
+uint8_t holly_walk_pose(uint8_t phase) NONBANKED;
 BANKREF_EXTERN(holly_tiles)
 
 uint8_t vecna_play(uint8_t resume) BANKED;

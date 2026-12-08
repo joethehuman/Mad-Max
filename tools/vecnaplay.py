@@ -290,8 +290,10 @@ def main():
                 assert run.byte("tape_shot") == 3
                 raw = symbols["holly_tiles"]
                 start = (raw>>16)*0x4000+(raw&0x3fff)
-                expected = args.rom.read_bytes()[start:start+384]
-                assert bytes(run.g.memory[0x8480:0x8600]) == expected, "Holly's cutscene OBJ graphics were corrupted"
+                size = (symbols["holly_attrs"] - raw)
+                expected = args.rom.read_bytes()[start:start+size]
+                assert len(expected) == 7*6*16
+                assert bytes(run.g.memory[0x8480:0x8480+size]) == expected, "Holly's cutscene OBJ graphics were corrupted"
                 shot("Opening toward the final run")
                 run.step(115)
                 run.page(openingplay.END,0)

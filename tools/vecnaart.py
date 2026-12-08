@@ -5,6 +5,7 @@ import subprocess
 import numpy as np
 from PIL import Image
 
+from max_swatches import PALS
 from palette import BUILD, GEN, ROOT, array, classify, color_table, file, rgb555, tilebytes
 
 ART = ROOT / "art/vecna"
@@ -65,17 +66,27 @@ def pack_plate(name, frames, bank):
 
 
 def pack_holly():
-    blocks = []
-    for im in export("holly",4,16,24):
+    # One fixed six-slot grid per cel. Attribute choice never changes palette RAM:
+    # even in the shared shot, Max gets exactly the same inks as her master.
+    pals = [color_table(int(c, 16) for c in pal) for pal in PALS]
+    blocks, attributes = [], []
+    for f, im in enumerate(export("holly", 7, 16, 24)):
         canvas = np.asarray(im)
-        colors = color_table((0x278eb5, 0xa0d0e8, 0xe4c345))
-        matches = (canvas[:, :, :3, None] == colors.T[None, None, :, :]).all(axis=2)
-        visible = canvas[:, :, 3] > 0
-        if not matches[visible].any(axis=1).all():
-            raise ValueError("Holly must use Max's shared object palette 4")
-        indices = np.where(visible, matches.argmax(axis=2)+1, 0)
-        blocks.extend(tilebytes(indices[y:y+8, x:x+8]) for y in (0,8,16) for x in (0,8))
-    return array("holly_tiles", b"".join(blocks))
+        if not np.isin(canvas[:, :, 3], (0, 255)).all():
+            raise ValueError("Holly requires hard-edged cels")
+        for y in (0, 8, 16):
+            for x in (0, 8):
+                tile = canvas[y:y+8, x:x+8]
+                visible = tile[:, :, 3] == 255
+                for p, colors in enumerate(pals):
+                    matches = (tile[:, :, :3, None] == colors.T[None, None, :, :]).all(axis=2)
+                    if matches[visible].any(axis=1).all():
+                        blocks.append(tilebytes(np.where(visible, matches.argmax(axis=2)+1, 0)))
+                        attributes.append(p)
+                        break
+                else:
+                    raise ValueError(f"Holly cel {f+1}, tile {x//8},{y//8} exceeds the shared OBJ inks")
+    return array("holly_tiles", b"".join(blocks)) + array("holly_attrs", attributes)
 
 
 if __name__ == "__main__":

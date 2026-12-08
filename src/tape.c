@@ -6,8 +6,6 @@
 
 enum {
     BED_BANK = 124, BOULDER_BANK = 125,
-    /* Holly uses the same shared OBJ palette and animation as the playable shaft. */
-    HOLLY_TILE = 72, HOLLY_OAM = 32, HOLLY_PARTS = 6,
     WIDTH = 20, HEIGHT = 18, STAGE_ROWS = 3, STAGE_PREP = HEIGHT / STAGE_ROWS,
     MINE_END = 174, BUTTON_DOWN = 84, BED_END = 218,
     PART_FIRST = 145, PART_SECOND = 172, PART_THIRD = 204, BOULDER_END = 329
@@ -77,8 +75,7 @@ static void load_plate(uint8_t bank, const TapePlate *plate, uint8_t actors) NON
     VBK_REG = 0;
     if (actors) {
         set_sprite_palette(0, 8, pal);
-        SWITCH_ROM(BANK(holly_tiles));
-        set_sprite_data(HOLLY_TILE, 24, holly_tiles);
+        vecna_load_holly();
     }
     SWITCH_ROM(bank);
     vsync();
@@ -124,8 +121,9 @@ static void stage_holly(uint8_t x, uint8_t feet, uint8_t frame) {
         volatile OAM_item_t *part = shadow_OAM + HOLLY_OAM + i;
         part->x = x + ((i & 1u) << 3);
         part->y = feet - 8 + ((i >> 1) << 3);
-        part->tile = HOLLY_TILE + frame * HOLLY_PARTS + i;
-        part->prop = 4;
+        uint8_t offset = frame * HOLLY_PARTS + i;
+        part->tile = HOLLY_TILE + offset;
+        part->prop = holly_props[offset];
     }
 }
 
@@ -210,8 +208,7 @@ static void hear_the_tape(void) {
         uint8_t holly_walking = frame >= 112 && frame < 236;
         if (max_walking && !(frame & 1u)) ++max_x;
         if (holly_walking && !(frame & 3u)) ++holly_x;
-        uint8_t holly_step = holly_walking && (frame & 4u);
-        stage_holly(holly_x, 120 - !!holly_step, 0);
+        stage_holly(holly_x, 120, holly_walking ? holly_walk_pose((frame - 112) >> 1) : H_IDLE);
         uint8_t pose = max_walking ? 4 + ((frame >> 3) & 7u) : (frame >> 4) & 3;
         draw_max(pose, max_x, 120, 0);
         SHOW_SPRITES;

@@ -8,8 +8,7 @@ def arr(n,vals,t='uint8_t',storage='const'):
     return f'{storage} {t} {n}[] = {{' + ','.join(map(str,vals))+'};\n'
 def cfile(p,s,bank=None):
     Path(p).write_text((f'#pragma bank {bank}\n' if bank else '')+'#include <gb/gb.h>\n'+s)
-ink='282038'; copper='D87840'; rust='984030'; skin='F8C098'; shade='D88868'; teal='278EB5'; slate='384860'; off='F0E8D8'; navy='304878'; ice='A0D0E8'; gold='E4C345'
-pals=[(ink,copper,rust),(ink,skin,shade),(ink,teal,navy),(ink,slate,off),(teal,ice,gold),(skin,shade,teal),(ink,copper,gold),(slate,navy,teal)]
+from max_swatches import PALS as pals
 rgb=lambda c:int(c[0:2],16)//8+(int(c[2:4],16)//8)*32+(int(c[4:6],16)//8)*1024
 def bits(cell):
     return bytes(q for y in range(0,64,8) for q in [sum(((cell[y+i]>>b)&1)<<(7-i) for i in range(8)) for b in (0,1)])
