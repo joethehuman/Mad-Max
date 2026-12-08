@@ -127,34 +127,82 @@ static void plate(const Shot *s,const uint16_t *colors){
     blanks();flags();paint_shot(s);vsync();set_bkg_palette(0,8,colors);
     SHOW_BKG;
 }
+extern const uint16_t witness_inks[];
+static uint8_t aligned_space[3*256];
+static uint8_t scripts[2][6*64+1];
+static uint8_t *scan;
+static volatile uint8_t film_active,film_next;
+static const uint8_t register_index[]={2*8,3*8,7*8,1*8,2*8};
+static void film_line(void){
+    uint8_t *p=scan;
+    uint8_t op=p[1];
+    // Program the next compare while the current scanline is still drawing.
+    scan=p+6;LYC_REG=scan[0];
+    if(op<40){
+        volatile uint8_t *dst=(volatile uint8_t *)(0xfe00u+4u*op);
+        while(STAT_REG&3u){}
+        *dst++=p[2];*dst++=p[3];*dst++=p[4];*dst=p[5];
+    } else {
+        op-=40;
+        const uint8_t *src=(const uint8_t *)(witness_inks+4u*op);
+        volatile uint8_t *dest;
+        if(op<3){BCPS_REG=0x80|register_index[op];dest=&BCPD_REG;}
+        else{OCPS_REG=0x80|register_index[op];dest=&OCPD_REG;}
+        while(STAT_REG&3u){}
+        *dest=*src++;*dest=*src++;*dest=*src++;*dest=*src++;
+        *dest=*src++;*dest=*src++;*dest=*src++;*dest=*src;
+    }
+}
+static void film_vblank(void){
+    static const uint16_t black[32]={0};
+    if(film_next==254){
+        film_active=film_next=255;LYC_REG=255;HIDE_SPRITES;
+        set_bkg_palette(0,8,black);return;
+    }
+    if(film_next!=255){if(film_active==255)set_bkg_palette(0,7,rise_pal);film_active=film_next;film_next=255;}
+    if(film_active==255)return;
+    set_bkg_palette(2,2,rise_pal+8);
+    set_bkg_palette(7,1,rise_accents+4u*film_active);
+    set_sprite_palette(1,2,rise_objects+4);
+    scan=scripts[film_active&1u];LYC_REG=*scan;
+    if(film_active&1u)LCDC_REG|=LCDCF_BG9C00;else LCDC_REG&=~LCDCF_BG9C00;
+    SHOW_BKG;SHOW_SPRITES;
+}
 static void cemetery_film(void){
     uint8_t displayed_at=(uint8_t)sys_time;
+    uint8_t *oam=(uint8_t *)(((uint16_t)aligned_space+255u)&0xff00u);
+    uint8_t old_stat=STAT_REG,old_lyc=LYC_REG,old_ie=IE_REG;
     blanks();flags();SPRITES_8x8;
     static const uint16_t black[32]={0};
-    set_bkg_palette(0,8,black);
-    set_sprite_palette(0,8,rise_objects);
+    set_bkg_palette(0,8,black);set_sprite_palette(0,8,rise_objects);
+    film_active=film_next=255;
+    __critical{
+        LYC_REG=255;STAT_REG=STATF_LYC;IF_REG&=~LCD_IFLAG;
+        add_LCD(film_line);add_VBL(film_vblank);IE_REG|=LCD_IFLAG;
+    }
     for(uint8_t i=0;i<rise_count;++i){
-        // Write patterns and the hidden map while the last complete pose is live.
-        const uint8_t *objects=paint_shot(&rise_shots[i]);
-        uint8_t count=*objects++;
-        DISABLE_OAM_DMA;
-        memcpy((void *)shadow_OAM,objects,count*sizeof(OAM_item_t));
-        for(uint8_t j=count;j<40;++j)shadow_OAM[j].y=0;
+        const uint8_t *p=paint_shot(&rise_shots[i]);
+        uint8_t page=i&1u;
+        uint8_t *initial=oam+(page?256:0);
+        uint8_t count=*p++;
+        memcpy(initial,p,4u*count);memset(initial+4u*count,0,4u*(40-count));p+=4u*count;
+        uint16_t len=6u*(*p++);
+        memcpy(scripts[page],p,len);scripts[page][len]=255;
         if(i){
             uint8_t hold=rise_shots[i-1].ticks-1;
             while((uint8_t)(sys_time-displayed_at)<hold)vsync();
         }
-        ENABLE_OAM_DMA;
-        vsync();
-        // OAM DMA, map selection and the extra palette change share this VBlank.
-        if(!i){set_bkg_palette(0,7,rise_pal);SHOW_BKG;SHOW_SPRITES;}
-        set_bkg_palette(7,1,rise_accents+(uint16_t)i*4);
-        if(i&1)LCDC_REG|=LCDCF_BG9C00;else LCDC_REG&=~LCDCF_BG9C00;
-        displayed_at=(uint8_t)sys_time;
+        __critical{SET_SHADOW_OAM_ADDRESS(initial);film_next=i;}
+        vsync();displayed_at=(uint8_t)sys_time;
     }
     for(uint8_t held=0;held<rise_shots[rise_count-1].ticks;++held){
+        if(held+1u==rise_shots[rise_count-1].ticks)film_next=254;
         if(held==CEMETERY_CHIME){grit(0x64,0x93);chime(1);}
         vsync();
+    }
+    __critical{
+        LYC_REG=255;remove_LCD(film_line);remove_VBL(film_vblank);
+        IE_REG=old_ie;STAT_REG=old_stat;LYC_REG=old_lyc;DISABLE_OAM_DMA;
     }
     plate(other_shots,other_pal);chapter_state=WAKE;timer=0;
     set_bkg_palette(7,1,sunsets[0]+28);font_load();set_sprite_palette(0,8,pal);

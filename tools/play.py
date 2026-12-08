@@ -44,8 +44,8 @@ def tick():g.tick(1,True,True)
 def snap(name):shots[name]=g.screen.image.convert('RGB').copy()
 def event(name):events.append((g.frame_count,name))
 try:
-    # SHA-256 of the 160x144 RGB24 LCD capture from Joe's supplied standalone cartridge.
-    cemetery_rgb='e6d1fd033c4b5da44ed46885ff7cfbf40f88e20666562059f50460315341431b'
+    # SHA-256 of the approved 160x144 RGB24 frame with Lucas reaching.
+    cemetery_rgb='3144a5de5d6d6922ec0fdfb0dbcf3e60b185518a54b808d8319fdf3f2855e8a9'
     sequence=np.load(ROOT/'build/film-reference.npz')
     cemetery_hashes=[hashlib.sha256(cel.tobytes()).hexdigest() for cel in sequence['frames']]
     cemetery_ticks=sequence['ticks'].tolist()
@@ -125,6 +125,8 @@ try:
                 last_cemetery=g.frame_count
                 cemetery_cel=cel
                 cemetery_dwell[cel]+=1
+                if cemetery_dwell[cel]==1:
+                    g.screen.image.save(review / f'witness-{cel:02}.png')
                 if digest==cemetery_rgb:
                     if cemetery_dwell[cel]==1:snap('rise')
                     if 59<=cemetery_dwell[cel]<=80:

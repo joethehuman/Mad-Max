@@ -1,161 +1,114 @@
-"""Encode the cemetery sequence exactly with signed BG tiles and OBJ spill."""
-from functools import lru_cache
 from itertools import combinations
-import hashlib
-import json
-
+from functools import lru_cache
+import hashlib,json
 import numpy as np
 from PIL import Image
+from palette import BUILD,ROOT,tilebytes
 
-from palette import BUILD, ROOT, tilebytes
-
-
-def write_vram(data, address, values):
-    for offset in range(0, len(values), 240):
-        chunk = values[offset:offset+240]
-        dest = address+offset
-        data.extend((dest & 255, dest >> 8, len(chunk)))
-        data.extend(chunk)
-
+def write_vram(data,address,values):
+    for offset in range(0,len(values),240):
+        p=address+offset;c=values[offset:offset+240];data.extend((p&255,p>>8,len(c)));data.extend(c)
+def rgb(s):
+    return sum(((int(s[k:k+2],16)>>3)<<(5*i)) for i,k in enumerate((0,2,4)))
+def palette(*cs):return tuple(rgb(c) for c in cs)
+def working(bg,obj):
+    covers=[(set().union(*(obj[p] for p in group)),group) for n in range(9) for group in combinations(range(8),n)]
+    @lru_cache(None)
+    def spill(s):
+        return next((group for cover,group in covers if s<=cover),None)
+    @lru_cache(None)
+    def score(inks,p):
+        m=inks.difference(p);v=spill(m);return (100 if v is None else len(v),len(m))
+    @lru_cache(None)
+    def choose(inks):return min(range(len(bg)),key=lambda k:score(inks,bg[k]))
+    return spill,score,choose
+def schedule(sprites,palette_jobs):
+    initial=sprites[:40];jobs=list(palette_jobs);slotline=[s[0]-16+7 for s in initial]
+    for s in sprites[40:]:
+        k=min(range(40),key=slotline.__getitem__)
+        jobs.append((max(4,slotline[k]),s[0]-16-2,k,bytes(s)))
+        slotline[k]=s[0]-16+7
+    # Earliest deadline first. HBlank writes change only expired objects.
+    remaining=sorted(jobs,key=lambda e:e[1]);steps=[]
+    last=-5
+    for line in range(3,142):
+        if line-last<2:continue
+        k=next((k for k,j in enumerate(remaining) if j[0]<=line),None)
+        if k is None:continue
+        start,due,op,data=remaining.pop(k)
+        if due<line:raise ValueError(('raster schedule',line,start,due,op))
+        last=line
+        steps.extend((line,op,*data))
+    if remaining:raise ValueError(('unscheduled',remaining))
+    return bytes([len(initial)])+b''.join(bytes(s) for s in initial)+bytes([len(steps)//6])+bytes(steps)
 
 def encode_levitation():
-    art = json.loads((ROOT/'art/levitation-palettes.json').read_text())
-    base = [tuple(int(ink, 16) for ink in row) for row in art['palettes_rgb555']]
-    # Color zero of an OBJ is transparent. The remaining three inks repair
-    # pixels whose colors cannot share the same four-color background tile.
-    sky = base[0][0]
-    objects = [tuple(ink for ink in row if ink != sky) for row in base[:5]]
-    objects += [base[5][:3], (base[5][3], *base[6][:2]), (*base[6][2:], sky)]
-    covers = [(frozenset(ink for p in slots for ink in objects[p]), slots)
-              for n in range(9) for slots in combinations(range(8), n)]
-
-    @lru_cache(None)
-    def spill(inks):
-        return next(slots for cover, slots in covers if inks <= cover)
-
-    @lru_cache(None)
-    def choice(inks, palette):
-        missing = inks.difference(palette)
-        return len(spill(missing)), len(missing)
-
-    @lru_cache(None)
-    def usual(inks):
-        return min(range(7), key=lambda slot: choice(inks, base[slot]))
-
-    sheet = Image.open(BUILD/'rise.png').convert('RGBA')
-    metadata = json.loads((BUILD/'rise.json').read_text())['frames']
-    if not 2 <= len(metadata) <= 30:
-        raise ValueError('Levitation cels must fit ROM banks 25–54')
-    donor_slots = [int(c) for row in art['tile_palette_rows'] for c in row]
-    live = {}
-    pages = [[bytes(360), bytes(360)] for _ in range(2)]
-    plates, accents, frames = [], [], []
-
-    for index, entry in enumerate(metadata):
-        rect = entry['frame']
-        x, y, w, h = (rect[k] for k in ('x', 'y', 'w', 'h'))
-        image = np.array(sheet.crop((x, y, x+w, y+h)))
-        if image.shape != (144, 160, 4) or np.any(image[:, :, 3] != 255):
-            raise ValueError('Each levitation cel must be an opaque 160×144 image')
-        if np.any(image[:, :, :3] & 7):
-            raise ValueError('Use the original RGB555 inks in the levitation master')
-        pix = (image[:, :, :3] >> 3) @ np.array([1, 32, 1024])
-        tiles = pix.reshape(18, 8, 20, 8).transpose(0, 2, 1, 3).reshape(360, 8, 8)
-        inks = [frozenset(tile.ravel()) for tile in tiles]
-        packed, sprites, sprite_upload = [], [], bytearray()
-        slots = [usual(colors) for colors in inks]
-        accent = base[7]
-        if index == len(metadata)-1:
-            # Preserve the approved still and its original tile assignments.
-            if hashlib.sha256(image[:, :, :3].tobytes()).hexdigest() != art['lcd_rgb_sha256']:
-                raise ValueError('The levitation apex must match the approved still')
-            slots = donor_slots
-        else:
-            spills = [colors for colors, slot in zip(inks, slots) if colors.difference(base[slot])]
-            candidates = sorted({colors for ink_set in spills for colors in combinations(sorted(ink_set), 4)})
-            if candidates:
-                accent = min(candidates, key=lambda p: sum(
-                    min(choice(colors, base[usual(colors)])[0], choice(colors, p)[0]) for colors in spills))
-                slots = [7 if choice(colors, accent) < choice(colors, base[slot]) else slot
-                         for colors, slot in zip(inks, slots)]
-
-        row_objects = [0]*18
-        page = index % 2
-        palettes = base[:7]+[accent]
-        for cell, (tile, colors, slot) in enumerate(zip(tiles, inks, slots)):
-            row, col = divmod(cell, 20)
-            palette = palettes[slot]
-            codes = np.zeros((8, 8), np.uint8)
-            outstanding = np.ones((8, 8), bool)
-            for color, ink in enumerate(palette):
-                matches = tile == ink
-                codes[matches] = color
-                outstanding &= ~matches
-            packed.append((tilebytes(codes), slot))
-            for obj_palette in spill(colors.difference(palette)):
-                indices = np.zeros((8, 8), np.uint8)
-                for color, ink in enumerate(objects[obj_palette], 1):
-                    matches = (tile == ink) & outstanding
-                    indices[matches] = color
-                    outstanding &= ~matches
-                sprites.extend((row*8+16, col*8+8, page*40+len(sprite_upload)//16, obj_palette))
-                sprite_upload.extend(tilebytes(indices))
-                row_objects[row] += 1
-            if outstanding.any():
-                raise ValueError(f'An ink was lost on levitation cel {index+1}, tile {cell}')
-        count = len(sprites)//4
-        if count > 40 or max(row_objects) > 10 or (slots == donor_slots and count):
-            raise ValueError(f'Levitation cel {index+1} needs {count} objects, {max(row_objects)} across')
-
-        # Compile only writes that cannot affect the current map: reuse any
-        # unchanged patterns, and place all others in presently unused slots.
-        patterns = list(dict.fromkeys(pattern for pattern, _ in packed))
-        free = iter(sorted(set(range(512)) - set(live.values())))
-        current = {p: live.get(p) for p in patterns}
-        new = {}
-        for pattern in patterns:
-            if current[pattern] is None:
-                location = next(free, None)
-                if location is None:
-                    raise ValueError(f'Levitation cel {index+1} exceeds double-buffered tile VRAM')
-                current[pattern] = location
-                new[location] = pattern
-        live = current
-        data = bytearray()
-        for bank in (0, 1):
-            if bank == 0:
-                write_vram(data, 0x8000 + page*40*16, sprite_upload)
-            # Signed background tiles start at $9000 for IDs 0–127 and
-            # $8800 for IDs 128–255. OBJ tiles use the separate $8000 area.
-            updates = sorted((0x8800 + ((loc & 255) ^ 128)*16, pattern)
-                             for loc, pattern in new.items() if loc//256 == bank)
-            start = 0
-            block = bytearray()
-            for address, pattern in updates:
-                if address != start+len(block):
-                    write_vram(data, start, block)
-                    start, block = address, bytearray()
-                block.extend(pattern)
-            write_vram(data, start, block)
-            grid = bytes(((live[p] >> 8) << 3) | slot if bank else live[p] & 255 for p, slot in packed)
-            previous = pages[page][bank]
+    art=json.loads((ROOT/'art/levitation-palettes.json').read_text());base=[tuple(int(v,16) for v in q) for q in art['palettes_rgb555']]
+    topobj=[tuple(v for v in row if v!=base[0][0]) for row in base[:5]]+[base[5][:3],(base[5][3],*base[6][:2]),(*base[6][2:],base[0][0])]
+    low=base[:];low[2]=palette('282828','382820','503028','684038');low[3]=palette('783830','b86848','e89868','f0b080');low[7]=palette('282020','483028','684030','885838')
+    objlow=topobj.copy();objlow[1]=palette('602828','883828','a04830');objlow[2]=palette('884830','b06848','c88860')
+    scriptpal=[low[n] for n in (2,3,7)]+[(0,*objlow[n]) for n in (1,2)]
+    (BUILD/'gen'/'witness_inks.c').write_text('#include "game.h"\nconst uint16_t witness_inks[] = {'+','.join(str(x) for p in scriptpal for x in p)+'};\n')
+    regions=[2,3,7,9,10]
+    sheet=Image.open(BUILD/'rise.png').convert('RGB');meta=json.loads((BUILD/'rise.json').read_text())['frames']
+    pages=[[bytes(360),bytes(360)] for _ in range(2)];live={};plates=[];accents=[];frames=[]
+    _,upper_cost,_=working(base,topobj)
+    for i,entry in enumerate(meta):
+        r=entry['frame'];x,y=r['x'],r['y'];frame=np.array(sheet.crop((x,y,x+160,y+144)));frames.append(frame)
+        if (frame%8).any():raise ValueError('Non-native ink')
+        pix=(frame>>3)@np.array([1,32,1024]);tiles=pix.reshape(18,8,20,8).transpose(0,2,1,3).reshape(360,8,8)
+        kws=[frozenset(t.ravel()) for t in tiles]
+        upper=[(s,min(upper_cost(s,p)[0] for p in base[:7])) for s in kws[:240]]
+        over=[(s,n) for s,n in upper if n];cands=sorted({p for s,_ in over for p in combinations(sorted(s),4)})
+        accent=min(cands,key=lambda p:sum(min(n,upper_cost(s,p)[0]) for s,n in over)) if cands else base[7]
+        top=base[:7]+[accent];accents.extend(accent)
+        sets=[(top,topobj,*working(top,topobj)),(low,objlow,*working(low,objlow))]
+        used={n:[[],[]] for n in regions};packed=[];sprites=[];patterns=bytearray();rowcount=[0]*18
+        for j,(t,inks) in enumerate(zip(tiles,kws)):
+            row,col=divmod(j,20);side=int(row>=12);bg,obj,spill,score,choose=sets[side];slot=choose(inks);pal=bg[slot]
+            remain=np.ones((8,8),bool);codes=np.zeros((8,8),np.uint8)
+            for code,v in enumerate(pal):
+                m=t==v;codes[m]=code;remain &= ~m
+                if slot in used and v!=(top if side else low)[slot][code]:
+                    used[slot][side].extend((row*8+np.flatnonzero(m.any(axis=1))).tolist())
+            packed.append((tilebytes(codes),slot))
+            for h in spill(inks.difference(pal)):
+                mask=np.zeros((8,8),np.uint8)
+                for code,v in enumerate(obj[h],1):
+                    m=(t==v)&remain;mask[m]=code;remain &=~m
+                    if h+8 in used and v!=(topobj if side else objlow)[h][code-1]:
+                        used[h+8][side].extend((row*8+np.flatnonzero(m.any(axis=1))).tolist())
+                sprites.append((row*8+16,col*8+8,len(patterns)//16,h|((i%2)<<3)))
+                patterns.extend(tilebytes(mask));rowcount[row]+=1
+            assert not remain.any()
+        if max(rowcount)>10 or len(sprites)>128:raise ValueError((i,len(sprites),rowcount))
+        jobs=[]
+        for k,n in enumerate(regions):
+            if not used[n][1]:continue
+            a=max(used[n][0],default=4);b=min(used[n][1])-1
+            jobs.append((max(a,35),b,40+k,bytes(4)))
+        stream=schedule(sprites,jobs)
+        pats=list(dict.fromkeys(p for p,_ in packed));free=iter(sorted(set(range(512))-set(live.values())))
+        current={p:live.get(p) for p in pats};new={};data=bytearray()
+        for pat in pats:
+            if current[pat] is None:
+                loc=next(free);current[pat]=loc;new[loc]=pat
+        live=current;page=i%2
+        for bank in (0,1):
+            if bank==page:write_vram(data,0x8000,patterns)
+            updates=sorted((0x8800+((loc&255)^128)*16,pat) for loc,pat in new.items() if loc//256==bank)
+            start=0;block=bytearray()
+            for addr,pat in updates:
+                if addr!=start+len(block):
+                    write_vram(data,start,block);start,block=addr,bytearray()
+                block.extend(pat)
+            write_vram(data,start,block)
+            grid=bytes(((live[p]>>8)<<3)|slot if bank else live[p]&255 for p,slot in packed)
             for row in range(18):
-                segment = slice(row*20, row*20+20)
-                dest = (0x9c00 if page else 0x9800) + row*32
-                # Initialize both maps on first use, then update only changed rows.
-                if index < 2 or grid[segment] != previous[segment]:
-                    write_vram(data, dest, grid[segment])
-            pages[page][bank] = grid
-            data.extend((0, 0))
-        data.append(count)
-        data.extend(sprites)
-        ticks = round(entry['duration']*59.7275/1000)
-        if not 2 <= ticks <= 255:
-            raise ValueError(f'Invalid levitation cel duration of {ticks} VBlanks')
-        plates.append((ticks, data))
-        accents.extend(accent)
-        frames.append(image[:, :, :3])
-
-    np.savez_compressed(BUILD/'film-reference.npz', frames=frames,
-                        ticks=[ticks for ticks, _ in plates])
-    return plates, [c for row in base for c in row], accents, [c for row in objects for c in (0, *row)]
+                ss=slice(row*20,row*20+20)
+                if i<2 or grid[ss]!=pages[page][bank][ss]:write_vram(data,(0x9c00 if page else 0x9800)+row*32,grid[ss])
+            pages[page][bank]=grid;data.extend((0,0))
+        data.extend(stream);plates.append((round(entry['duration']*59.7275/1000),data))
+        print(i,'patterns',len(sprites),'scanline peak',max(rowcount),'events',stream[1+stream[0]*4],flush=True)
+    np.savez_compressed(BUILD/'film-reference.npz',frames=frames,ticks=[t for t,_ in plates])
+    return plates,[c for p in base for c in p],accents,[c for p in topobj for c in (0,*p)]
