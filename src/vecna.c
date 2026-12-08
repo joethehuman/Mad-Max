@@ -3,6 +3,7 @@
 #include "campaign.h"
 #include "mind.h"
 #include "tape.h"
+#include <string.h>
 
 enum { SPYGLASS=VECNA_ROOM_COUNT, DOOR_VIEW, WHEEL_VIEW, RIM_VIEW };
 enum { FOOT=120, WHEEL_MATCH=2, SHAFT_THRESHOLD=122 };
@@ -109,6 +110,13 @@ static void instructions(void) {
     } else if (near(130,18)) action="THE RAILS STOP HERE";
     else if (vecna_x<27) action="A  BACK TO LADDER";
     say(room_names[vecna_room],action);
+}
+
+/* The authored companion tile sheet is co-banked with this cold loader.
+   Leave the hot gait selector and cross-bank memory-plate reads in ROM0. */
+void vecna_load_holly(void) BANKED {
+    set_sprite_data(HOLLY_TILE,HOLLY_TILES,holly_tiles);
+    memcpy(holly_props,holly_attrs,HOLLY_TILES);
 }
 
 static void pose_holly(void) {

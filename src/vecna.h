@@ -22,7 +22,7 @@ enum { HOLLY_TILE=72, HOLLY_OAM=32, HOLLY_PARTS=6, HOLLY_TILES=HOLLY_PARTS*HOLLY
 extern const uint8_t holly_tiles[HOLLY_TILES*16];
 extern const uint8_t holly_attrs[HOLLY_TILES];
 extern uint8_t holly_props[HOLLY_TILES];
-void vecna_load_holly(void) NONBANKED;
+void vecna_load_holly(void) BANKED;
 uint8_t holly_walk_pose(uint8_t phase) NONBANKED;
 BANKREF_EXTERN(holly_tiles)
 

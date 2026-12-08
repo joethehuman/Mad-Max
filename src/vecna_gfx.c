@@ -9,14 +9,6 @@ enum { COLS=20, ROWS=16, CELLS=COLS*ROWS };
    72–113, beyond Max's alternating pose slots. */
 uint8_t holly_props[HOLLY_TILES];
 
-void vecna_load_holly(void) NONBANKED {
-    uint8_t caller=CURRENT_BANK;
-    SWITCH_ROM(BANK(holly_tiles));
-    set_sprite_data(HOLLY_TILE,HOLLY_TILES,holly_tiles);
-    memcpy(holly_props,holly_attrs,HOLLY_TILES);
-    SWITCH_ROM(caller);
-}
-
 uint8_t holly_walk_pose(uint8_t phase) NONBANKED {
     static const uint8_t cycle[]={H_STEP,H_PASS,H_IDLE,H_PASS};
     return cycle[(phase>>2)&3u];
