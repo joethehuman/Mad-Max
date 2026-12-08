@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from first_run import (
-    ROWS, PALETTES, TileSet, array, clock, storm_ceiling, fixed_sky_slots, ledge, rgb, ruins, stamp, storm,
+    ROWS, PALETTES, TileSet, exact_index, runner_master, place_clock, legacy_ceiling, array, clock, storm_ceiling, fixed_sky_slots, ledge, rgb, ruins, stamp, storm,
 )
 
 # x, width, warning, lane (0 = shared, 1 = high, 2 = covered)
@@ -140,8 +140,18 @@ def paint_world(tiles, sky=storm_ceiling):
                        (1840, 24, 1), (2072, 16, 2), (2304, 32, 0), (2472, 24, 2)):
         apply(ruins(kind), x, y, 1, True)
     apply(stamp(128, 112, mine).crop((24, 16, 112, 112)), 24, 16, 2, True)
-    apply(stamp(40, 96, clock), 352, 8, 3, True)
-    apply(stamp(88, 104, portal), 2640, 0, 4, True)
+    if sky is legacy_ceiling:
+        # Preserve historical slot numbers used by the two uncovered LCD rows.
+        apply(stamp(40, 96, clock), 352, 8, 3, True)
+        apply(stamp(88, 104, portal), 2640, 0, 4, True)
+    else:
+        def under(x,y):
+            im,a,b,p=rows[y//8][x//8]
+            return im.crop((a,b,a+8,b+8)),p
+        place_clock(apply,under,352,8)
+        door = runner_master('True door Lucas')
+        assert door.size == (88,104)
+        apply(exact_index(door,PORTAL),2640,0,4,True)
 
     apply(stamp(80, 136, collapse).crop((0, 88, 80, 136)), 2016, 88, 3, True)
 

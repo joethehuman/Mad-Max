@@ -1,0 +1,20 @@
+# Native Storm Course repairs
+
+These are 1×, editable RGBA Aseprite masters. The build maps the individual
+palette colors to exact Game Boy Color indices; it never rescales these images.
+
+* **True door Lucas** is the true Final Run door. Its locked base preserves
+  the old painted frame. A separate registered room-repair layer replaces
+  only the original figure; the pencil layer carries the offered hand,
+  high-top curls and light band of his varsity jacket. Keep the false exit
+  distinct. Do not change the door, bed rail or window to redraw the actor.
+* **Clock case** registers the grandfather clock with a transparent exterior.
+  Ink zero on its face and within the pendulum case is intentionally **opaque**.
+  Whole interior tiles keep the historic warm palette. A tile that intersects
+  the outer contour borrows its underlying cloud palette to preserve every
+  visible sky texel. The fine pencil layer is a small edge highlight rather
+  than a change to the face or outline. Both courses share the same master.
+
+Do not flatten or replace these with a resampled image. The old procedural
+landmarks still serve the historical resident-slot allocator; they aren't the
+new authored foreground. Neither OBJ layout nor gameplay coordinates changed.

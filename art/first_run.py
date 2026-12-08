@@ -50,6 +50,51 @@ def pack_tile(tile):
     return bytes(out)
 
 
+def runner_master(name):
+    # These are the editable 1:1 Aseprite masters. No resize or color fitting.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+    from export_ase import frames
+    return next(frames(Path(__file__).parent / 'runner' / (name + '.aseprite')))[0]
+
+
+def exact_index(sheet, colors):
+    inks = {tuple(bytes.fromhex(c)) + (255,): i for i,c in enumerate(colors)}
+    data = [inks[p] if p[3] else 0 for p in sheet.getdata()]
+    indices = Image.new('L', sheet.size)
+    indices.putdata(data)
+    return indices
+
+
+def unpack_cell(bits):
+    im = Image.new('L', (8,8))
+    im.putdata([sum(((bits[y*2+b] >> (7-x)) & 1) << b for b in (0,1))
+                for y in range(8) for x in range(8)])
+    return im
+
+
+def place_clock(apply, underneath, cx, cy):
+    # Composite into the actual native world cells. Clock hands and pendulum
+    # are opaque ink 0, not sky. Keep the original warm palette on every
+    # enclosed tile; the thin outer silhouette picks up the red sky light.
+    case = runner_master('Clock case')
+    assert case.size == (40,96)
+    alpha, indexed = case.getchannel('A'), exact_index(case, PALETTES[3])
+    assert set(alpha.getdata()) == {0,255}
+    for y in range(0,96,8):
+        for x in range(0,40,8):
+            rect=(x,y,x+8,y+8); mask=alpha.crop(rect)
+            if not mask.getbbox():
+                continue
+            ink=indexed.crop(rect); a,b=cx+x,cy+y
+            if mask.getextrema()[0]:
+                apply(ink,a,b,3)
+            else:
+                bg,pal=underneath(a,b)
+                assert pal == 0, 'Clock rim must use its registered sky inks'
+                bg.paste(ink, (0,0), mask)
+                apply(bg,a,b,pal)
+
+
 def stamp(w, h, draw):
     im = Image.new('L', (w, h))
     draw(ImageDraw.Draw(im))
@@ -236,7 +281,13 @@ def paint_world(tiles, sky=storm_ceiling):
             d.line((15, cy - 2, 15, cy + 2), fill=3)
         apply(stamp(32, 32, glimmer), at, y, 4, True)
 
-    apply(stamp(40, 96, clock), 3920, 16, 3, True)
+    if sky is legacy_ceiling:  # recover the immutable pre-weather upload/slot allocation
+        apply(stamp(40, 96, clock), 3920, 16, 3, True)
+    else:
+        def under(x,y):
+            t,attr=rows[y//8][x//8]
+            return unpack_cell(tiles.patterns[t + (256 if attr & 8 else 0)]), attr & 7
+        place_clock(apply,under,3920,16)
     apply(stamp(64, 104, rift), FINISH - 16, 0, 4, True)
 
     # In the sheltered line, the rock above leaves a cave mouth visible
