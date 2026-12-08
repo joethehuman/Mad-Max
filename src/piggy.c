@@ -582,7 +582,7 @@ static const char *first_caption(void) {
         if(wave_delay)return "MORE ARE COMING";
         if(pig_room==HALL && pig_wave==0)return "B TAP TO SHOVE";
         if(pig_room==CLASSROOM && !pig_wave)return "B HOLD THE CHAIR";
-        return "VINES BLOCK THE DOOR";
+        return "";  // The gate and enemies already show what is blocking Eleven.
     }
     if(pig_room<LOBBY && door_for(pig_x,pig_widths[pig_room]-29)) {
         static const char *const outward[]={"UP  CLASSROOMS","UP  LOCKER ROOM","UP  GYM DOORS","UP  GYM CATWALK","UP  GYM DOORS"};
@@ -590,7 +590,6 @@ static const char *first_caption(void) {
     }
     if(pig_room>HALL && pig_room<LOBBY && door_for(pig_x,27))return "UP  GO BACK";
     if(pig_ribbon)return "PATH CLEAR";
-    if(pig_room==HALL && pig_x<102)return "03 / PIGGY BACK";
     if(pig_room==CLASSROOM && pig_x>(WEST_DOOR-62))return "WEST WING / LOCKERS";
     return "";
 }
