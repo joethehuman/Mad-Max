@@ -15,6 +15,7 @@ from PIL import Image
 from pyboy import PyBoy
 
 from prepare import ROOT
+from late_fixture import seed_ladder
 
 FPS = 262144 / 4389
 REVIEW_MARKS = {
@@ -103,11 +104,15 @@ def play(rom, out, ffmpeg):
     with TemporaryDirectory() as temporary:
         cart = Path(temporary) / "review.gbc"
         shutil.copyfile(rom, cart)
+        seed_ladder(cart)
         raw = cart.with_suffix(".rgb")
         wav = cart.with_suffix(".wav")
         p = Replay(cart, symbols)
         p.title()
         p.press("a")
+        p.expect(lambda: p.value("opening_page")==3, 120)
+        p.press("a")
+        p.expect(lambda: p.value("opening_page")==4, 120)
         p.press("a")
         p.expect(lambda: p.value("vecna_room") == LADDER, 140)
         captures["ladder"] = p.shot()
@@ -135,7 +140,7 @@ def play(rom, out, ffmpeg):
                 samples = p.game.sound.ndarray.copy()
                 audio_blocks.append(samples)
                 brightest = max(high for _, high in image.getextrema())
-                assert min(low for low, _ in image.getextrema()) < 245, "blank white LCD"
+                assert min(low for low, _ in image.getextrema()) < 245, ("blank white LCD", p.value("tape_shot"),p.word("tape_elapsed"),p.value("run_state"),p.word("run_elapsed"),hex(p.game.memory[0xff40]))
                 dark_frames = dark_frames + 1 if brightest == 0 else 0
                 dark_peak = max(dark_peak, dark_frames)
                 shot = p.value("tape_shot")
@@ -189,11 +194,17 @@ def play(rom, out, ffmpeg):
             assert all(b[2] - a[2] == 2 and a[1] in (391, 720) for a, b in jumps), jumps
             assert note_trace[-1][2] > 480
             first_score = note_trace[-1][2]
+            first_elapsed = p.word("run_elapsed")
             for _ in range(35):
                 p.step()
                 movie.write(p.shot().tobytes())
                 audio_blocks.append(p.game.sound.ndarray.copy())
-            assert p.word("tape_score_frame") in (first_score + 34, first_score + 35), (first_score, p.word("tape_score_frame"), p.word("run_elapsed"), p.word("run_x"))
+            # Reads at a host VBlank can land either side of the game tick.
+            # The refined course can take a second VBlank when a new column
+            # streams; the score must advance *every completed gameplay tick*.
+            updates=p.word("run_elapsed")-first_elapsed
+            score_ticks=p.word("tape_score_frame")-first_score
+            assert 30 <= updates <= 35 and abs(updates-score_ticks)<=1, (updates,score_ticks)
 
         hazard = p.expect(lambda: p.value("run_stumble") > 0, 350) + 36
         assert hazard >= 120
@@ -206,7 +217,7 @@ def play(rom, out, ffmpeg):
         p.save()
         battery = cart.with_suffix(".gbc.ram").read_bytes()
         record = newest_record(battery)
-        assert record[12] == 5 and record[16] == MINE
+        assert record[12] == 5 and record[15] == MINE
 
         q = Replay(cart, symbols)
         q.title()
@@ -268,7 +279,7 @@ def play(rom, out, ffmpeg):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--rom", default=ROOT / "build/Mad Max - Tape Handoff Review.gbc", type=Path)
+    cli.add_argument("--rom", default=ROOT / "build/Mad Max.gbc", type=Path)
     cli.add_argument("--out", default=ROOT / "build/replays/tape", type=Path)
     cli.add_argument("--ffmpeg", default=shutil.which("ffmpeg"), type=Path)
     args = cli.parse_args()

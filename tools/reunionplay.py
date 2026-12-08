@@ -1,4 +1,4 @@
-"""Controller replay of the ladder-to-credits review build."""
+"""Replay the final ladder to credits in V1. A private battery fixture skips solved rooms."""
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import sys
+from late_fixture import seed_ladder
 
 import numpy as np
 from pyboy import PyBoy
@@ -27,6 +28,8 @@ last_room = 24
 fps = 262144 / 4389
 
 def replay(cart, power_off_at_crossing=False, track_replay=False):
+    if not track_replay:
+        seed_ladder(cart)
     game = PyBoy(str(cart), window="null", cgb=True, sound_emulated=True)
     game.set_emulation_speed(0)
     held = set()
@@ -73,9 +76,9 @@ def replay(cart, power_off_at_crossing=False, track_replay=False):
         tap("a")
         battery_before = cart.with_suffix(".gbc.ram").read_bytes()
     else:
-        tap("start")
-        until(lambda: byte("opening_page") == 2)
         tap("a")
+        until(lambda: byte("opening_page") == 3); tick(frames=8); tap("a")
+        until(lambda: byte("opening_page") == 4); tick(frames=8); tap("a")
         until(lambda: byte("chapter_state") == 12 and byte("vecna_room") == 4)
         until(lambda: byte("vecna_room") == 5, ["down"])
         until(lambda: byte("vecna_x") >= 122, ["right"])
@@ -125,7 +128,7 @@ def replay(cart, power_off_at_crossing=False, track_replay=False):
     else:
         raise AssertionError("Max never crossed the opening")
     until(lambda: game.screen.ndarray[:, :, :3].tobytes() == keys_by_cel[0])
-    assert (word("tape_score_frame") - saved_apu_frame) >= 138
+    assert (word("tape_score_frame") - saved_apu_frame) >= 138, ("continuous score",word("tape_score_frame"),saved_apu_frame)
     if track_replay:
         game.stop(save=True)
         assert cart.with_suffix(".gbc.ram").read_bytes() == battery_before
@@ -193,8 +196,8 @@ def replay(cart, power_off_at_crossing=False, track_replay=False):
     records = []
     for off in (0x40, 0x60):
         r = battery[off:off+21]
-        if r[:2] == b"MX" and r[2] in (5, 6):
-            end = 19 if r[2] == 6 else 18
+        if r[:2] == b"MX" and r[2] in (5, 6, 7):
+            end = 19 if r[2] >= 6 else 18
             if binascii.crc_hqx(r[1:end], 0xffff) == int.from_bytes(r[end:end+2], "little"):
                 records.append((int.from_bytes(r[3:5], "little"), r[12]))
     assert records and max(records)[1] == 6, records

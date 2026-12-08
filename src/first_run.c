@@ -21,6 +21,7 @@ extern const uint8_t run_patterns[], run_intro_patterns[], run_intro[], run_stor
 extern const uint16_t run_palettes[];
 extern const uint8_t run_map113[], run_map114[], run_map115[], run_map116[], run_map117[];
 extern const uint8_t final_patterns[], final_storm[], final_map121[], final_map122[];
+extern const uint8_t final_start_tiles[],final_start_attrs[];
 extern const uint16_t final_palettes[];
 
 typedef struct {
@@ -62,7 +63,7 @@ static void rom_read(uint8_t bank, void *dest, const void *source, uint16_t coun
     SWITCH_ROM(caller);
 }
 
-static void load_art(uint8_t intro) NONBANKED {
+static void load_art(uint8_t intro, uint8_t cut) NONBANKED {
     uint8_t caller = CURRENT_BANK;
     const uint8_t *patterns = finale ? final_patterns : run_patterns;
     const uint16_t *colors = finale ? final_palettes : run_palettes;
@@ -72,6 +73,13 @@ static void load_art(uint8_t intro) NONBANKED {
     VBK_REG = 0;
     if (intro) {
         set_bkg_data(0, RUN_INTRO_TILES, run_intro_patterns);
+    } else if (finale) {
+        tape_copy_tile_block(0x9000, patterns, 128);
+        tape_copy_tile_block(0x8800, patterns + 128u * 16u, 128);
+        VBK_REG = 1;
+        tape_copy_tile_block(0x9000, patterns + 256u * 16u, upper_tiles > 128 ? 128 : upper_tiles);
+        if (upper_tiles > 128) tape_copy_tile_block(0x8800, patterns + 384u * 16u, upper_tiles - 128);
+        VBK_REG = 0;
     } else {
         set_bkg_data(0, 128, patterns);
         set_bkg_data(128, 128, patterns + 128u * 16);
@@ -79,7 +87,7 @@ static void load_art(uint8_t intro) NONBANKED {
         set_bkg_data(0, upper_tiles, patterns + 256u * 16);
         VBK_REG = 0;
     }
-    set_bkg_palette(0, 8, colors);
+    if (!cut) set_bkg_palette(0, 8, colors);
     memcpy(storm_colors[0], colors + 5 * 4, sizeof(storm_colors[0]));
     SWITCH_ROM(ART_BANK);
     set_sprite_data(OBJECT_TILE, 16, run_objects);
@@ -89,20 +97,23 @@ static void load_art(uint8_t intro) NONBANKED {
     storm_colors[1][3] = RGB(31, 17, 13);
 }
 
-static void prepare_display(uint8_t intro) {
-    DISPLAY_OFF;
-    blanks();
-    flags();
+static void prepare_display(uint8_t intro, uint8_t cut) {
+    if (cut) tape_dim_display();
+    else {
+        DISPLAY_OFF;
+        blanks();
+        flags();
+    }
     SPRITES_8x8;
     mind_face = mind_map_count = mind_vblank_overrun = mind_map_peak = 0;
     set_sprite_palette(0, 8, pal);
-    load_art(intro);
+    load_art(intro, cut);
     font_load();
     SHOW_BKG;
 }
 
 static void intro_card(void) {
-    prepare_display(1);
+    prepare_display(1,0);
     for (uint8_t y = 0; y < RUN_ROWS; ++y) {
         uint8_t pairs[40], row[20];
         rom_read(ART_BANK, pairs, run_intro + (uint16_t)y * sizeof(pairs), sizeof(pairs));
@@ -391,13 +402,31 @@ static void play_score(uint8_t clear) {
     }
 }
 
+static void load_tape_approach(void) NONBANKED {
+    uint8_t caller = CURRENT_BANK;
+    SWITCH_ROM(FINAL_ART_BANK);
+    set_bkg_tiles(0, 0, 22, RUN_ROWS, final_start_tiles);
+    VBK_REG = 1;
+    set_bkg_tiles(0, 0, 22, RUN_ROWS, final_start_attrs);
+    VBK_REG = 0;
+    SWITCH_ROM(caller);
+}
+
+static void reveal_tape_approach(void) NONBANKED {
+    uint8_t caller = CURRENT_BANK;
+    SWITCH_ROM(FINAL_ART_BANK);
+    vsync();
+    set_bkg_palette(0, 8, final_palettes);
+    SWITCH_ROM(caller);
+}
+
 static void approach(uint8_t cinematic, uint8_t retry) {
     static const uint16_t dark[32] = {0};
     if (retry) {
         vsync();
         set_bkg_palette(0, 8, dark);
         blanks();
-    } else prepare_display(0);
+    } else prepare_display(0,cinematic);
     run_x = cinematic ? 24 : course->checkpoints[checkpoint];
     const RunFork *fork = fork_at(run_x, 0);
     if (!fork) run_path = SHARED;
@@ -414,7 +443,8 @@ static void approach(uint8_t cinematic, uint8_t retry) {
     left_col = view_x >> 3;
     run_fail = NO_MISS;
     storm_col = edge_at();
-    for (uint8_t i = 0; i < 22; ++i) paint_column(left_col + i, RUN_ROWS, 0);
+    if (cinematic) load_tape_approach();
+    else for (uint8_t i = 0; i < 22; ++i) paint_column(left_col + i, RUN_ROWS, 0);
     SCX_REG = view_x;
     last_prompt = NO_PROMPT;
     if (cinematic) {
@@ -423,6 +453,7 @@ static void approach(uint8_t cinematic, uint8_t retry) {
         fill_bkg_rect(0, 16, 32, 2, 15);
         VBK_REG = 0;
         fill_bkg_rect(0, 16, 32, 2, 208);
+        reveal_tape_approach();
     } else {
         cues();
         SHOW_WIN;
@@ -667,7 +698,7 @@ static uint8_t play(const RunCourse *selected, uint8_t snow_ball_intro, uint8_t 
                 /* This event starts the subsequent story scene. Keep it wholly
                    outside the chase's failure and retry states. */
                 run_state = STORY;
-                if (finale) return FINAL_RUN_REUNION;
+                if (finale) { play_score(1); return FINAL_RUN_REUNION; }
                 silence();
                 return FIRST_RUN_OPENING_REACHED;
             }

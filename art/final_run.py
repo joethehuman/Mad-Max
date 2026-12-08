@@ -185,7 +185,9 @@ def generate(out):
     out.joinpath('final_run_art.c').write_text(f'#pragma bank {ART_BANK}\n#include <stdint.h>\n' +
         array('final_patterns', b''.join(tiles.patterns)) +
         array('final_palettes', (rgb(c) for pal in colors for c in pal), 'uint16_t') +
-        array('final_storm', (v for cell in edge for v in cell)))
+        array('final_storm', (v for cell in edge for v in cell)) +
+        array('final_start_tiles', (tile for row in world for tile, _ in row[:22])) +
+        array('final_start_attrs', (attr for row in world for _, attr in row[:22])))
     for at in range(0, COLS, MAP_CHUNK):
         block = (v for x in range(at, min(at + MAP_CHUNK, COLS)) for row in world for v in row[x])
         bank = MAP_BANK + at // MAP_CHUNK
