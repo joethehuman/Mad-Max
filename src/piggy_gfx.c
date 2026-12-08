@@ -11,7 +11,7 @@ extern const uint8_t *const pig_cameos[];
 extern const uint8_t *const pig_parts[];
 static const PigScene *scene;
 static uint8_t left_column, object_slot, last_variant, last_health, variant_count, room_covered;
-static uint8_t usage[15];
+static uint8_t usage[134]; /* Scanlines -7..126 (partially clipped 8px OBJs). */
 static uint8_t column_buffer[36];
 static const uint8_t empty_heart[]={
     0x66,0x00,0x99,0x00,0x81,0x00,0x81,0x00,0x42,0x00,0x24,0x00,0x18,0x00,0x00,0x00
@@ -141,16 +141,61 @@ static void window_text(void) {
     pig_dirty=0;
 }
 
+/* Counters start at $76; a tenth part sets bit 7. OR eight bytes:
+   one saturated line rejects this candidate without modifying any counters.
+   Clock-sensitive inner loop; CGB SDCC ABI: the single byte arrives/returns in A. */
+static uint8_t reserve_lines(uint8_t row) NAKED {
+    row;
+    __asm
+        ld l,a
+        ld h,#0
+        ld de,#_usage
+        add hl,de
+        ld a,(hl+)
+        or (hl)
+        inc hl
+        or (hl)
+        inc hl
+        or (hl)
+        inc hl
+        or (hl)
+        inc hl
+        or (hl)
+        inc hl
+        or (hl)
+        inc hl
+        or (hl)
+        rlca
+        jr c, nospace$
+        inc (hl)
+        dec hl
+        inc (hl)
+        dec hl
+        inc (hl)
+        dec hl
+        inc (hl)
+        dec hl
+        inc (hl)
+        dec hl
+        inc (hl)
+        dec hl
+        inc (hl)
+        dec hl
+        inc (hl)
+        ld a,#1
+        ret
+    nospace$:
+        xor a
+        ret
+    __endasm;
+}
+
 static void object(int16_t x, int16_t y, uint8_t tile, uint8_t prop) {
-    if(x<=-8 || x>=160 || y<=-8 || y>=120 || object_slot>=40)return;
-    /* The two-actor release has a build-verified per-line plan. Applying an
-       approximate band cap there would clip a perfectly legal 10-object row. */
-    if(!pig_outro){
-        uint8_t first=y<0?0:(uint8_t)y>>3;
-        uint8_t last=y+7>=120?14:(uint8_t)(y+7)>>3;
-        if(usage[first]>=10 || usage[last]>=10)return;
-        ++usage[first];if(first!=last)++usage[last];
-    }
+    /* Bias the clipped top/left into unsigned range for short SM83 compares. */
+    if((uint16_t)(x+7)>=167 || (uint16_t)(y+7)>=127 || object_slot>=40)return;
+    /* Partial OBJs are counted across their full 8 lines: an intersection on
+       padded scanlines is necessarily also present at edge row 0 or 119. */
+    if(!pig_outro && !reserve_lines((uint8_t)(y+7)))return;
     OAM_item_t *part=&shadow_OAM[object_slot++];
     part->x=x+8;part->y=y+16;part->tile=tile;part->prop=prop;
 }
@@ -276,7 +321,7 @@ void pig_draw(void) BANKED {
         reveal_room();
         return;
     }
-    memset(usage,0,sizeof(usage));object_slot=0;
+    memset(usage,118,sizeof(usage));object_slot=0;
     if(pig_outro)art(ELEVEN_STAND,pig_x,120,ELEVEN_INK,0);
     else if(!pig_intro)actors();
     else {
