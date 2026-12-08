@@ -12,7 +12,7 @@ from pyboy import PyBoy
 from prepare import ROOT, ROUTE
 
 MAIN, NEW, CONTINUE, SLOT, LIST, END, ERASE = range(1, 8)
-ROM = ROOT / 'build/Mad Max - Chapters 1 and 2.gbc'
+ROM = ROOT / 'build/Mad Max.gbc'
 FPS = 262144 / 4389
 
 
@@ -28,8 +28,10 @@ class RideLine:
             return {'right'}
         at, kind, width = ROUTE[mark]
         gap = at - x
+        if kind == 'block':
+            return {'right','b'} if 42 <= gap <= 60 else {'right'}
         if kind in ('flag', 'branch'):
-            return {'right', 'down'} if -width-2 <= gap <= 15 else {'right'}
+            return {'right', 'down'} if gap <= 15 else {'right'}
         if kind == 'cross' and not self.fast:
             if self.brake_mark != mark and 0 <= gap <= 20:
                 self.brake_mark = mark
@@ -41,7 +43,9 @@ class RideLine:
             if self.brake_mark == mark and gap >= -4:
                 return set()
             return {'right'}
-        release = -12 if width >= 40 else 4
+        if width <= 22 and kind != 'cross':
+            return {'right', 'a'} if 9 <= gap <= 11 else {'right'}
+        release = -30 if width >= 40 else 4
         return {'right', 'a'} if release <= gap <= 18 else {'right'}
 
 
@@ -247,11 +251,11 @@ def two_slots(run):
     return advanced
 
 
-def v3_ride_battery():
+def ride_battery(version, marks):
     battery = bytearray(b'\xff' * 8192)
-    for slot, mark in enumerate((9, 22)):
+    for slot, mark in enumerate(marks):
         # Slot 1 in town, Slot 2 at the last checkpoint of the original course.
-        record = bytearray(b'MX\x03\x07\x00\x00')
+        record = bytearray(b'MX') + bytes([version, 7, 0, 0])
         record += bytes([39, 0, 0, 0, 116, slot, 0, mark, 1])
         record += crc_hqx(record[1:], 0xffff).to_bytes(2, 'little')
         start = 0x40 + slot * 64
@@ -259,26 +263,27 @@ def v3_ride_battery():
     return bytes(battery)
 
 
-def migrated_ride(run, original):
+def migrated_ride(run, original, targets):
     run.title()
-    for slot, expected in enumerate((15, 35)):
+    for slot, expected in enumerate(targets):
         run.manage(slot); run.press('a')
-        at, _, width = ROUTE[expected-1]
-        assert run.byte('mark') == expected and run.word('world_x') == at+width+3
+        at, kind, width = ROUTE[expected-1]
+        margin = 6 if kind in ('flag','branch') else 16 if kind=='block' else 3
+        assert run.byte('mark') == expected and run.word('world_x') == at+width+margin
         run.ride(expected+1)
         run.pause_and_exit()
     written = run.restart()
-    for slot, next_mark in enumerate((16, 36)):
+    for slot, previous in enumerate(targets):
         start = 0x40 + slot*64
         assert written[start:start+17] == original[start:start+17]
-        assert written[start+32:start+35] == b'MX\x04'
-        assert written[start+45] == next_mark
+        assert written[start+32:start+35] == b'MX\x05'
+        assert written[start+45] == previous+1
     return written
 
 
 def interrupted_migration(run, interrupted_slot):
     run.title()
-    for slot, old_mark in enumerate((15, 35)):
+    for slot, old_mark in enumerate((17, 39)):
         run.manage(slot); run.press('a')
         expected = old_mark if slot == interrupted_slot else old_mark+1
         assert run.byte('mark') == expected
@@ -315,13 +320,13 @@ def missed_inputs(run):
             buttons = line.buttons(mark, x)
             if mark in (0,1,2) and mark not in failed:
                 buttons = {'right'}
-            if mark == 5 and mark not in failed:
+            if mark == 3 and mark not in failed:
                 buttons = {'right'}
                 if not short_pop and x >= ROUTE[mark][0]-16:
                     buttons.add('a')
                     short_pop = True
         run.step(1, *buttons)
-    assert run.byte('mark') == 6 and set(failed) == {0,1,2,5} and short_pop
+    assert run.byte('mark') == 6 and set(failed) == {0,1,2,3} and short_pop
 
 
 def legacy_record(serial, room, x, flags, y):
@@ -368,12 +373,14 @@ def main():
             test('held-skip-'+key, timing, key)
         battery = test('two-slots-checkpoints-locks-and-replay', two_slots)
         test('ride-failures-and-quick-retries', missed_inputs)
-        v3 = v3_ride_battery()
-        migrated = test('v3-town-and-last-checkpoint', migrated_ride, v3, battery=v3)
+        v4 = ride_battery(4, (19, 35))
+        test('v4-town-and-last-checkpoint', migrated_ride, v4, (21,39), battery=v4)
+        v3 = ride_battery(3, (9, 22))
+        migrated = test('v3-town-and-last-checkpoint', migrated_ride, v3, (17,39), battery=v3)
         for slot in (0, 1):
             damaged = bytearray(migrated)
             damaged[0x60 + slot*64] = 0  # A power cut between the body write and commit marker.
-            test('interrupted-v4-slot-'+str(slot+1), interrupted_migration, slot, battery=damaged)
+            test('interrupted-v5-slot-'+str(slot+1), interrupted_migration, slot, battery=damaged)
         for complete in (False, True):
             old = bytearray(b'\xff' * 8192)
             old[:14] = legacy_record(65535, 0, 39, 0, 116)

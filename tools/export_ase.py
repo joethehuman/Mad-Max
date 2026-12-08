@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 
-def frames(path):
+def layered_frames(path):
     data = path.read_bytes()
     size, magic, count, width, height, depth = struct.unpack_from('<I5H', data)
     if magic != 0xa5e0 or depth != 32 or size != len(data):
@@ -31,19 +31,27 @@ def frames(path):
                 blend, opacity = struct.unpack_from('<HB', payload, 10)
                 if layer_type or blend:
                     raise ValueError(f'Use Aseprite to export groups or blend modes in {path}')
-                layers.append((flags & 1, opacity))
+                name_length = struct.unpack_from('<H', payload, 16)[0]
+                name = payload[18:18+name_length].decode('utf-8')
+                layers.append((flags & 1, opacity, name))
             elif kind == 0x2005:
                 layer, x, y, opacity, cel_type, z = struct.unpack_from('<HhhBHh', payload)
-                visible, layer_opacity = layers[layer]
+                visible, layer_opacity, name = layers[layer]
                 if not visible:
                     continue
                 if cel_type != 2 or z or min(layer_opacity, opacity) != 255:
                     raise ValueError(f'Use Aseprite to export linked, reordered or translucent cels in {path}')
                 dims = struct.unpack_from('<HH', payload, 16)
                 cel = Image.frombytes('RGBA', dims, zlib.decompress(payload[20:]))
-                cels.append((layer, x, y, cel))
-        canvas = Image.new('RGBA', (width, height))
-        for _, x, y, cel in sorted(cels, key=lambda c: c[0]):
+                cels.append((layer, name, x, y, cel))
+        yield (width, height), duration, [(name, x, y, cel)
+                                            for _, name, x, y, cel in sorted(cels)]
+
+
+def frames(path):
+    for size, duration, cels in layered_frames(path):
+        canvas = Image.new('RGBA', size)
+        for _, x, y, cel in cels:
             canvas.alpha_composite(cel, (x, y))
         yield canvas, duration
 

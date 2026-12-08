@@ -1,37 +1,49 @@
 # Mad Max
 
-A two-chapter Game Boy Color cartridge for Emma. The illustrated dedication reads “Built for Emma by Dad.” It plays for about 2½ seconds. A or Start skips to the cassette title.
+A six-chapter *Stranger Things* fan game for Game Boy Color and ModRetro Chromatic, built for Emma. The cartridge opens with an illustrated 2½-second dedication. Press A or Start to skip it.
 
-**New Game** starts Chapter 1 in an empty slot. **Continue** opens a slot and offers **Resume** or **Track List**. Use Up and Down to choose, A or Start to confirm, and B to go back. Selecting an occupied slot under New Game opens a separate erase prompt. Keep Save is the default. Erasing returns to the slot picker.
+**Play:** open the supplied review cartridge in a Game Boy Color emulator. From a source checkout, build it and run `node preview.mjs` to play in the local ModRetro browser player. The player snapshots the exact cartridge and prints its SHA-256. To open a specific build, pass its path to the same command. No cartridge write is needed.
 
-Chapter 1 saves after each obstacle. At the end, Start or A enters Chapter 2 and B opens the track list. Chapter 2 saves room entries, discoveries and safe footing. Finishing it saves completion and opens the end-of-side card after the cutscene. A cleared track can be replayed from its beginning while the campaign checkpoint stays available in Continue. Tracks 03 through 06 appear on the liner as upcoming chapters.
+## The cassette
 
-## Handheld controls
+- **New Game:** choose one of two independent battery-backed tape slots. Replacing a tape requires a separate confirmation; *Keep Save* is the default.
+- **Continue:** choose a tape to resume or replay a chapter. Progress is saved at chapter-specific checkpoints. A cleared track can be replayed without changing the furthest checkpoint.
+- **Track List:** all six titles are visible from the start. Chapter 1 is open on a blank tape. Each clear unlocks the next track. After Chapter 6, replay the whole tape in any order.
+- **Developer mode:** on the title, press **Start + Select** together (browser: **Enter + Shift**), then choose any track. This uses a temporary third slot held only in working memory. Checkpoints and clears cannot write either player's battery save.
 
-| Handheld | Browser | Action |
-| --- | --- | --- |
-| Left / Right | ← / → | Walk. On the board, Right pushes and Left brakes. Release to coast. |
-| Up | ↑ | Inspect, enter, operate a fixture, or knock. Hold to keep operating a fixture. |
-| Down | ↓ | Creep under the gym benches or tuck on the board. |
-| A | Z | Jump or ollie. Hold for height. Confirm a radio frequency or close a note. |
-| B | X | Start a recording. Operate a nearby object with Up, then press B again to loop its action. Press B during playback to replace the loop. |
-| Start | Enter | Pause or resume either chapter. On the pause screen, B returns to the title with the last ride checkpoint or current safe footing saved. |
+## Chapters and controls
 
-On the ride, tap A for a short grate and hold A to carry across a wide drain or roots. Hold Down until the board is past the low line. At striped cable covers, brake to roll over or ollie the whole cover at speed for a short boost. A after a fall gives a rolling retry at that obstacle. Continue matches a save from the original route to the corresponding stretch of the new one.
+Browser controls: arrows = D-pad; **Z** = A; **X** = B; **Enter** = Start; **Shift** = Select. In menus, Up/Down choose, A confirms and B goes back.
 
-In Chapter 2 the tape holds about three seconds and starts looping automatically when full. Its recording belongs to the room. Room entries and lasting discoveries save automatically. Continue restores Max's last safe footing and her discoveries. A standing receiver in the gym and a projection booth at the Hawk can be investigated in either order. Each supplies something Max needs at the crossing. The gym has an optional route to the roof, and someone left a tape on the lower floor of the cinema.
+| Track | How to play |
+|---|---|
+| 01 · Mad Max | Right pushes the board, release to coast, Left brakes, A ollies, Down tucks. Brake or ollie the striped cables. Following the possession scene, A or Start enters Chapter 2. |
+| 02 · Max’s Mind | Move with Left/Right; use Up at objects, Down to creep, A to jump. B records a short action and B plays it back in a loop. Look and listen for what the Listener follows. The gym and cinema can be investigated in either order. |
+| 03 · Piggy Back | Eleven starts **outside** the ballroom. Fight through the school to the gym. A jumps. Tap B for a psychic shove, or hold B to catch an incoming object and release to throw it. Read each boss tell; attack during an opening. |
+| 04 · First Run | Max runs automatically. A jumps; hold for more height. Down or B ducks. Left slows the run but costs distance from the pursuing storm. Pick a path at a fork. An apparent escape leads to the cave, not a failure screen. |
+| 05 · Vecna’s Mind | Explore the cave and match views of Vecna’s memories. Use A/Up to inspect, D-pad to adjust a view, B to step back or ask Holly for help when alongside her. On the ladder, Up/Down climb. |
+| 06 · Final Run | The same stride, jump, duck and route grammar as First Run, now with harder combinations and a final leap. A real clear reaches Lucas in the hospital, then credits. |
 
-## Project and art
+## Building and testing
 
-The playable cartridge is in `build/Mad Max - Chapters 1 and 2.gbc`. The menu lives in `src/opening.c` and the battery journal in `src/mind_save.c`. Each player has two alternating, checksummed records in the 8 KiB SRAM bank. Legacy Chapter 2 records remain at their original offsets and are recognized as Slot 1. The other slot starts empty. Chapter 2 logic, room rendering, sound and saves are in `src/mind*.c`. The two chapters share the VBlank pose renderer in `src/game.c`. Chapter 2 stages the Listener and projected figures with the same OAM commit. The Listener uses two transparent objects per scanline, shares Max’s native hardware palettes and turns toward sounds. Room fixtures preload their patterns and swap tile IDs and palette attributes together at VBlank. The packer checks the transfer budget for each 22-column camera window.
+Run `./build.sh` with the local ModRetro GBDK, PyBoy and Aseprite tools installed. `ASEPRITE=headless ./build.sh` uses the project's cel exporter for a noninteractive Mac session. Both paths rebuild editable masters, pack native art and link the same `build/Mad Max.gbc`; the offline browser export is in `build/web/mad-max/`. Serve that directory over HTTP. The linker preflight rejects an invalid header/checksum, overflowing ROM banks and insufficient stack headroom.
 
-The eleven rooms, the Listener and the campaign cassette are editable Aseprite files. Lua scripts provide the drawing recipes. Scenery layers, movable fixtures and their alternate cels live in `art/mind/`. The opening masters are `art/Dedication.aseprite`, `art/Campaign.aseprite` and `art/Tape Liner.aseprite`. Their drawing recipe is `art/opening.lua`. Python exports and encodes the art into tile columns and CGB palettes. The approved Max sheet, anchors and 50-pose map come from the supplied art. Max's reversed poses use the hardware flip.
+To verify an exact build, use the ModRetro PyBoy interpreter. The adjacent matching linker `.noi` and matching `build/gen/` graphics are required. Use separate evidence directories. Tests use private battery files; they do not edit your games or cartridges.
 
-Chapter 1's Hawkins route is in `art/Hawkins.aseprite`. The closing scene in `art/The Fourth Chime.aseprite` keeps Max’s editable layers separate from the cemetery and its foreground. She rises 22 pixels and holds at the height shown in Joe's **Mad Max – Levitation Study** cartridge for two seconds. The tile encoder carries the original inks through the rise by drawing colors that exceed an 8 × 8 background tile’s palette with transparent sprite tiles. The three kids look up as Max rises, and Lucas reaches toward her with his left hand. The chapter replay checks every displayed frame and compares the held scene with the approved reaction artwork. The wake painting is in `art/Side B.aseprite`.
+```sh
+python tools/gameplay-replay.py . 'build/Mad Max.gbc' /tmp/max-campaign
+python tools/gameplay-replay.py . 'build/Mad Max.gbc' /tmp/max-developer --dev-only --expect-title-track-list --last-gap-probe
+python tools/battery-check.py 'build/Mad Max.gbc'
+node tools/gameplay-wasm-smoke.cjs . 'build/Mad Max.gbc'
+```
 
-Run `./build.sh` from this directory on this Mac. It exports the saved Aseprite art and compiles the ROM and web copy with the installed ModRetro GBDK toolchain. For a headless Mac session, `ASEPRITE=headless ./build.sh` exports the current RGBA masters from their editable cels and uses the same ModRetro compiler. To change the art, edit the Aseprite files and rebuild. To regenerate rooms from their drawing recipe, run the Aseprite CLI with `-b --script-param root="$PWD" --script art/mind/rooms.lua`. Regeneration replaces the corresponding room paintings. The transparent five-cel Listener has its own recipe, `art/mind/listener.lua`, with the same Aseprite invocation.
+The full controller replay is the campaign acceptance test. Individual chapter scripts and checked-in material in `review/` originated with the isolated chapter prototypes; their seeded menus and end cards are not the V1 campaign contract. Timing, controls, contrast and speaker balance on physical Chromatic hardware still need a human playtest.
 
-Run `node preview.mjs` for a local ModRetro handheld preview. To play an exact review ROM, pass its path as the argument to `node preview.mjs`. The player takes a private copy of those bytes and reports their SHA-256. It can open an existing cartridge without compiling. Cartridge writes on hardware are a separate operation.
+## Editable sources
+
+`src/game.c` routes the campaign. The two-slot journal in `src/mind_save.c` alternates checksummed records per player in 8 KiB SRAM. `src/opening.c` owns the cassette screens. Max's approved [50-pose sheet](art/Max-FINAL-All-Poses.ase) is the playable character master. The editable opening plates are in `art/`, Chapter 2 in `art/mind/`, Eleven and the gym in `art/piggy/`, Vecna's rooms in `art/vecna/`, and the bedside/tape materials in `art/tape/`. The two storm courses share `src/first_run.c`; their scenery and hazard layouts are in `art/first_run.py` and `art/final_run.py`. Use Aseprite to edit saved art; avoid blindly regenerating hand-edited masters from old recipes.
+
+The cemetery uses LCD-timed palette changes and sprite accents. Other scenes use the technique appropriate to their own art (including standard tile palettes); not every still or gameplay element uses scanline high color.
 
 ## Open-source credits
 
@@ -39,11 +51,3 @@ Run `node preview.mjs` for a local ModRetro handheld preview. To play an exact r
 - The jump input buffer and grace period after stepping off a ledge adapt GBVM's platform controller to Max's fixed-point movement. The MIT notice is in `licenses/GBVM-MIT.txt`. [Upstream platform controller](https://github.com/chrismaltby/gbvm/blob/bd6f41cc5e05cbe6601dcc7f8e2db89bed527fe3/src/states/platform.c)
 - The alternating records inside each save slot and the CRC-CCITT code adapt Moonwake's save writer. Max's save format stores progress, room and safe footing. The MIT notice is in `licenses/Moonwake-MIT.txt`. [Upstream save writer](https://github.com/sdiaoune/moonwake/blob/0f45f5c53b5d054cc27ccb7c6f022188a952ed8c/src/save.c)
 - The local GB Studio/Binjgb player includes its notices in `web/`. The Walkman object recording, Listener encounters, cinema timing, clock replies, maps and score were written for this game.
-
-## Emulator evidence
-
-The earlier prototype captures live in `review/`. Fresh runs write their ROM-hashed reports, contact sheets and video to `build/replays/`. `Opening.mp4` records the dedication, title, slot choice and push-off from the actual emulator framebuffer.
-
-With the ModRetro toolchain's PyBoy Python, run `tools/openingplay.py` for both dedication skip buttons, the timeout, two independent slots, legacy saves, an interrupted write and replay without progress loss. Run `tools/mindplay.py campaign` for the gym-first route and `tools/mindplay.py reverse` for cinema first. Both routes start at cold boot and skate through Chapter 1. The inputs exercise the recorder, a failed encounter, retry, pause/resume, cold battery resume, the original knock and its counterfeit, and both escapes. The checks compare Max's live object tiles, positions and LCD pixels against her atlas while scenery scrolls. In the gym and clock room, `tools/flightcheck.py` independently composites the native room painting, fixtures, transparent Listener cel and approved Max pixels. It compares the full 160-pixel width of the flight path with the LCD, including newly revealed scenery, Max crossing in front, and active pipe effects. The replays check for map writes running past VBlank, font corruption and changes to the chapter-ending illustration. `tools/play.py` verifies the Side A ride, film and handoff into the playable cemetery. The replays use temporary cartridge copies with private battery files.
-
-These are controller replays with known solutions and deliberate misses. First-time discovery time and difficulty need a player session. Display contrast, speaker balance, input feel and battery retention on a physical Chromatic still need hardware play.

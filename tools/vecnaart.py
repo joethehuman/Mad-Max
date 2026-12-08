@@ -1,0 +1,95 @@
+"""Compile the layered Chapter 5 Aseprite cels into native CGB plates."""
+import os
+import subprocess
+
+import numpy as np
+from PIL import Image
+
+from palette import BUILD, GEN, ROOT, array, classify, color_table, file, rgb555, tilebytes
+
+ART = ROOT / "art/vecna"
+OUT = BUILD / "vecna"
+OUT.mkdir(exist_ok=True)
+ASE = os.environ.get("ASEPRITE", "/Applications/Aseprite.app/Contents/MacOS/aseprite")
+NAMES = ("shelter", "school", "playground", "outlook", "ladder", "mine",
+         "spyglass", "school_view", "wheel_view", "rim_view")
+FRAMES = (2, 3, 5, 4, 1, 1, 8, 3, 5, 4)
+# Chapter 4 uses banks 111–117. These plates share the available space
+# immediately after the cemetery timeline, within the 2 MiB cartridge.
+BANKS = (48, 49, 50, 51, 49, 50, 48, 51, 52, 52)
+
+
+def export(name, count, w, h):
+    png = OUT / (name + ".png")
+    subprocess.run([ASE, "-b", str(ART / (name + ".aseprite")),
+                    "--sheet", str(png), "--sheet-columns", "1",
+                    "--data", str(OUT / (name + ".json")), "--format", "json-array"],
+                   check=True)
+    im = Image.open(png).convert("RGBA")
+    if im.size != (w, h*count):
+        raise ValueError(f"{name} requires {count} cels at {w}×{h}")
+    return [im.crop((0, i*h, w, (i+1)*h)) for i in range(count)]
+
+
+def pack_plate(name, frames, bank):
+    # The last sixteen pixels belong to the shared cartridge lettering.
+    frames = [im.crop((0, 0, 160, 128)) for im in frames]
+    tiles, colors = classify(frames, reserve_ui=True)
+    patterns = {}
+    ids = bytearray()
+    attrs = bytearray()
+    maps = bytearray()
+    native = Image.new("RGB", (160, 128*len(frames)))
+    for i, (tile, attr) in enumerate(tiles):
+        slot = patterns.setdefault(tile, len(patterns))
+        ids.append(slot & 255)
+        attrs.append(attr | (8 if slot >= 256 else 0))
+        planes = np.unpackbits(np.frombuffer(tile, np.uint8)).reshape(8, 2, 8)
+        preview = np.asarray(colors[attr],dtype=np.uint8) & 248
+        pixels = preview[planes[:, 0] + 2*planes[:, 1]]
+        native.paste(Image.fromarray(pixels), ((i%20)*8, (i//20)*8))
+        if len(ids) == 320:
+            maps.extend(ids+attrs)
+            ids.clear()
+            attrs.clear()
+    native.save(OUT / (name + "-lcd.png"))
+    if len(patterns) > 256+208 or len(patterns)*16+len(maps)+64 > 0x4000:
+        raise ValueError(f"{name} exceeds the CGB pattern or ROM bank budget")
+    # Sprites occupy unsigned tiles below 128. BG patterns stay in the signed
+    # region, with bank 1 tiles 208 upward reserved for the cartridge font.
+    key = "vecna_" + name
+    file(bank,key,
+         array(key+"_patterns", b"".join(patterns)) + array(key+"_maps",maps)
+         + array(key+"_colors", (rgb555(c) for row in colors for c in row),"uint16_t"))
+    return key, len(patterns), len(patterns)*16+len(maps)+64
+
+
+def pack_holly():
+    blocks = []
+    for im in export("holly",4,16,24):
+        canvas = np.asarray(im)
+        colors = color_table((0x278eb5, 0xa0d0e8, 0xe4c345))
+        matches = (canvas[:, :, :3, None] == colors.T[None, None, :, :]).all(axis=2)
+        visible = canvas[:, :, 3] > 0
+        if not matches[visible].any(axis=1).all():
+            raise ValueError("Holly must use Max's shared object palette 4")
+        indices = np.where(visible, matches.argmax(axis=2)+1, 0)
+        blocks.extend(tilebytes(indices[y:y+8, x:x+8]) for y in (0,8,16) for x in (0,8))
+    return array("holly_tiles", b"".join(blocks))
+
+
+if __name__ == "__main__":
+    registry = '#pragma bank 107\n#include "vecna.h"\nBANKREF(holly_tiles)\n' + pack_holly()
+    entries = []
+    bank_bytes = {}
+    for name, count, bank in zip(NAMES, FRAMES, BANKS, strict=True):
+        key, patterns, size = pack_plate(name, export(name, count, 160, 144), bank)
+        bank_bytes[bank] = bank_bytes.get(bank, 0) + size
+        if bank_bytes[bank] > 0x4000:
+            raise ValueError(f"Chapter 5 graphics exceed ROM bank {bank}")
+        registry += f"extern const uint8_t {key}_patterns[], {key}_maps[];\n"
+        registry += f"extern const uint16_t {key}_colors[];\n"
+        entries.append(f"    {{{key}_patterns, {key}_maps, {key}_colors, {patterns}, {bank}}}")
+    registry += "const MemoryPlate vecna_plates[]={\n" + ",\n".join(entries) + "\n};\n"
+    (GEN/"vecna_plates.c").write_text(registry)
+    print("Packed ten Vecna plates and Holly's actor cels.")

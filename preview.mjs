@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const project = fileURLToPath(new URL("./", import.meta.url));
 const templates = path.join(project, "web");
 const romPath = JSON.parse(await readFile(path.join(templates, "gbstudio.json"), "utf8")).rom;
-const cartridge = process.argv[2] || path.join(project, "build/Mad Max - Chapters 1 and 2.gbc");
+const cartridge = process.argv[2] || path.join(project, "build/Mad Max.gbc");
 const rom = await readFile(cartridge);
 const cache = path.join(homedir(), ".codex/plugins/cache/openai-curated-remote/modretro-chromatic");
 const installed = process.env.MODRETRO_PLUGIN_ROOT || path.join(cache,

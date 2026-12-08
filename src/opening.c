@@ -8,15 +8,21 @@ static const char *const tracks[TRACK_COUNT] = {
     "MAD MAX", "MAX'S MIND", "PIGGY BACK", "FIRST RUN", "VECNA'S MIND", "FINAL RUN"
 };
 static const char *const headings[] = {
-    "", "", "NEW GAME", "CONTINUE", "CONTINUE", "TRACK LIST", "END OF SIDE", "ERASE TAPE"
+    "", "", "NEW GAME", "CONTINUE", "CONTINUE", "TRACK LIST", "TAPE COMPLETE", "ERASE TAPE", "DEVELOPER", "TRACK LIST"
 };
 uint8_t opening_page, opening_cursor;
-static uint8_t last_keys;
+static uint8_t last_keys, direct_list;
 
 static const SaveGame *selected_save(void) { return &saves[active_slot]; }
 static uint8_t next_track(void) { return selected_save()->cleared + 1; }
-static uint8_t playable(uint8_t track) {
-    return track <= PLAYABLE_TRACKS && track <= next_track();
+static uint8_t built(uint8_t track) {return track>=1 && track<=TRACK_COUNT;}
+static uint8_t cleared(uint8_t track) {return !dev_mode && track < next_track();}
+static uint8_t playable(uint8_t track) {return built(track) && (dev_mode || track<=next_track());}
+static uint8_t resume_track(void) {uint8_t t=next_track();return built(t)?t:0;}
+static uint8_t track_cursor(void) {
+    uint8_t track = TRACK_COUNT;
+    while (track > 1 && !playable(track)) --track;
+    return track - 1;
 }
 
 /* Every text cell uses the same 1bpp ink inside a native CGB tile. Updating the
@@ -35,9 +41,9 @@ static void choice(uint8_t index) {
     char track_label[] = "00                ";
     switch (opening_page) {
     case MAIN_MENU:
-        x = 3; width = 14; y = 12 + 2*index;
-        label = index ? "CONTINUE" : "NEW GAME";
-        enabled = !index || saves[0].occupied || saves[1].occupied;
+        x = 3; width = 14; y = 12 + index;
+        label = index==2 ? "TRACK LIST" : index ? "CONTINUE" : "NEW GAME";
+        enabled = index!=1 || saves[0].occupied || saves[1].occupied;
         break;
     case NEW_SLOT: case CONTINUE_SLOT:
         y = 5 + 5*index; label = index ? "SLOT 2" : "SLOT 1";
@@ -45,18 +51,18 @@ static void choice(uint8_t index) {
         break;
     case SLOT_MENU:
         y = 8 + 3*index;
-        label = index ? "TRACK LIST" : (next_track() > PLAYABLE_TRACKS ? "END OF SIDE" : "RESUME");
+        label = index ? "TRACK LIST" : (resume_track() ? "RESUME" : "TAPE COMPLETE");
         break;
     case ERASE_SLOT:
         y = 9 + 3*index; label = index ? "ERASE SLOT" : "KEEP SAVE";
         break;
-    case TRACK_LIST: {
+    case TRACK_PREVIEW: case DEV_TRACKS: case TRACK_LIST: {
         uint8_t track = index + 1;
-        y = 4 + 2*index; enabled = playable(track);
+        y = 4 + 2*index; enabled = opening_page==TRACK_PREVIEW ? track==1 : playable(track);
         track_label[1] = '0' + track;
         memcpy(track_label + 3, tracks[index], strlen(tracks[index]));
-        track_label[16] = track > PLAYABLE_TRACKS ? '-' :
-                          !enabled ? '#' : track < next_track() ? '*' : ' ';
+        track_label[16] = !built(track) ? '-' :
+                          !enabled ? '#' : cleared(track) ? '*' : ' ';
         track_label[17] = 0; label = track_label;
         break;
     }
@@ -69,7 +75,7 @@ static void choice(uint8_t index) {
     char row[19];
     memset(row, ' ', width); row[width] = 0;
     row[0] = selected ? '>' : ' ';
-    uint8_t offset = opening_page == TRACK_LIST ? 1 : (opening_page == MAIN_MENU ? 3 : 2);
+    uint8_t offset = (opening_page == TRACK_LIST || opening_page==DEV_TRACKS || opening_page==TRACK_PREVIEW) ? 1 : (opening_page == MAIN_MENU ? 3 : 2);
     memcpy(row + offset, label, strlen(label));
     print_at(x, y, width, palette, row);
 }
@@ -77,8 +83,8 @@ static void choice(uint8_t index) {
 static const char *summary(uint8_t slot) {
     const SaveGame *s = &saves[slot];
     if (!s->occupied) return "EMPTY";
-    if (s->cleared >= PLAYABLE_TRACKS) return "02 / COMPLETE";
-    return s->cleared ? "02 / MAX'S MIND" : "01 / MAD MAX";
+    static const char *const progress[7]={"01 / MAD MAX","02 / MAX'S MIND","03 / PIGGY BACK","04 / FIRST RUN","05 / VECNA'S MIND","06 / FINAL RUN","06 / COMPLETE"};
+    return progress[s->cleared<=6?s->cleared:0];
 }
 
 static void footer(void) {
@@ -89,11 +95,12 @@ static void footer(void) {
         message = saves[opening_cursor].occupied ? "A MANAGE    B BACK" : "A START     B BACK"; break;
     case CONTINUE_SLOT:
         message = saves[opening_cursor].occupied ? "A OPEN      B BACK" : "EMPTY       B BACK"; break;
-    case TRACK_LIST: {
+    case TRACK_PREVIEW: case DEV_TRACKS: case TRACK_LIST: {
         uint8_t track = opening_cursor + 1;
-        if (track > PLAYABLE_TRACKS) message = "COMING SOON B BACK";
+        if (opening_page==TRACK_PREVIEW) message=track==1 ? "A NEW GAME  B BACK" : "LOCKED      B BACK";
         else if (!playable(track)) message = "LOCKED      B BACK";
-        else if (track < next_track()) message = "A REPLAY    B BACK";
+        else if (opening_page==DEV_TRACKS) message="A TEST  NO SAVES";
+        else if (cleared(track)) message = "A REPLAY    B BACK";
         else message = "A PLAY      B BACK";
         break;
     }
@@ -105,17 +112,20 @@ static void footer(void) {
 }
 
 static uint8_t choice_count(void) {
-    if (opening_page == TRACK_LIST) return TRACK_COUNT;
+    if (opening_page==MAIN_MENU) return 3;
+    if (opening_page==TRACK_LIST || opening_page==DEV_TRACKS || opening_page==TRACK_PREVIEW) return TRACK_COUNT;
     return opening_page == BUILD_END ? 1 : 2;
 }
 
 static void open_page(uint8_t page, uint8_t cursor) {
     opening_page = page; opening_cursor = cursor;
-    if (page == MAIN_MENU) opening_background(title_shots, title_pal);
+    if (page == MAIN_MENU) {
+        opening_background(title_shots, title_pal);
+    }
     else {
         opening_background(liner_shots, liner_pal);
         print_at(2,1,13,PAPER,headings[page]);
-        if (page >= SLOT_MENU) print_at(16,1,2,PAPER,active_slot ? "S2" : "S1");
+        if (page >= SLOT_MENU && page!=DEV_TRACKS && page!=TRACK_PREVIEW) print_at(16,1,2,PAPER,active_slot ? "S2" : "S1");
         if (page == NEW_SLOT || page == CONTINUE_SLOT) {
             for (uint8_t i = 0; i < SAVE_SLOTS; ++i) print_at(3,7+5*i,15,PAPER,summary(i));
         } else if (page == SLOT_MENU) {
@@ -124,10 +134,8 @@ static void open_page(uint8_t page, uint8_t cursor) {
             print_at(2,4,16,PAPER,active_slot ? "ERASE SLOT 2?" : "ERASE SLOT 1?");
             print_at(2,6,17,PAPER,"LOSE ALL PROGRESS");
         } else if (page == BUILD_END) {
-            print_at(2,4,16,PAPER,"CHAPTER 2 CLEAR");
-            print_at(2,7,16,PAPER,"THIS BUILD ENDS");
-            print_at(2,8,16,PAPER,"AFTER TRACK 02.");
-            print_at(2,10,17,PAPER,"03-06 COMING SOON");
+            print_at(2,4,16,PAPER,"FINAL RUN CLEAR");
+            print_at(2,8,17,PAPER,"MAX REACHED LUCAS");
         }
     }
     for (uint8_t i = 0; i < choice_count(); ++i) choice(i);
@@ -148,8 +156,10 @@ void opening_dedication(void) BANKED {
 static void back(void) {
     switch (opening_page) {
     case NEW_SLOT: open_page(MAIN_MENU,0); break;
-    case CONTINUE_SLOT: open_page(MAIN_MENU,1); break;
+    case CONTINUE_SLOT: open_page(MAIN_MENU,direct_list?2:1); break;
+    case TRACK_PREVIEW: open_page(MAIN_MENU,2); break;
     case SLOT_MENU: open_page(CONTINUE_SLOT,active_slot); break;
+    case DEV_TRACKS: dev_mode=0; active_slot=0; open_page(MAIN_MENU,0); break;
     case TRACK_LIST: open_page(SLOT_MENU,1); break;
     case BUILD_END: open_page(MAIN_MENU,1); break;
     case ERASE_SLOT: open_page(NEW_SLOT,active_slot); break;
@@ -159,7 +169,10 @@ static void back(void) {
 static uint8_t choose(void) {
     switch (opening_page) {
     case MAIN_MENU:
+        direct_list=opening_cursor==2;
+        if (direct_list && !saves[0].occupied && !saves[1].occupied) {open_page(TRACK_PREVIEW,0);break;}
         if (opening_cursor) {
+            if (!saves[0].occupied && !saves[1].occupied) break;
             uint8_t slot = saves[active_slot].occupied ? active_slot : (saves[1].occupied ? 1 : 0);
             open_page(CONTINUE_SLOT,slot);
         } else open_page(NEW_SLOT,saves[0].occupied && !saves[1].occupied);
@@ -169,18 +182,21 @@ static uint8_t choose(void) {
         active_slot = opening_cursor; open_page(ERASE_SLOT,0); break;
     case CONTINUE_SLOT:
         if (saves[opening_cursor].occupied) {
-            active_slot = opening_cursor; open_page(SLOT_MENU,0);
+            active_slot = opening_cursor; if (direct_list) open_page(TRACK_LIST,track_cursor()); else open_page(SLOT_MENU,0);
         }
         break;
     case SLOT_MENU:
-        if (opening_cursor) open_page(TRACK_LIST,next_track() > PLAYABLE_TRACKS ? PLAYABLE_TRACKS-1 : next_track()-1);
-        else if (next_track() > PLAYABLE_TRACKS) open_page(BUILD_END,0);
-        else return next_track();
+        if (opening_cursor) open_page(TRACK_LIST,track_cursor());
+        else if (!resume_track()) open_page(BUILD_END,0);
+        else {campaign_resume=1; return resume_track();}
         break;
-    case TRACK_LIST:
-        if (playable(opening_cursor+1)) return opening_cursor+1;
+    case TRACK_PREVIEW:
+        if (!opening_cursor) open_page(NEW_SLOT,0);
         break;
-    case BUILD_END: open_page(TRACK_LIST,PLAYABLE_TRACKS-1); break;
+    case DEV_TRACKS: case TRACK_LIST:
+        if (playable(opening_cursor+1)) { if (opening_page==DEV_TRACKS) dev_slot(opening_cursor+1); return opening_cursor+1; }
+        break;
+    case BUILD_END: open_page(TRACK_LIST,track_cursor()); break;
     case ERASE_SLOT:
         if (opening_cursor) save_erase(active_slot);
         open_page(NEW_SLOT,active_slot); break;
@@ -189,16 +205,19 @@ static uint8_t choose(void) {
 }
 
 uint8_t opening_menu(uint8_t first_page) BANKED {
-    mind_face=0; silence();
+    mind_face=0; silence(); campaign_resume=0;
+    if (dev_mode) {active_slot=0;dev_mode=0;first_page=MAIN_MENU;}
     uint8_t cursor=0;
     if (first_page==MAIN_MENU) cursor=saves[0].occupied || saves[1].occupied;
-    if (first_page==TRACK_LIST) cursor=next_track()>PLAYABLE_TRACKS ? PLAYABLE_TRACKS-1 : next_track()-1;
+    if (first_page==TRACK_LIST) cursor=track_cursor();
     open_page(first_page,cursor);
     for (;;) {
         vsync();
         uint8_t keys=joypad(), hit=keys & ~last_keys;
         last_keys=keys;
-        if (hit & J_B) back();
+        if (opening_page==MAIN_MENU && (keys&(J_START|J_SELECT))==(J_START|J_SELECT) && (hit&(J_START|J_SELECT))) {
+            dev_slot(1); open_page(DEV_TRACKS,0);
+        } else if (hit & J_B) back();
         else if (hit & (J_A | J_START)) {
             uint8_t track=choose();
             if (track) { chime(5); return track; }

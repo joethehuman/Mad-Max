@@ -10,7 +10,8 @@ void mind_sound(uint8_t cue) BANKED {
     switch(cue){
     case 0:grit(0x25,0x41);pulse(9,0x52);break; // tape key
     case 1:pulse(3,0x82);grit(0x56,0x53);break; // ball
-    case 2:grit(0x68,0xa3);break; // pipe
+    case 2:pulse(9,0x72);grit(0x48,0xa2);break; // struck plate and Lucas's answer
+    case 9:pulse(2,0x92);grit(0x68,0xa3);break; // clock's hollow imitation
     case 3:chime(8);break;
     case 4:grit(0x74,0xb3);pulse(1,0xa3);break;
     case 5:chime(4);break;
@@ -26,8 +27,8 @@ void mind_music(void) BANKED {
     if(busy)--busy;
     if(cooldown){--cooldown;return;}
     uint8_t skating=mind_room>=SPLICE&&mind_room<=ROOF;
-    cooldown=skating?10:mind_room==CONTACT?17:21;
-    uint8_t n=(mind_room==CONTACT||mind_modal==3?friends:skating?run:lost)[phase&15];
+    cooldown=skating?10:21;
+    uint8_t n=(mind_modal==3?friends:skating?run:lost)[phase&15];
     if(n&&!busy && (mind_room!=CLOCK || !mind_knocks))pulse(n,skating?0x42:0x33);
     ++phase;
 }

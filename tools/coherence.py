@@ -35,8 +35,15 @@ class Coherence:
         sx=items[0][1]-8-parts[0][0]+ax;sy=items[0][0]-16-parts[0][1]+ay
         for j,((px,py,p),(y,x,t,flags)) in enumerate(zip(parts,items,strict=True)):
             assert (y,x,t,flags)==(sy+16+py-ay,sx+8+px-ax,base+j,p),('mixed object placement',g.frame_count,j)
-        assert abs(sx-(world-camera))<=2 and (not ground or 64<=sy<=120),(g.frame_count,pose,sx,sy,world,camera)
-        if ground and pose not in (47,48):assert abs(sy-(120-rise_at(world)))<=1,('ground contact',pose,sy)
+        # world_x can already be advanced while the queued camera still belongs
+        # to the previous frame. The actual on-screen follow anchor stays at 54.
+        assert abs(camera-max(0,world-54))<=3,(g.frame_count,world,camera)
+        assert abs(sx-min(world,54))<=2 and (not ground or 64<=sy<=132),(g.frame_count,pose,sx,sy,world,camera)
+        if ground and pose not in (47,48):
+            # Only the signed downtown fork has a second ground plane.
+            feet=120-rise_at(world)
+            maximum=feet+12 if 3520<=world<=3658 else feet
+            assert feet-1<=sy<=maximum+1,('ground contact',pose,sy,world)
         if self.previous is not None:self.anchor_step=max(self.anchor_step,abs(sx-self.previous[1]))
         regs=g.memory[0xff43]
         if self.previous_camera is not None:

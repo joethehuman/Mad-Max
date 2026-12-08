@@ -460,13 +460,33 @@ local function crossing(x,w)
  shape(x+w+12,81,{-5,0,0,-4,5,0,0,4},gold)
  shape(x+w+12,81,{-3,1,-1,-1,1,-1,3,1},ink)
 end
+local function roadworks(x,w)
+ -- The lower strip opens before the sawhorse and joins the wheel line beyond it.
+ shape(x,120,{-72,-1,-52,-1,-28,7,w+4,7,w+26,-1,w+42,-1,w+14,13,-33,13,-58,3,-72,2},seam)
+ ln(x-71,122,x-56,122,ink,2);ln(x-71,122,x-56,122,gold)
+ ln(x-56,122,x-32,132,ink,2);ln(x-32,132,x+w+12,132,ink,2)
+ ln(x-56,122,x-32,132,gold);ln(x-32,132,x+w+12,132,gold)
+ ln(x+w+12,132,x+w+37,120,ink,2);ln(x+w+12,132,x+w+37,120,gold)
+ for _,dx in ipairs({-50,-31,w+7}) do
+  local y=dx==-50 and 125 or 129
+  ln(x+dx-3,y-1,x+dx+2,y,ink,2);ln(x+dx+2,y,x+dx-1,y+2,ink)
+ end
+ for _,dx in ipairs({3,w-6}) do
+  ln(x+dx+2,99,x+dx-2,119,ink,3);ln(x+dx+2,102,x+dx+6,118,shade,2)
+  box(x+dx-3,118,x+dx+1,120,ink)
+ end
+ box(x,96,x+w-1,106,ink);box(x+1,97,x+w-2,104,gold)
+ for dx=6,w-4,9 do ln(x+dx,97,x+dx-5,104,ink,3) end
+ box(x+4,92,x+8,95,ink);box(x+5,90,x+7,93,gold)
+end
 for _,m in ipairs(marks) do
  local x,k,w=table.unpack(m)
- if k=="cross" then crossing(x,w)
+ if k=="block" then roadworks(x,w)
+ elseif k=="cross" then crossing(x,w)
  elseif k=="flag" then lowflags(x,w);duckmark(x-14)
  elseif k=="branch" then limb(x,w);duckmark(x-14)
- elseif k=="log" then timber(x,w);takeoff(x-18)
- else drain(x,w);takeoff(x-18) end
+ elseif k=="log" then timber(x,w);takeoff(x-(w>32 and 18 or 10))
+ else drain(x,w);takeoff(x-(w>32 and 18 or 10)) end
 end
 arch(false)
 sprite:saveAs(root.."/art/Hawkins.aseprite")

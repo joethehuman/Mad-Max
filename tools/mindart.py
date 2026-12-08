@@ -15,7 +15,20 @@ for (name,patches),path in zip(rooms.items(),[next(art.glob(f'{i:02d} *.aseprite
     png=out/(name+'.png')
     subprocess.run([ase,'-b',str(path),'--sheet',str(png),'--sheet-columns','1','--data',str(out/(name+'.json')),'--format','json-array'],check=True)
     im=Image.open(png).convert('RGB');w=im.width;frames=[im.crop((0,i*128,w,(i+1)*128)) for i in range(im.height//128)]
-    tiles,pals=classify(frames,palette_count=7)
+    tiles,pals=classify(frames,palette_count=6 if name=='gym' else 7)
+    if name=='gym':
+        # Keep the ball inks and its two backdrop colors exact in every bounce cel.
+        court=color_table([0x221c30,0x563447,0xff922c,0xffcd73])
+        pals.append(court)
+        cols=w//8
+        for f,frame in enumerate(frames):
+            pixels=np.asarray(frame)
+            for row in range(11,15):
+                for col in (13,14):
+                    patch=pixels[row*8:row*8+8,col*8:col*8+8]
+                    match=(patch[:,:,None,:]==court[None,None,:,:]).all(axis=3)
+                    assert match.any(axis=2).all(),(f,col,row,'off-palette ball tile')
+                    tiles[(f*16+row)*cols+col]=(tilebytes(match.argmax(axis=2)),6)
     pals.append(color_table([0x222537,0x727d87,0xf0b167,0xfce5ba]))
     registry+=array(name+'_pal',[rgb555(c) for p in pals for c in p],'uint16_t')
     cols=w//8;n=cols*16

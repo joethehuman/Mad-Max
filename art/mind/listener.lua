@@ -25,7 +25,20 @@ for f=1,5 do
   ".irri......ii.ci","..icri..iicciici",".iircciicciiccci","iirrrrcirriiiiic",
   ".iirrcririciiaai","..iiirrrrriccici","....iirririiiii.","....iriirrii...."
  },false)
- if f==5 then ln(15,9,19,8,copper);ln(16,12,18,12,amber) end
+ -- Copper rims keep the wing tips readable as they pass dark rafters.
+ for _,x in ipairs({0,16}) do
+  for y=0,7 do
+   for col=0,7 do
+    local xx=x+(x==0 and col or 7-col)
+    local c=img:getPixel(xx,y)
+    if c==red or c==copper or c==ink then
+     if y%2==0 then pt(xx,y,copper) end
+     break
+    end
+   end
+  end
+ end
+ if f==5 then ln(15,9,19,8,copper);ln(16,12,18,12,amber);pt(19,11,amber) end
  stamp(4,16,{
   "...ir..iri.ii...","..ir...ir...ri..",f==3 and ".ir....ir..ci..." or ".ir...ir.....c..",
   "ir....ir........","c....c.........."

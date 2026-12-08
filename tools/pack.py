@@ -132,8 +132,11 @@ for stale in GEN.glob('rise*.c'):
     if suffix.isdecimal() and int(suffix) >= len(rise):
         stale.unlink()
 records = []
+# The unlit apex and its three very small lightning / return deltas share
+# bank 47. The complete campaign uses the following banks for other scenes.
+assert len(rise)==26 and sum(len(data) for _,data in rise[22:]) <= 0x4000, 'cemetery apex bank overflow'
 for index, (ticks, data) in enumerate(rise):
-    key, bank = f'rise{index}', 25+index
+    key, bank = f'rise{index}', 25+min(index,22)
     file(bank,key,array(key,data))
     registry += f'extern const uint8_t {key}[];\n'
     records.append(f'{{{bank},{ticks},{key}}}')
