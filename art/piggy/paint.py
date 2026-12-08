@@ -37,9 +37,9 @@ PALETTES = {
               '#101221 #36274e #715086 #b27ca9', '#101221 #36284d #ab5f95 #ffd09c',
               '#101221 #362343 #762e53 #c15d72', '#101221 #3e3547 #6d5774 #c18e9f',
               '#101221 #263e42 #4f8781 #a7d5bd'],
-    'ballroom': ['#101221 #241d3b #3c2b50 #614877', '#101221 #352545 #725178 #c287ad',
-                 '#101221 #322950 #605078 #9081b3', '#101221 #40305b #af6399 #ffca93',
-                 '#101221 #3d223c #8e4169 #df728b', '#101221 #3c2a4b #78536d #a67a90',
+    'ballroom': ['#101221 #252740 #3a3d59 #596583', '#101221 #352545 #725178 #c287ad',
+                 '#101221 #252940 #4e526d #9aaacf', '#101221 #252740 #725543 #e0bc91',
+                 '#101221 #3d223c #8e4169 #df728b', '#101221 #3c2a4b #78536d #806958',
                  '#101221 #3e3154 #806c9a #d6acd4'],
     'storm': ['#101221 #361c34 #652842 #994451', '#101221 #461a35 #8a364a #c9515b',
               '#101221 #392539 #634051 #8a6472', '#101221 #51243b #ac4252 #ffb589',
@@ -281,16 +281,24 @@ def root(s,x):
 def ballroom(s):
     s.zone(0,0,160,144,0)
     s.rect((0,0,159,143),1)
-    s.rect((0,0,159,23),0)
-    for x in range(0,160,32):
-        s.line([(x,4),(x+16,20),(x+32,4)],1)
-        s.line([(x+3,5),(x+16,17),(x+29,5)],2)
-        s.line([(x,40),(x,115)],2)
+    s.rect((0,0,159,15),0)
+    # Quiet converging roof beams instead of the repeated bright chevrons.
+    for verts in (((0,4),(33,17)), ((32,1),(57,17)), ((67,0),(75,17)),
+                  ((107,0),(99,17)), ((151,2),(121,17)), ((159,7),(139,17))):
+        s.line(verts,2)
+    s.line([(0,17),(159,17)],0)
+    s.line([(0,19),(159,19)],2)
+    s.line([(0,24),(159,24)],0)
+    s.line([(0,80),(159,80)],0)
+    # A low wall seam, pushed out from behind the characters' faces.
+    for x in (14,45,98,148):
+        s.line([(x,81),(x,89)],0)
     s.zone(0,64,128,48,2)
     for x in range(0,128,16):
         s.rect((x,91,x+15,103),1)
         s.line([(x,91),(x+15,91)],2)
         s.line([(x+2,103),(x+1,110)],2)
+
     s.zone(0,104,160,40,5)
     s.rect((0,109,159,143),1)
     s.line([(0,109),(159,109)],2)
@@ -300,29 +308,70 @@ def ballroom(s):
             s.poly([(x+16,119),(x+31,119),(x+38,127),(x+18,127)],2)
         s.line([(x,110),(x+3,118),(x+6,128)],0)
     s.line([(0,118),(159,118)],0)
+    # The same gym's half-court circle, seen flatter at the side-on camera.
+    # It is paint, not a platform: no mark at the collision/foot line.
+    s.line([(44,112),(46,110),(52,108),(61,107),(86,107),(96,108),
+            (103,110),(107,112),(103,114),(97,115),(85,116),(61,116),
+            (52,115),(46,114),(44,112)],3)
+
     s.layer('Dance decorations')
-    s.zone(0,24,160,32,3)
-    s.sign('SNOW BALL',77,37,3)
-    s.line([(0,24),(27,54),(48,58),(77,60),(109,58),(133,52),(159,24)],2)
-    for x,y in ((6,29),(17,41),(27,52),(44,56),(61,58),(84,59),(103,57),(122,54),(142,40),(153,30)):
-        s.draw.ellipse((x-2,y-3,x+2,y+4),fill=2)
-        s.draw.point((x-1,y-1),3)
-        s.draw.point((x,y+5),3)
-    for x,y in ((10,70),(17,76),(35,73),(55,72),(76,79),(95,70),(120,77)):
-        s.line([(x-2,y),(x+2,y)],2)
-        s.line([(x,y-2),(x,y+2)],3)
+    s.zone(0,24,160,16,3)
+    s.line([(2,25),(20,28),(41,29),(57,30),(75,31),(101,30),(131,27),(159,24)],2)
+    # A handful of string lights, not a second bright horizontal border.
+    for x,y in ((17,28),(39,29),(54,31),(103,30),(122,29),(141,26)):
+        s.draw.point((x,y+1),3)
+    s.sign('SNOW BALL',80,33,3)
+    s.zone(64,8,32,16,2)
+    s.line([(79,6),(79,8)],2)
+    # A tiny round, faceted ball of mirror glass, not a new spotlight.
+    for y,row in enumerate((
+        '....000000....',
+        '..0033322200..',
+        '.032232222210.',
+        '03233323212110',
+        '03222222222110',
+        '02323232221110',
+        '02222222221110',
+        '02232212212110',
+        '02221212211110',
+        '01221212111110',
+        '.011111111110.',
+        '..0011111100..',
+        '....000000....',
+    ),9):
+        for x,v in enumerate(row,73):
+            if v!='.':s.draw.point((x,y),int(v))
+
+    # The Snow Ball film's three cool paper stars. The gap on the right keeps
+    # the hanging Max pose and Vecna's tells clear, with no competing pink bulbs.
+    for x,y,r in ((28,47,7),(57,53,5),(105,47,6)):
+        s.zone(x-r,40,r*2+1,24,2)
+        s.line([(x,38),(x,y-r)],2)
+        s.line([(x-r,y),(x+r,y)],3)
+        s.line([(x,y-r),(x,y+r)],3)
+        s.line([(x-r+2,y-1),(x-r+4,y),(x-r+2,y+1)],2)
+        s.line([(x+r-2,y-1),(x+r-4,y),(x+r-2,y+1)],2)
+        s.line([(x-1,y-r+2),(x,y-r+4),(x+1,y-r+2)],2)
+        s.line([(x-1,y+r-2),(x,y+r-4),(x+1,y+r-2)],2)
+        for j in (-1,1):
+            for k in (-1,1):
+                s.line([(x+j*2,y+k*2),(x+j*(r-2),y+k*(r-2))],2)
+                s.draw.point((x+j*(r-2),y+k*(r-2)),3)
+        s.draw.point((x,y),2)
+
+    # Dim backboard reappears on axis from the establishing shot. The lines
+    # share a wall ink, not the brighter action/foreground palette.
+    s.rect((73,60,88,67),2)
+    s.rect((74,61,87,66),1)
+    s.line([(78,65),(78,63),(83,63),(83,65)],2)
+    s.line([(76,67),(85,67)],2)
+    s.line([(77,68),(79,72),(82,72),(84,68)],2)
+
     s.zone(0,80,32,32,1)
     s.rect((5,87,22,107),0)
     s.rect((7,88,20,104),2)
     s.draw.ellipse((9,91,18,100),fill=1,outline=3)
     s.draw.point((12,94),3)
-    s.zone(48,16,56,16,6)
-    s.draw.ellipse((69,17,88,35),fill=2,outline=3)
-    for y in (21,25,29):
-        s.line([(72,y),(85,y)],1)
-    for x in (75,80,84):
-        s.line([(x,20),(x,30)],1)
-    s.draw.point((76,23),3)
 
 def storm(s):
     w=s.width
