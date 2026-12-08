@@ -546,8 +546,8 @@ static const char *first_caption(void) {
     if(paused) return "START RESUME";
     if(failure)return "A  TRY AGAIN";
     if(storm_done)return "A  TRACK LIST";
-    if(pig_intro)return "MAX?";
-    if(pig_outro)return "ELEVEN: MAX, RUN!";
+    if(pig_intro)return "ELEVEN: MAX?";
+    if(pig_outro)return "ELEVEN: MAX. RUN!";
     if(message_time) {
         static const char *const messages[]={
             "", "THE LUNGE HIT", "DEBRIS HIT", "THE ROOTS HIT", "THE SWEEP HIT", "THE CHAIR HIT",
@@ -597,7 +597,7 @@ static const char *second_caption(void) {
     if(paused) return "B  SAVE AND TITLE";
     if(failure)return reach_gym?"FROM THE GYM DOORS":"FROM THE LAST DOOR";
     if(storm_done)return "FIRST RUN CONTINUES";
-    if(pig_intro)return "I CAN HEAR HER.";
+    if(pig_intro)return "INSIDE THE GYM.";
     if(pig_outro)return "  ";
     if(message_time) {
         static const char *const fixes[]={
@@ -640,7 +640,6 @@ uint8_t piggy_play(uint8_t entry) BANKED {
     pig_health=FULL_HEALTH; pig_beat=paused=pig_healed=0;
     uint8_t starting_room;
     if (entry==PIG_FIRST_RUN) starting_room=FIRST_RUN;
-    else if(pig_intro) starting_room=BALLROOM;
     else if(reach_gym) starting_room=LOBBY;
     else starting_room=HALL;
     enter(starting_room,starting_room==LOBBY?99:24);
@@ -651,7 +650,8 @@ uint8_t piggy_play(uint8_t entry) BANKED {
         last=j;
         if(pig_intro) {
             if((room_frames>75 && (e&(J_A|J_START))) || room_frames>=216){
-                pig_intro=0;enter(HALL,24);continue;
+                /* Same footing and camera: the player takes over Eleven where she listens. */
+                pig_intro=0;room_frames=0;continue;
             }
             ++room_frames; ++pig_beat;
         } else if(pig_outro) {
@@ -698,7 +698,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             camera_follow();
             pig_score();
         }
-        const char *labels[]={pig_intro?"THE SNOW BALL":room_names[pig_room],first_caption(),second_caption()};
+        const char *labels[]={room_names[pig_room],first_caption(),second_caption()};
         for(uint8_t i=0;i<3;++i){
             if(captions[i]==labels[i])continue;
             captions[i]=labels[i];
