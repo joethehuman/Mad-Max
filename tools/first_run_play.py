@@ -1,4 +1,4 @@
-"""Replay First Run through the real tape menus using only joypad input."""
+"""Replay the standalone Chapter 4 review cartridge using only joypad input."""
 import argparse
 from binascii import crc_hqx
 from hashlib import sha256
@@ -214,12 +214,18 @@ def play(run, path, shots, faults=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--rom', type=Path, default=ROM)
+    parser.add_argument('--rom', type=Path, default=ROM,
+                        help='Standalone Chapter 4 review ROM with adjacent matching .noi')
     parser.add_argument('--out', type=Path, default=ROOT / 'build/replays/first-run')
     parser.add_argument('--case', choices=('upper', 'lower', 'recovery'))
     args = parser.parse_args()
-    symbols = {m[1]: int(m[2], 16) for m in re.finditer(
-        r'DEF _(\w+) 0x(\w+)', ROM.with_suffix('.noi').read_text())}
+    try:
+        symbols = {m[1]: int(m[2], 16) for m in re.finditer(
+            r'DEF _(\w+) 0x(\w+)', args.rom.with_suffix('.noi').read_text())}
+    except OSError as error:
+        parser.error(f'Matching linker symbols are required beside --rom: {error}')
+    if 'campaign_track' in symbols or 'run_state' not in symbols:
+        parser.error('Requires the standalone Chapter 4 review ROM; use gameplay-replay.py for V1.')
     args.out.mkdir(parents=True, exist_ok=True)
     report = {'sha256': sha256(args.rom.read_bytes()).hexdigest(), 'runs': {}}
     battery = completed_tape()
