@@ -7,7 +7,7 @@ A six-chapter *Stranger Things* fan game for Game Boy Color and ModRetro Chromat
 ## The cassette
 
 - **New Game:** choose one of two independent battery-backed tape slots. Replacing a tape requires a separate confirmation; *Keep Save* is the default.
-- **Continue:** choose a tape to resume or replay a chapter. Progress is saved at chapter-specific checkpoints. A cleared track can be replayed without changing the furthest checkpoint.
+- **Continue:** choose a tape to resume or replay a chapter. Progress is saved at chapter-specific checkpoints. Piggy Back saves Eleven’s safe doorway, health and finished encounters; resuming near the Snow Ball returns to the gym door, not a live boss attack. A cleared track can be replayed without changing the furthest checkpoint.
 - **Track List:** all six titles are visible from the start. Chapter 1 is open on a blank tape. Each clear unlocks the next track. After Chapter 6, replay the whole tape in any order.
 - **Developer mode:** on the title, press **Start + Select** together (browser: **Enter + Shift**), then choose any track. This uses a temporary third slot held only in working memory. Checkpoints and clears cannot write either player's battery save.
 
@@ -35,6 +35,8 @@ python tools/gameplay-replay.py . 'build/Mad Max.gbc' /tmp/max-campaign
 python tools/gameplay-replay.py . 'build/Mad Max.gbc' /tmp/max-alternate --alternate-routes
 python tools/gameplay-replay.py . 'build/Mad Max.gbc' /tmp/max-developer --dev-only --expect-title-track-list --last-gap-probe
 python tools/battery-check.py 'build/Mad Max.gbc'
+python tools/piggy-save-check.py 'build/Mad Max.gbc'
+node tools/web-shell-test.cjs 'build/Mad Max.gbc'
 node tools/gameplay-wasm-smoke.cjs . 'build/Mad Max.gbc'
 node tools/chime-browser.cjs 'build/Mad Max.gbc'
 python tools/tapeplay.py  # synthetic late-game battery; checks tape and storm seam

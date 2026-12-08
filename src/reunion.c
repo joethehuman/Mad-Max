@@ -129,6 +129,10 @@ void reunion_play(void) BANKED {
     }
     __critical { remove_VBL(bedside_audio); }
     tape_music_end();
+    /* A master volume of zero is still the quietest gain, not mute.
+       Disconnect the mixer inputs for genuinely silent black and credits. */
+    const uint8_t previous_pan=NR51_REG;
+    NR51_REG=0;
 
     started = sys_time;
     for (uint8_t i = reunion_credit_index; i < reunion_cel_count; ++i) {
@@ -142,4 +146,5 @@ void reunion_play(void) BANKED {
     hold_since(started, reunion_cels[reunion_cel_count - 1].ticks);
     set_bkg_palette(0, 8, reunion_palette + 32u * REUNION_FADE_STEPS);
     NR50_REG = previous_volume;
+    NR51_REG = previous_pan;
 }
