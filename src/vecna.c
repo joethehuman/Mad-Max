@@ -1,0 +1,434 @@
+#pragma bank 107
+#include "vecna.h"
+#include "campaign.h"
+#include "mind.h"
+
+enum { SPYGLASS=VECNA_ROOM_COUNT, DOOR_VIEW, WHEEL_VIEW, RIM_VIEW };
+enum { H_IDLE, H_DOOR, H_BRAKE, H_CLIMB };
+enum { FOOT=120, HOLLY_TILE=72, HOLLY_OAM=32, WHEEL_MATCH=2 };
+
+uint8_t vecna_room, vecna_progress, vecna_stop, vecna_x, vecna_y, vecna_holly_x;
+uint8_t vecna_view, vecna_cel, vecna_feedback;
+static uint8_t walk, holly_y, holly_pose, holly_left, hint_level;
+static uint8_t view_spot, locked, paused, last_keys;
+static const char *message_top, *message_bottom;
+
+void vecna_load_plate(const MemoryPlate *plate, uint8_t cel);
+void vecna_swap_plate(const MemoryPlate *plate, uint8_t from, uint8_t to);
+
+static const uint8_t spawns[VECNA_ROOM_COUNT]={32,19,22,21,76,41};
+static const char *const room_names[VECNA_ROOM_COUNT]={
+    "THE CAVE", "HAWKINS HIGH / 1959", "THE PLAYGROUND",
+    "CAVE OVERLOOKS", "THE SHAFT", "BOTTOM OF THE SHAFT"
+};
+
+static uint8_t near(uint8_t point,uint8_t radius) {
+    return vecna_x+radius >= point && vecna_x <= point+radius;
+}
+
+static uint8_t floor_at(uint8_t x) {
+    if (vecna_room!=VECNA_RIM || x<=42) return FOOT;
+    if (x<50) return FOOT-(x-42);
+    if (x<=105) return 112;
+    if (x<116) return 112-((x-105)*3>>1);
+    return 96;
+}
+
+static void say(const char *top, const char *bottom) {
+    if (top==message_top && bottom==message_bottom) return;
+    message_top=top; message_bottom=bottom;
+    line(0,top); line(1,bottom);
+}
+
+static void feedback(uint8_t frames, const char *top, const char *bottom) {
+    vecna_feedback=frames;
+    say(top,bottom);
+}
+
+static void open_plate(uint8_t plate, uint8_t cel) {
+    DISPLAY_OFF;
+    blanks(); flags(); SPRITES_8x8;
+    mind_map_count=0; mind_mask=0;
+    vecna_load_plate(&vecna_plates[plate],cel);
+    font_load();
+    message_top=message_bottom=0;
+    vecna_cel=cel;
+    move_win(7,128); SHOW_WIN; SHOW_BKG;
+}
+
+static void swap(uint8_t plate, uint8_t cel) {
+    if (cel==vecna_cel) return;
+    vecna_swap_plate(&vecna_plates[plate],vecna_cel,cel);
+    vecna_cel=cel;
+}
+
+static uint8_t overlook(void) {
+    if (near(29,9)) return 1;
+    if (near(77,10)) return 2;
+    if (near(130,10)) return 3;
+    return 0;
+}
+
+static uint8_t at_holly(void) {
+    return near(vecna_holly_x,26);
+}
+
+static void instructions(void) {
+    if (vecna_feedback) return;
+    if (vecna_view) {
+        if (vecna_view==SPYGLASS)
+            say("LEFT / RIGHT  AIM","A CHECK      B BACK");
+        else say("A CHECK      B BACK","SOLID EDGE IS REAL");
+        return;
+    }
+    const char *action=at_holly()?"B  TALK TO HOLLY":"LEFT / RIGHT  WALK";
+    if (vecna_room==VECNA_CAVE) {
+        if (near(75,11)) action="A  HENRY'S SPYGLASS";
+        else if (near(133,12) && (vecna_progress&VECNA_CAVE_OPEN)) action="A  ENTER MEMORY";
+    } else if (vecna_room==VECNA_SCHOOL) {
+        if (vecna_x<12) action="A  BACK TO CAVE";
+        else if (near(19,8)) action="A  CLASSROOM VIEW";
+        else if (near(99,11)) action="A  HALLWAY VIEW";
+        else if (near(138,11) && (vecna_progress&VECNA_SCHOOL_OPEN)) action="A  THROUGH THE WALL";
+        else if (at_holly() && !(vecna_progress&VECNA_DOOR_HELD)) action="B  ASK HOLLY";
+    } else if (vecna_room==VECNA_PLAYGROUND) {
+        if (vecna_x<12) action="A  BACK TO SCHOOL";
+        else if (near(77,13)) action=(vecna_progress&VECNA_WHEEL_OPEN)?"A  ENTER THE CENTER":"A  TURN THE WHEEL";
+        else if (near(131,12)) action="A  CHECK THE VIEW";
+        else if (at_holly() && !(vecna_progress&VECNA_WHEEL_HELD)) action="B  ASK HOLLY";
+    } else if (vecna_room==VECNA_RIM) {
+        if (vecna_x<12) action="A  BACK TO PLAYGROUND";
+        else if (near(99,11) && (vecna_progress&VECNA_SHAFT_OPEN)) action="A  DOWN THE SHAFT";
+        else if (overlook()) action="A  LOOK FROM HERE";
+    } else if (vecna_room==VECNA_LADDER) {
+        action=vecna_y==28?"DOWN  CLIMB":"UP / DOWN  CLIMB";
+    } else if (near(130,11)) action="A  CHECK THE WALL";
+    else if (vecna_x<27) action="A  BACK TO LADDER";
+    say(room_names[vecna_room],action);
+}
+
+static void pose_holly(void) {
+    uint8_t entry=HOLLY_OAM;
+    uint8_t tile=HOLLY_TILE+holly_pose*6;
+    uint8_t prop=4 | (holly_left?S_FLIPX:0);
+    for (uint8_t row=0;row<3;++row) {
+        for (uint8_t col=0;col<2;++col,++entry,++tile) {
+            move_sprite(entry,vecna_holly_x+8+(holly_left?1-col:col)*8-8,holly_y-8+row*8);
+            set_sprite_tile(entry,tile);
+            set_sprite_prop(entry,prop);
+        }
+    }
+}
+
+static void partner_goal(void) {
+    uint8_t goal=56;
+    holly_pose=H_IDLE; holly_left=0;
+    switch (vecna_room) {
+    case VECNA_SCHOOL:
+        goal=59;
+        if (vecna_progress&VECNA_DOOR_HELD) goal=32;
+        if ((vecna_progress&VECNA_DOOR_HELD) && vecna_holly_x==goal) holly_pose=H_DOOR;
+        break;
+    case VECNA_PLAYGROUND:
+        goal=(vecna_progress&VECNA_WHEEL_HELD)?45:32;
+        if ((vecna_progress&VECNA_WHEEL_HELD) && vecna_holly_x==goal) holly_pose=H_BRAKE;
+        break;
+    case VECNA_RIM:
+        goal=54;
+        if (vecna_progress&VECNA_SHAFT_OPEN) goal=109;
+        break;
+    case VECNA_LADDER:
+        vecna_holly_x=83; holly_y=vecna_y>52?vecna_y-24:28;
+        holly_pose=H_CLIMB;
+        return;
+    case VECNA_MINE:
+        goal=vecna_x>43?vecna_x-22:24;
+        break;
+    }
+    if (vecna_holly_x>goal) { --vecna_holly_x; holly_left=1; }
+    else if (vecna_holly_x<goal) ++vecna_holly_x;
+    holly_y=floor_at(vecna_holly_x);
+}
+
+static void render(uint8_t pose) {
+    instructions();
+    DISABLE_OAM_DMA;
+    pose_holly();
+    draw_max(pose,vecna_x,vecna_y,0);
+}
+
+static uint8_t room_cel(void) {
+    switch (vecna_room) {
+    case VECNA_CAVE: return !!(vecna_progress&VECNA_CAVE_OPEN);
+    case VECNA_SCHOOL:
+        if (vecna_progress&VECNA_SCHOOL_OPEN) return 2;
+        return !!(vecna_progress&VECNA_DOOR_HELD);
+    case VECNA_PLAYGROUND: return (vecna_progress&VECNA_WHEEL_OPEN)?4:vecna_stop;
+    case VECNA_RIM: return (vecna_progress&VECNA_SHAFT_OPEN)?3:0;
+    default: return 0;
+    }
+}
+
+static void show_room(void) {
+    vecna_view=0; vecna_feedback=0;
+    open_plate(vecna_room,room_cel());
+    set_sprite_palette(0,8,pal);
+    set_sprite_data(HOLLY_TILE,24,holly_tiles);
+    DISPLAY_ON; SHOW_SPRITES;
+}
+
+static void checkpoint(void) {
+    save_vecna(vecna_room,vecna_progress,vecna_stop);
+}
+
+static void enter(uint8_t room, uint8_t x) {
+    uint8_t previous=vecna_room;
+    vecna_room=room; vecna_x=x; vecna_y=room==VECNA_LADDER?28:floor_at(x);
+    mind_face=previous>room;
+    hint_level=walk=0;
+    switch (room) {
+    case VECNA_CAVE: vecna_holly_x=56; break;
+    case VECNA_SCHOOL: vecna_holly_x=(vecna_progress&VECNA_DOOR_HELD)?32:59; break;
+    case VECNA_PLAYGROUND: vecna_holly_x=(vecna_progress&VECNA_WHEEL_HELD)?45:32; break;
+    case VECNA_RIM: vecna_holly_x=(vecna_progress&VECNA_SHAFT_OPEN)?109:54; break;
+    case VECNA_LADDER: vecna_holly_x=83; break;
+    default: vecna_holly_x=24; break;
+    }
+    checkpoint();
+    show_room(); partner_goal(); render(0);
+}
+
+static void hint(void) {
+    if (!at_holly() || vecna_room==VECNA_LADDER) return;
+    if (vecna_room==VECNA_SCHOOL && !(vecna_progress&VECNA_DOOR_HELD)) {
+        vecna_progress|=VECNA_DOOR_HELD;
+        swap(VECNA_SCHOOL,room_cel());
+        checkpoint();
+        feedback(135,"I'LL HOLD THE DOOR.","LOOK AT THAT LINTEL.");
+        return;
+    }
+    if (vecna_room==VECNA_PLAYGROUND && !(vecna_progress&VECNA_WHEEL_HELD)) {
+        vecna_progress|=VECNA_WHEEL_HELD;
+        checkpoint();
+        feedback(135,"IT HAS FOUR STOPS.","I'LL HOLD THE BRAKE.");
+        return;
+    }
+    static const char *const hints[VECNA_ROOM_COUNT][4]={
+        {"HOLLY: THAT ROCK...","IT HAS A TOOTH.","HENRY'S SPYGLASS","HAS THAT SAME TOOTH."},
+        {"THE LINTEL IS CUT","LIKE OUR DOORFRAME.","TRY THE CLASSROOM.","I'LL KEEP HOLDING."},
+        {"SEE THE STEPS IN","THE TOP OF THE GATE?","TURN IT ONE STOP.","CHECK FROM THE SWING."},
+        {"SAME TOOTH AS","THE STONE INSIDE.","FIND A LEDGE THAT","SHOWS BOTH SHOULDERS."},
+        {"","","",""},
+        {"THE TRACK STOPS.","THERE'S A WALL HERE.","CHECK THE BOULDERS.","I'LL WAIT HERE."},
+    };
+    uint8_t offset=hint_level?2:0;
+    feedback(155,hints[vecna_room][offset],hints[vecna_room][offset+1]);
+    hint_level=1;
+}
+
+static void look(uint8_t plate, uint8_t cel) {
+    vecna_view=plate;
+    view_spot=cel;
+    vecna_feedback=locked=0;
+    open_plate(plate,cel);
+    DISPLAY_ON;
+    instructions();
+    vsync();
+}
+
+static void leave_view(void) {
+    show_room();
+    render(0);
+}
+
+static void open_shaft(void) {
+    vecna_view=0;
+    open_plate(VECNA_RIM,0);
+    set_sprite_data(HOLLY_TILE,24,holly_tiles);
+    DISPLAY_ON; SHOW_SPRITES;
+    feedback(30,"THE GROUND MOVES","STAND BACK");
+    for (uint8_t frame=0;frame<27;++frame) {
+        if (frame==4 || frame==11 || frame==20) {
+            swap(VECNA_RIM,frame==4?1:frame==11?2:3);
+            grit(0x46,0x83);
+        }
+        SCY_REG=(frame&2) && frame<20;
+        render(0);
+    }
+    SCY_REG=0;
+    vecna_feedback=0;
+    feedback(120,"THE MINE SHAFT","A WAY THROUGH.");
+    chime(7);
+}
+
+static void confirm_view(uint8_t flag, uint8_t cel) {
+    if (vecna_progress&flag) { leave_view(); return; }
+    swap(vecna_view,cel);
+    vecna_progress|=flag;
+    checkpoint();
+    chime(7);
+    locked=40;
+    feedback(40,"THE EDGES MATCH"," ");
+}
+
+static void check_view(void) {
+    switch (vecna_view) {
+    case SPYGLASS:
+        if (vecna_cel>=3 && vecna_cel<=5) confirm_view(VECNA_CAVE_OPEN,4);
+        else feedback(135,"THE TOOTH IS APART",vecna_cel<3?"AIM A LITTLE RIGHT":"AIM A LITTLE LEFT");
+        break;
+    case DOOR_VIEW:
+        if (!view_spot) feedback(135,"THE LINTEL IS LEFT","TRY ACROSS THE HALL");
+        else if (!(vecna_progress&VECNA_DOOR_HELD))
+            feedback(135,"THE DOOR SWINGS","B  ASK HOLLY FIRST");
+        else confirm_view(VECNA_SCHOOL_OPEN,2);
+        break;
+    case WHEEL_VIEW:
+        if (vecna_stop==WHEEL_MATCH) confirm_view(VECNA_WHEEL_OPEN,4);
+        else feedback(135,vecna_stop<WHEEL_MATCH?"RAIL LEFT OF GATE":"RAIL RIGHT OF GATE",
+                      vecna_stop<WHEEL_MATCH?"TURN ONE MORE STOP":"NEXT STOP WRAPS");
+        break;
+    case RIM_VIEW:
+        if (view_spot==1) confirm_view(VECNA_SHAFT_OPEN,3);
+        else if (!view_spot) feedback(135,"THE TOOTH SITS LOW","TRY HIGHER GROUND");
+        else feedback(135,"SHOULDER OUT OF VIEW","TRY THE LOWER SHELF");
+        break;
+    }
+}
+
+static void use_view(uint8_t hit) {
+    if (locked) {
+        if (--locked==0) {
+            if (vecna_view==RIM_VIEW) open_shaft();
+            else leave_view();
+        }
+        return;
+    }
+    if (hit&J_B) { leave_view(); return; }
+    if (vecna_view==SPYGLASS) {
+        uint8_t cel=vecna_cel;
+        if ((hit&J_LEFT) && cel) --cel;
+        if ((hit&J_RIGHT) && cel<7) ++cel;
+        if (cel!=vecna_cel) {
+            vecna_feedback=0;
+            swap(SPYGLASS,cel);
+            instructions();
+        }
+    }
+    if (hit&(J_A|J_UP)) check_view();
+}
+
+static void turn_wheel(void) {
+    if (!(vecna_progress&VECNA_WHEEL_HELD)) {
+        feedback(145,"IT ROLLS BACK","ASK HOLLY TO HOLD IT");
+        return;
+    }
+    // The brake releases for one detent. Holly braces again at the new stop.
+    holly_pose=H_IDLE;
+    render(34);
+    vecna_stop=(vecna_stop+1)&3;
+    swap(VECNA_PLAYGROUND,vecna_stop);
+    checkpoint();
+    grit(0x43,0x72);
+    feedback(95,"THE BRAKE CATCHES","CHECK THE VIEW");
+}
+
+static uint8_t interact(void) {
+    switch (vecna_room) {
+    case VECNA_CAVE:
+        if (near(75,11)) look(SPYGLASS,(vecna_progress&VECNA_CAVE_OPEN)?4:0);
+        else if (near(133,12) && (vecna_progress&VECNA_CAVE_OPEN)) enter(VECNA_SCHOOL,21);
+        break;
+    case VECNA_SCHOOL:
+        if (vecna_x<12) enter(VECNA_CAVE,128);
+        else if (near(19,8)) look(DOOR_VIEW,1);
+        else if (near(99,11)) look(DOOR_VIEW,0);
+        else if (near(138,11) && (vecna_progress&VECNA_SCHOOL_OPEN)) enter(VECNA_PLAYGROUND,24);
+        break;
+    case VECNA_PLAYGROUND:
+        if (vecna_x<12) enter(VECNA_SCHOOL,138);
+        else if (near(77,13)) {
+            if (vecna_progress&VECNA_WHEEL_OPEN) enter(VECNA_RIM,22);
+            else turn_wheel();
+        } else if (near(131,12)) look(WHEEL_VIEW,vecna_stop);
+        break;
+    case VECNA_RIM:
+        if (vecna_x<12) enter(VECNA_PLAYGROUND,77);
+        else if (near(99,11) && (vecna_progress&VECNA_SHAFT_OPEN)) enter(VECNA_LADDER,76);
+        else if (overlook()) look(RIM_VIEW,overlook()-1);
+        break;
+    case VECNA_LADDER:
+        if (vecna_y==28) enter(VECNA_RIM,99);
+        break;
+    case VECNA_MINE:
+        if (vecna_x<27) enter(VECNA_LADDER,76);
+        else if (near(130,11)) return 1;
+        break;
+    }
+    return 0;
+}
+
+void vecna_draw_threshold(void) BANKED {
+    chapter_state=12;
+    vecna_room=VECNA_MINE; vecna_x=122; vecna_y=FOOT;
+    vecna_holly_x=100; holly_y=FOOT; holly_pose=H_IDLE; holly_left=0;
+    mind_face=0;
+    show_room();
+    HIDE_WIN;
+    render(32);
+}
+
+uint8_t vecna_play(uint8_t resume) BANKED {
+    chapter_state=12; silence();
+    const SaveGame *saved=&saves[active_slot];
+    uint8_t room=resume?saved->vecna_room:VECNA_CAVE;
+    vecna_progress=resume?saved->vecna_progress:0;
+    vecna_stop=resume?saved->vecna_stop:0;
+    vecna_room=room;
+    paused=locked=0;
+    enter(room,spawns[room]);
+    last_keys=joypad();
+    for (;;) {
+        uint8_t keys=joypad(),hit=keys&~last_keys;
+        last_keys=keys;
+        if (paused) {
+            if (hit&J_START) { paused=0; instructions(); }
+            else if (hit&J_B) return VECNA_TITLE;
+            vsync();
+            continue;
+        }
+        if (vecna_feedback && !--vecna_feedback) instructions();
+        if (vecna_view) { use_view(hit); vsync(); continue; }
+        if (hit&J_START) {
+            paused=1; vecna_feedback=0;
+            say("START  RESUME","B  SAVE AND TITLE");
+            vsync();
+            continue;
+        }
+        if ((hit&J_B) && at_holly()) hint();
+        if (hit&(J_A|(vecna_room==VECNA_LADDER?0:J_UP))) {
+            uint8_t room_from=vecna_room;
+            if (interact()) {
+                save_track_clear(VECNA_TRACK);
+                vecna_draw_threshold();
+                return VECNA_THRESHOLD;
+            }
+            if (vecna_view || room_from!=vecna_room) continue;
+        }
+        if (vecna_room==VECNA_LADDER) {
+            if (keys&J_DOWN) ++vecna_y;
+            else if ((keys&J_UP) && vecna_y>28) --vecna_y;
+            if (vecna_y>=120) { enter(VECNA_MINE,41); continue; }
+            partner_goal();
+            render(20+((vecna_y>>2)&1));
+            continue;
+        }
+        uint8_t moving=0;
+        if ((keys&J_LEFT) && vecna_x>8) { --vecna_x; mind_face=1; moving=1; }
+        else if ((keys&J_RIGHT) && vecna_x<151) { ++vecna_x; mind_face=0; moving=1; }
+        vecna_y=floor_at(vecna_x);
+        partner_goal();
+        if (moving) ++walk;
+        render(moving?4+((walk>>2)&7):0);
+    }
+}

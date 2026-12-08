@@ -71,6 +71,8 @@ def dedication_visible(g):
 
 
 class Run:
+    capture_audio = False
+
     def __init__(self, directory, symbols, battery=None):
         self.symbols = symbols
         self.cart = Path(directory) / 'review.gbc'
@@ -98,7 +100,7 @@ class Run:
         for b in buttons-self.held:
             self.g.button_press(b)
         self.held = buttons
-        self.g.tick(n, True, False)
+        self.g.tick(n, True, self.capture_audio)
 
     def press(self, button):
         self.step(3)

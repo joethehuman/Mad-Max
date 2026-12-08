@@ -1,10 +1,10 @@
 # Mad Max
 
-A two-chapter Game Boy Color cartridge for Emma. The illustrated dedication reads “Built for Emma by Dad.” It plays for about 2½ seconds. A or Start skips to the cassette title.
+A Game Boy Color cartridge for Emma. The illustrated dedication reads “Built for Emma by Dad.” It plays for about 2½ seconds. A or Start skips to the cassette title.
 
 **New Game** starts Chapter 1 in an empty slot. **Continue** opens a slot and offers **Resume** or **Track List**. Use Up and Down to choose, A or Start to confirm, and B to go back. Selecting an occupied slot under New Game opens a separate erase prompt. Keep Save is the default. Erasing returns to the slot picker.
 
-Chapter 1 saves after each obstacle. At the end, Start or A enters Chapter 2 and B opens the track list. Chapter 2 saves room entries, discoveries and safe footing. Finishing it saves completion and opens the end-of-side card after the cutscene. A cleared track can be replayed from its beginning while the campaign checkpoint stays available in Continue. Tracks 03 through 06 appear on the liner as upcoming chapters.
+Chapter 1 saves after each obstacle. At the end, Start or A enters Chapter 2 and B opens the track list. Chapter 2 saves room entries, discoveries and safe footing. Finishing it saves completion and opens the end-of-side card after the cutscene. A cleared track can be replayed from its beginning while the campaign checkpoint stays available in Continue. Track 04 becomes available when Chapter 2 clears in this checkout. The First Run clear opens Track 05, and the Chapter 5 shaft scene enters Track 06 directly.
 
 ## Handheld controls
 
@@ -20,6 +20,16 @@ Chapter 1 saves after each obstacle. At the end, Start or A enters Chapter 2 and
 On the ride, tap A for a short grate and hold A to carry across a wide drain or roots. Hold Down until the board is past the low line. At striped cable covers, brake to roll over or ollie the whole cover at speed for a short boost. A after a fall gives a rolling retry at that obstacle. Continue matches a save from the original route to the corresponding stretch of the new one.
 
 In Chapter 2 the tape holds about three seconds and starts looping automatically when full. Its recording belongs to the room. Room entries and lasting discoveries save automatically. Continue restores Max's last safe footing and her discoveries. A standing receiver in the gym and a projection booth at the Hawk can be investigated in either order. Each supplies something Max needs at the crossing. The gym has an optional route to the roof, and someone left a tape on the lower floor of the cinema.
+
+## Final Run review
+
+Build the Chapter 6 review cartridge with `CHAPTER_SIX_REVIEW=1 ASEPRITE=headless ./build.sh`. Open `build/Mad Max - Final Run Review.gbc` in the handheld preview. **New Game → Slot 1** starts on Chapter 5’s ladder. Hold **Down** to descend, walk right with **Right**, and press **A** at the boulders. Chapter 5’s closing scene carries the same cassette phrase into the storm.
+
+Max runs automatically. Hold **A** for distance, hold **Down** or **B** to tuck, and use **Up** or **Down** to choose a lane before the fork. **Left** brakes. **Start** pauses. The tighter ridge jump gains ground and the longer covered line has three low sweeps. Watch the lower approach when the fork returns. After the fall animation, tap **A** for a quick retry or let the route retry on its own.
+
+`final_run_play_from_tape()` continues the live cassette score after `tape_handoff()`. A Track 06 replay starts its own score. The chase writes the chapter clear as Max reaches Lucas and returns `FINAL_RUN_REUNION` after the clear beat with the opening still staged. The current review endpoint is the completion card. The hospital reunion film will use this handoff.
+
+Run `tools/final_run_play.py` with the installed PyBoy Python, the exact ROM path, and `--out build/final-replay`. Its input replays start on the ladder, play both branches of the storm chase, check the reunion handoff and battery clear, and capture the framebuffer. The linker symbols must come from the same build.
 
 ## Project and art
 

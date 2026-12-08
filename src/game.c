@@ -1,5 +1,8 @@
 #include "mind.h"
 #include "campaign.h"
+#include "first_run.h"
+#include "vecna.h"
+#include "tape.h"
 #include "course.h"
 #include "deck.h"
 #include <string.h>
@@ -359,6 +362,14 @@ static void end_card(void){
     line(0,"START  INTO THE MIND");line(1,"B  TRACK LIST");
     move_win(7,128);SHOW_WIN;chapter_state=END;
 }
+static uint8_t run_to_lucas(uint8_t from_shaft) {
+    if (from_shaft) tape_handoff();
+    chapter_state=13;
+    uint8_t result=from_shaft ? final_run_play_from_tape() : final_run_play();
+    /* The hospital film takes this handoff. Keep a review endpoint until it lands. */
+    return result==FINAL_RUN_REUNION ? REUNION_HANDOFF : MAIN_MENU;
+}
+
 void main(void){
     uint8_t menu_page=MAIN_MENU;
     cpu_fast();audio_init();add_VBL(commit_camera);saves_load();opening_dedication();
@@ -379,6 +390,18 @@ void main(void){
             else if(track==2){
                 mind_play(saves[active_slot].cleared==1);
                 menu_page=mind_room==CONTACT?BUILD_END:MAIN_MENU;
+                chapter_state=TITLE;
+            }else if(track==FIRST_RUN_TRACK){
+                chapter_state=10;
+                uint8_t result=first_run_play(1);
+                menu_page=result==FIRST_RUN_OPENING_REACHED?TRACK_LIST:SLOT_MENU;
+                chapter_state=TITLE;
+            }else if(track==VECNA_TRACK){
+                if(vecna_play(saves[active_slot].cleared==VECNA_TRACK-1)==VECNA_THRESHOLD)
+                    menu_page=run_to_lucas(1);
+                chapter_state=TITLE;
+            }else if(track==FINAL_RUN_TRACK){
+                menu_page=run_to_lucas(0);
                 chapter_state=TITLE;
             }
             continue;
