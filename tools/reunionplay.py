@@ -128,7 +128,10 @@ def replay(cart, power_off_at_crossing=False, track_replay=False):
     else:
         raise AssertionError("Max never crossed the opening")
     until(lambda: game.screen.ndarray[:, :, :3].tobytes() == keys_by_cel[0])
-    assert (word("tape_score_frame") - saved_apu_frame) >= 138, ("continuous score",word("tape_score_frame"),saved_apu_frame)
+    # The checker samples at host VBlank; the score tick can land one
+    # sample to either side of the state edge. Reset or lost audio takes
+    # far more than a tick and the audible hold below is checked separately.
+    assert (word("tape_score_frame") - saved_apu_frame) >= 137, ("continuous score",word("tape_score_frame"),saved_apu_frame)
     if track_replay:
         game.stop(save=True)
         assert cart.with_suffix(".gbc.ram").read_bytes() == battery_before

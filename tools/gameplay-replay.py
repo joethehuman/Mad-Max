@@ -303,7 +303,8 @@ def empty_title_track_list():
         assert state()==(0,9) and m.byte('opening_cursor')==t
     m.menu_press('down'); assert m.byte('opening_cursor')==0
     m.menu_press('a'); assert state()==(0,2)
-    m.menu_press('b'); assert state()==(0,1)
+    m.menu_press('b'); assert state()==(0,9)
+    m.menu_press('b'); assert state()==(0,1) and m.byte('opening_cursor')==2
     m.g.stop(save=True)
     assert battery.read_bytes()==initial, 'track preview modified battery'
 
