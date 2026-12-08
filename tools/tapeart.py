@@ -4,6 +4,7 @@ from itertools import chain
 import numpy as np
 
 from export_ase import frames
+from lettering import GLYPHS
 from palette import GEN, array, color_table, file, rgb555, tilebytes, tileviews
 from prepare import ROOT
 
@@ -37,8 +38,34 @@ def encode_frames(name, colors):
     ], palettes
 
 
-def plate(name, bank, master, swatches, changes, full_cels=()):
+# Keep the same lower-screen baseline and glyphs as the rest of the game.
+# This shot already uses both background maps for clean swaps, so bake the
+# caption into the staged rows instead of fighting for the second map via WIN.
+SHAFT_CAPTIONS = {
+    0: "",
+    1: "MAX: I HEAR IT.", 2: "MAX: I HEAR IT.",
+    3: "MAX: I HEAR IT.", 4: "MAX: I HEAR IT.",
+    5: "HOLLY: GO, MAX.",
+}
+CAPTION_ROW, CAPTION_PALETTE = 17, 3
+
+
+def caption_tiles(text):
+    for c in f"{text:20}":
+        pixels = [0] * 64
+        for y, row in enumerate(bytes.fromhex(GLYPHS[c])):
+            for x in range(5):
+                if row & (16 >> x):
+                    pixels[y * 8 + x + 1] = 3
+        yield tilebytes(pixels), CAPTION_PALETTE
+
+
+def plate(name, bank, master, swatches, changes, full_cels=(), captions=None):
     cels, palettes = encode_frames(master, swatches)
+    for index, text in (captions or {}).items():
+        assert len(text) <= 20
+        start = CAPTION_ROW * 20
+        cels[index][start:start + 20] = caption_tiles(text)
     patterns = []
     ids = {}
     for shape, _ in chain.from_iterable(cels):
@@ -94,4 +121,4 @@ plate("bedside", 124, "Bedside.aseprite", BEDSIDE, (
 ))
 plate("boulders", 125, "Boulders.aseprite", SHAFT, (
     ("shaft_listen", 0, 1), ("shaft_bright", 1, 2), ("shaft_dim", 2, 1),
-), (("shaft_part1", 3), ("shaft_part2", 4), ("shaft_part3", 5)))
+), (("shaft_part1", 3), ("shaft_part2", 4), ("shaft_part3", 5)), SHAFT_CAPTIONS)
