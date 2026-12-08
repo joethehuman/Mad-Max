@@ -1,5 +1,6 @@
 #include "mind.h"
 #include "campaign.h"
+#include "vecna.h"
 #include "course.h"
 #include "deck.h"
 #include <string.h>
@@ -379,6 +380,10 @@ void main(void){
             else if(track==2){
                 mind_play(saves[active_slot].cleared==1);
                 menu_page=mind_room==CONTACT?BUILD_END:MAIN_MENU;
+                chapter_state=TITLE;
+            }else if(track==VECNA_TRACK){
+                if(vecna_play(saves[active_slot].cleared==VECNA_TRACK-1)==VECNA_THRESHOLD)
+                    menu_page=BUILD_END; /* Chapter 5 closing film enters here. */
                 chapter_state=TITLE;
             }
             continue;
