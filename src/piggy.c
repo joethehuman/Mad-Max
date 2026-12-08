@@ -394,7 +394,7 @@ static void boss_counter(void) {
         pig_door_open=1;
         pig_boss_action=BOSS_DOWN;
         pig_outro=1;
-        pig_boss_ticks=232;
+        pig_boss_ticks=RELEASE_END;
         save_piggy(0,1); /* Accepted final counter, not the end of its presentation. */
     }
 }
@@ -606,12 +606,44 @@ static void camera_follow(void) {
     if(pig_camera>desired) pig_camera-=pig_camera-desired>3?3:pig_camera-desired;
 }
 
+static const char *release_line(void) {
+    return pig_boss_ticks<=RELEASE_END-RELEASE_LAND && pig_boss_ticks>RELEASE_END-RELEASE_RUN
+        ? "ELEVEN: MAX. RUN!" : "";
+}
+
+/* Display the actual open-door gym, native Eleven and approved Max cameo.
+   No combat setup, chapter-start, journal, checkpoint, score or boss tick.
+   This is called only when Ch4 begins independently, never after a live or
+   pending Ch3 handoff, and never for the already-earned Ch4 closing film. */
+void piggy_release_recap(void) BANKED {
+    uint8_t last;
+    pig_room=BALLROOM;pig_camera=0;pig_x=62;pig_left=pig_intro=0;
+    pig_health=RECAP_NO_HEARTS;pig_door_open=pig_outro=1;
+    pig_boss_phase=4;pig_boss_action=BOSS_DOWN;
+    pig_load();
+    strcpy(pig_lines[0],"SNOW BALL");
+    pig_lines[2][0]=0;
+    pig_dirty=7;
+    last=joypad();
+    for(uint8_t tick=0;tick<123;++tick){
+        uint8_t keys=joypad();
+        if(tick>=76 && ((keys&~last)&(J_A|J_START|J_RIGHT)))break;
+        last=keys;
+        pig_boss_ticks=RELEASE_END-RELEASE_LAND-tick;
+        if(!tick || tick==RELEASE_RUN-RELEASE_LAND){
+            strcpy(pig_lines[1],release_line());pig_dirty|=2;
+        }
+        pig_draw();
+    }
+    pig_outro=0;
+}
+
 static const char *first_caption(void) {
     if(paused) return "START RESUME";
     if(failure)return "A  TRY AGAIN";
     if(storm_done)return "A  TRACK LIST";
     if(pig_intro)return pig_intro==INTRO_HEARD_VECNA ? "ELEVEN: THAT VOICE." : "ELEVEN: MAX?";
-    if(pig_outro)return "ELEVEN: MAX. RUN!";
+    if(pig_outro)return release_line();
     if(message_time) {
         static const char *const messages[]={
             "", "THE LUNGE HIT", "DEBRIS HIT", "THE ROOTS HIT", "THE SWEEP HIT", "THE CHAIR HIT",
@@ -719,7 +751,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
     if(entry==PIG_RELEASE){
         /* pig_load keeps the new room dark until this tableau's OAM and HUD arrive. */
         pig_boss_phase=4;pig_door_open=1;pig_outro=1;
-        pig_boss_action=BOSS_DOWN;pig_boss_ticks=232;
+        pig_boss_action=BOSS_DOWN;pig_boss_ticks=RELEASE_END;
     }
     uint8_t last=joypad();
     for (;;) {

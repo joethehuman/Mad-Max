@@ -1,6 +1,7 @@
 #pragma bank 111
 #include "first_run.h"
 #include "campaign.h"
+#include "piggy.h"
 #include "mind.h"
 #include "tape.h"
 #include <string.h>
@@ -18,7 +19,7 @@ enum { RUN_ROWS = 16, STORM_ROWS = 14, ANCHOR = 70, AIR_BUFFER = 6,
        GAP_MAX = 57 * 32, GAP_RETRY = 55 * 32, GAP_CAUGHT = 8 * 32 };
 static void reveal_course(void) NONBANKED;
 enum { ART_BANK = 112, FIRST_MAP_BANK = 113, OBJECT_TILE = 72, EFFECT_SLOT = 32 };
-extern const uint8_t run_patterns[], run_intro_patterns[], run_intro[], run_storm[], run_objects[];
+extern const uint8_t run_patterns[], run_storm[], run_objects[];
 extern const uint16_t run_palettes[];
 extern const uint8_t run_map113[], run_map114[], run_map115[], run_map116[], run_map117[];
 extern const uint8_t final_patterns[], final_storm[], final_map121[], final_map122[];
@@ -75,7 +76,7 @@ static void rom_read(uint8_t bank, void *dest, const void *source, uint16_t coun
     SWITCH_ROM(caller);
 }
 
-static void load_art(uint8_t intro, uint8_t cut) NONBANKED {
+static void load_art(uint8_t cut) NONBANKED {
     uint8_t caller = CURRENT_BANK;
     const uint8_t *patterns = finale ? final_patterns : run_patterns;
     const uint16_t *colors = finale ? final_palettes : run_palettes;
@@ -83,9 +84,7 @@ static void load_art(uint8_t intro, uint8_t cut) NONBANKED {
     uint8_t upper_tiles = (finale ? FINAL_TILES : RUN_TILES) - 256u;
     SWITCH_ROM(bank);
     VBK_REG = 0;
-    if (intro) {
-        set_bkg_data(0, RUN_INTRO_TILES, run_intro_patterns);
-    } else if (finale) {
+    if (finale) {
         tape_copy_tile_block(0x9000, patterns, 128);
         tape_copy_tile_block(0x8800, patterns + 128u * 16u, 128);
         VBK_REG = 1;
@@ -109,7 +108,7 @@ static void load_art(uint8_t intro, uint8_t cut) NONBANKED {
     storm_colors[1][3] = RGB(31, 17, 13);
 }
 
-static void prepare_display(uint8_t intro, uint8_t cut) {
+static void prepare_display(uint8_t cut) {
     if (cut) tape_dim_display();
     else {
         DISPLAY_OFF;
@@ -119,38 +118,9 @@ static void prepare_display(uint8_t intro, uint8_t cut) {
     SPRITES_8x8;
     mind_face = mind_map_count = mind_vblank_overrun = mind_map_peak = 0;
     set_sprite_palette(0, 8, pal);
-    load_art(intro, cut);
+    load_art(cut);
     font_load();
     SHOW_BKG;
-}
-
-static void intro_card(void) {
-    prepare_display(1,1);
-    for (uint8_t y = 0; y < RUN_ROWS; ++y) {
-        uint8_t pairs[40], row[20];
-        rom_read(ART_BANK, pairs, run_intro + (uint16_t)y * sizeof(pairs), sizeof(pairs));
-        for (uint8_t x = 0; x < 20; ++x) row[x] = pairs[2 * x];
-        set_bkg_tiles(0, y, 20, 1, row);
-        VBK_REG = 1;
-        for (uint8_t x = 0; x < 20; ++x) row[x] = pairs[2 * x + 1];
-        set_bkg_tiles(0, y, 20, 1, row);
-        VBK_REG = 0;
-    }
-    line(0, "ELEVEN: RUN MAX!");
-    line(1, "");
-    line(2, "");
-    move_win(7, 120);
-    SHOW_WIN;
-    SHOW_SPRITES;
-    reveal_course();
-    DISPLAY_ON;
-    uint8_t last = joypad();
-    for (uint8_t tick = 0; tick < 123; ++tick) {
-        uint8_t keys = joypad();
-        if (tick >= 36 && ((keys & ~last) & (J_A | J_START | J_RIGHT))) break;
-        last = keys;
-        draw_max(tick < 72 ? 1 : 26, 101, 108, 0);
-    }
 }
 
 static const RunFork *fork_at(uint16_t x, uint8_t lookahead) {
@@ -470,7 +440,7 @@ static void approach(uint8_t cinematic, uint8_t retry) {
         vsync();
         set_bkg_palette(0, 8, dark);
         blanks();
-    } else prepare_display(0,1);
+    } else prepare_display(1);
     pending_path = SHARED;  /* No fork input from an earlier attempt. */
     run_x = run_state==CLEAR ? course->finish : cinematic ? 24 : course->checkpoints[checkpoint];
     const RunFork *fork = fork_at(run_x, 0);
@@ -696,7 +666,7 @@ static uint8_t play(const RunCourse *selected, uint8_t snow_ball_intro, uint8_t 
         else silence();
     }
     run_state = SNOW_BALL;
-    if (snow_ball_intro==1) intro_card();
+    if (snow_ball_intro==1) piggy_release_recap();
     run_path = SHARED;
     run_fail = checkpoint = 0;
     run_elapsed = score_tick = 0;

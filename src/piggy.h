@@ -53,6 +53,10 @@ extern const uint16_t pig_widths[];
 extern char pig_lines[3][21];
 extern uint8_t pig_dirty;
 
+/* Story clock (frames since release), shared by gameplay and an independently
+   selected First Run. Max falls, receives the line on her feet, then leaves. */
+enum { RELEASE_END=232, RELEASE_LAND=32, RELEASE_RUN=112, RECAP_NO_HEARTS=255 };
+void piggy_release_recap(void) BANKED;
 uint8_t piggy_play(uint8_t entry) BANKED;
 void pig_load(void) BANKED;
 void pig_draw(void) BANKED;

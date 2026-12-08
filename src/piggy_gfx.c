@@ -132,7 +132,7 @@ static void window_text(void) {
     if(pig_dirty&1)line(0,pig_lines[0]);
     if(pig_dirty&2)line(1,pig_lines[1]);
     if(pig_dirty&4)line(2,pig_lines[2]);
-    if(pig_room!=FIRST_RUN && ((pig_dirty&1) || last_health!=pig_health)){
+    if(pig_room!=FIRST_RUN && pig_health!=RECAP_NO_HEARTS && ((pig_dirty&1) || last_health!=pig_health)){
         uint8_t hearts[5];
         for(uint8_t i=0;i<5;++i)hearts[i]=i<pig_health?206:205;
         VBK_REG=0;set_win_tiles(15,0,5,1,hearts);
@@ -280,9 +280,9 @@ static void ballroom_cast(void) {
     }
     if(!pig_door_open)art(vecna,112,118,VECNA_INK,0);
     if(pig_outro) {
-        uint8_t t=232-pig_boss_ticks;
-        uint8_t feet=t<32?88+t:120;
-        uint8_t run=t>48?t-48:0;
+        uint8_t t=RELEASE_END-pig_boss_ticks;
+        uint8_t feet=t<RELEASE_LAND?88+t:120;
+        uint8_t run=t>=RELEASE_RUN?t-(RELEASE_RUN-1):0;
         if(run<58)cameo(run?2+((run>>2)&1):1,124+run,feet);
         return;
     }
