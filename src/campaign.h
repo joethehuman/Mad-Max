@@ -2,7 +2,7 @@
 #define MAX_CAMPAIGN_H
 #include "game.h"
 
-enum { SAVE_SLOTS = 2, TRACK_COUNT = 6, PLAYABLE_TRACKS = 2, VECNA_TRACK = 5 };
+enum { SAVE_SLOTS = 2, TRACK_COUNT = 6, PLAYABLE_TRACKS = 2, FIRST_RUN_TRACK = 4, VECNA_TRACK = 5 };
 typedef struct {
     uint8_t occupied, cleared, ride_mark, room, y;
     uint16_t x, flags;
@@ -16,6 +16,7 @@ uint8_t save_create(uint8_t slot) BANKED;
 void save_erase(uint8_t slot) BANKED;
 void save_ride(uint8_t next_mark) BANKED;
 void save_ride_clear(void) BANKED;
+void save_first_run_clear(void) BANKED;
 uint8_t save_track_clear(uint8_t track) BANKED;
 #ifdef CHAPTER_FIVE_REVIEW
 uint8_t save_vecna_review(uint8_t slot) BANKED;

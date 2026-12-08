@@ -163,3 +163,7 @@ uint8_t save_vecna_review(uint8_t slot) BANKED {
     return save_track_clear(VECNA_TRACK - 1);
 }
 #endif
+
+void save_first_run_clear(void) BANKED {
+    save_track_clear(FIRST_RUN_TRACK);
+}

@@ -246,8 +246,12 @@ def main():
 
     with TemporaryDirectory() as folder:
         if args.integrated:
-            from first_run_play import completed_tape, controls, UPPER
-            run=Run(folder,symbols,completed_tape())
+            from first_run_play import controls, UPPER
+            tape = bytearray(b"\xff"*8192)
+            slot = bytearray(b"MX\x04\x07\x00\x09\x27\x00\x00\x04\x74\x00\x03\x00\x01")
+            slot += crc_hqx(slot[1:],0xffff).to_bytes(2,"little")
+            tape[0x40:0x40+len(slot)] = slot
+            run=Run(folder,symbols,bytes(tape))
             run.title()
             run.track_list(0)
             run.page(openingplay.LIST,3)
@@ -257,6 +261,12 @@ def main():
                     break
                 inp=controls(run.word("run_x"),run.byte("run_hazard"),UPPER) if run.byte("run_state")==2 else []
                 run.step(1,*inp)
+                if run.byte("chapter_state")==11 and run.byte("cave_state")==2:
+                    image = run.g.screen.image.convert("RGB")
+                    if len(image.getcolors(256) or ()) > 8:
+                        shots.setdefault("Chapter 4 capture",image.copy())
+            assert run.byte("chapter_state")==12, ("no Chapter 5 handoff", run.word("run_x"))
+            assert "Chapter 4 capture" in shots
             run.step(8)
         else:
             run=Run(folder,symbols,None if args.review else review_tape())
@@ -270,10 +280,21 @@ def main():
                 resume(run)
 
         def finish(run,shot):
-            if args.integrated:
-                run.step(110)
-                assert run.byte("tape_shot") != 0
-                shot("Separate closing film started")
+            if "tape_shot" in symbols:
+                assert run.byte("tape_shot") == 1
+                shot("Separate closing film started at the wall")
+                run.step(235)
+                assert run.byte("tape_shot") == 2
+                shot("Lucas at Max's bedside")
+                run.step(410)
+                assert run.byte("tape_shot") == 3
+                raw = symbols["holly_tiles"]
+                start = (raw>>16)*0x4000+(raw&0x3fff)
+                expected = args.rom.read_bytes()[start:start+384]
+                assert bytes(run.g.memory[0x8480:0x8600]) == expected, "Holly's cutscene OBJ graphics were corrupted"
+                shot("Opening toward the final run")
+                run.step(115)
+                run.page(openingplay.END,0)
             else:
                 run.page(openingplay.END,0)
                 shot("Chapter 5 completion recorded")
@@ -290,7 +311,7 @@ def main():
         ImageDraw.Draw(contact).text((x+6,y+295),label,fill="#fff0ba")
     contact.save(args.evidence/"Chapter 5.png")
     report=dict(rom_sha256=sha256(args.rom.read_bytes()).hexdigest(), shots=list(shots),
-                chapter_four_played=args.integrated, final_cutscene_triggered=args.integrated,
+                chapter_four_played=args.integrated, final_cutscene_triggered="tape_shot" in symbols,
                 final_progress=list(clear[12:19]))
     (args.evidence/"report.json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps(report,indent=2))

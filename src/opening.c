@@ -15,7 +15,7 @@ static uint8_t last_keys;
 
 static const SaveGame *selected_save(void) { return &saves[active_slot]; }
 static uint8_t next_track(void) { return selected_save()->cleared + 1; }
-static uint8_t built(uint8_t track) { return track <= PLAYABLE_TRACKS || track == VECNA_TRACK; }
+static uint8_t built(uint8_t track) { return track <= PLAYABLE_TRACKS || track == FIRST_RUN_TRACK || track == VECNA_TRACK; }
 static uint8_t playable(uint8_t track) { return built(track) && track <= next_track(); }
 static uint8_t track_cursor(void) {
     uint8_t track = next_track();
@@ -83,6 +83,7 @@ static const char *summary(uint8_t slot) {
     if (!s->occupied) return "EMPTY";
     if (s->cleared >= VECNA_TRACK) return "05 / COMPLETE";
     if (s->cleared == VECNA_TRACK - 1) return "05 / VECNAS MIND";
+    if (s->cleared == FIRST_RUN_TRACK - 1) return "04 / FIRST RUN";
     if (s->cleared >= PLAYABLE_TRACKS) return "02 / COMPLETE";
     return s->cleared ? "02 / MAX'S MIND" : "01 / MAD MAX";
 }

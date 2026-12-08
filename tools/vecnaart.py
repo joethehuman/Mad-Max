@@ -79,7 +79,7 @@ def pack_holly():
 
 
 if __name__ == "__main__":
-    registry = '#pragma bank 107\n#include "vecna.h"\n' + pack_holly()
+    registry = '#pragma bank 107\n#include "vecna.h"\nBANKREF(holly_tiles)\n' + pack_holly()
     entries = []
     bank_bytes = {}
     for name, count, bank in zip(NAMES, FRAMES, BANKS, strict=True):

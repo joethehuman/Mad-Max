@@ -1,6 +1,9 @@
 #include "mind.h"
 #include "campaign.h"
 #include "vecna.h"
+#include "first_run.h"
+#include "cave.h"
+#include "tape.h"
 #include "course.h"
 #include "deck.h"
 #include <string.h>
@@ -381,9 +384,21 @@ void main(void){
                 mind_play(saves[active_slot].cleared==1);
                 menu_page=mind_room==CONTACT?BUILD_END:MAIN_MENU;
                 chapter_state=TITLE;
-            }else if(track==VECNA_TRACK){
-                if(vecna_play(saves[active_slot].cleared==VECNA_TRACK-1)==VECNA_THRESHOLD)
-                    menu_page=BUILD_END; /* Chapter 5 closing film enters here. */
+            }else if(track==FIRST_RUN_TRACK || track==VECNA_TRACK){
+                if(track==FIRST_RUN_TRACK){
+                    chapter_state=10;
+                    if(first_run_play(1)!=FIRST_RUN_OPENING_REACHED){
+                        chapter_state=TITLE;
+                        continue;
+                    }
+                    chapter_state=11;
+                    cave_handoff_to_vecna();
+                }
+                if(vecna_play(saves[active_slot].cleared==VECNA_TRACK-1)==VECNA_THRESHOLD){
+                    tape_handoff();
+                    tape_music_end();
+                    menu_page=BUILD_END;
+                }
                 chapter_state=TITLE;
             }
             continue;
