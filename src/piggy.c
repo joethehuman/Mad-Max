@@ -706,6 +706,12 @@ static const char *first_caption(void) {
     return "";
 }
 
+/* A held chair remains carried after a B release consumed by Pause.
+   No RELEASE instruction until a real gameplay B press arms it again. */
+static const char *throw_caption(void) {
+    return hold_time?"RELEASE B TO THROW":"PRESS B THEN RELEASE";
+}
+
 static const char *second_caption(void) {
     if(paused) return dev_mode || saves[active_slot].cleared!=2 ? "B  RETURN TO TITLE" : "B SAVE AT LAST DOOR";
     if(failure)return "START  TO TITLE";
@@ -725,15 +731,17 @@ static const char *second_caption(void) {
             return pig_boss_phase==1?"WATCH HIS HIGH HAND":pig_boss_phase==2?"VINES CLOSE THE LEFT":"ONE MORE COUNTER";
         if(pig_boss_action==SWEEP_TELL || pig_boss_action==SWEEP)return "A JUMP";
         if(pig_boss_action==CHAIR_TELL)return "B HOLD TO CATCH";
-        if(pig_boss_action==BOSS_OPEN)return sweep_again?"RELEASE B TO THROW":"TAP B WITHIN REACH";
+        if(pig_boss_action==BOSS_OPEN)
+            return pig_held!=NO_OBJECT?throw_caption():sweep_again?"B HOLD TO CATCH":"TAP B WITHIN REACH";
         return "WATCH HIS HANDS";
     }
     if(wave_live && at_combat_door(pig_widths[pig_room]-29))return "CLEAR THE ROOM FIRST";
     if(pig_room==HALL && pig_x<102)return "A JUMP / B SHOVE";
     if(wave_delay)return "WATCH BOTH SIDES";
     if(pig_room==HALL && door_for(pig_x,HALL_SHORTCUT) && !pig_shortcut)return "LATCH ON FAR SIDE";
+    if(pig_held!=NO_OBJECT)return throw_caption();
     if(pig_room==CLASSROOM) {
-        if(pig_x<99 || (wave_live && !pig_wave))return "RELEASE B TO THROW";
+        if(pig_x<99 || (wave_live && !pig_wave))return "B HOLD TO LIFT";
         if(pig_x>(WEST_DOOR-62) && !wave_live)return "HARD / FIRST AID";
         if(wave_live)return "HOLD B CATCH DEBRIS";
     }

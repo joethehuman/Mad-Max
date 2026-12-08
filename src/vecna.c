@@ -482,7 +482,7 @@ uint8_t vecna_play(uint8_t resume) BANKED {
             paused=1;
             paused_top=message_top;paused_bottom=message_bottom;
             say("START  RESUME",!dev_mode && active_slot<SAVE_SLOTS && saves[active_slot].cleared==VECNA_TRACK-1
-                ?"B KEEP CHECKPOINT":"B BACK TO TITLE");
+                ?"B TITLE / KEEP SAVE":"B BACK TO TITLE");
             vsync();
             continue;
         }

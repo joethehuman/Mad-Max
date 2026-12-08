@@ -93,15 +93,15 @@ void mind_retry_note(uint8_t reason) BANKED {
     }
 }
 static void map_panel(void){
-    const char *quit=!dev_mode && active_slot<SAVE_SLOTS && saves[active_slot].cleared==1
-        ? "B SAVE AND TITLE" : "B BACK TO TITLE";
+    uint8_t live=!dev_mode && active_slot<SAVE_SLOTS && saves[active_slot].cleared==1;
     if(menu_page){
-        line(0,"WALKMAN / FIELD NOTE");line(1,"B TAPE / DOWN CREEP");line(2,"UP  USE / A  JUMP");
-        line(3,quit);line(4,"SELECT MAP / START");
+        /* Teach the Walkman without assigning the paused B a second action. */
+        line(0,"IN PLAY: B TAPE");line(1,"UP USE / A JUMP");line(2,"DOWN CREEP");
+        line(3,live?"B EXIT: SAVE + TITLE":"B EXIT: TITLE");line(4,"SELECT MAP / START");
     }else{
         line(0,names[mind_room]);line(1,mind_flags&AERIAL?"GYM  + RADIO TUNED":"GYM  FIND THE SIGNAL");
         line(2,mind_flags&BEAM?"HAWK + BEAM AIMED":"HAWK AIM THE BEAM");
-        line(3,quit);line(4,"SELECT HELP / START");
+        line(3,live?"B SAVE AND TITLE":"B BACK TO TITLE");line(4,"SELECT HELP / START");
     }
     move_win(7,104);
 }
@@ -147,7 +147,7 @@ static const char *const prompts[P_COUNT]={
  "HOLD UP  LAMP PEDAL","UP  ROTATE MIRROR","A HOLLOW SOUND PIPE","UP  TAP 3 KNOCKS",
  "WATCH BOTH ANSWERS","UP  CHOOSE THIS PIPE","TAPE THE FALSE PIPE","UP  OPEN SERVICE WAY","RIGHT PUSH / A OLLIE",
  "UP  GYM ROOF EXIT","A  OLLIE THE GAP","DOWN  TUCK THE RAIL","HOLD UP  REACH IN","HOLD UP  LIFT HATCH",
- "START  CONTINUE","WAIT FOR THE REPLY","UP  BILLY'S STONE","UP  READ CUE SHEET","UP  CHECK ARC NOTE","RADIO ON THE TABLE","BRASS STRIKE PLATE","IT TURNS TO THE BALL","THE EXIT IS ABOVE",
+ "START  CONTINUE","WAIT FOR THE REPLY","UP  BILLY'S STONE","UP  READ CUE SHEET","LIT. WATCH SCREEN","RADIO ON THE TABLE","BRASS STRIKE PLATE","IT TURNS TO THE BALL","THE EXIT IS ABOVE",
  "B  LOOP THIS ACTION","GATE UP. GO RIGHT.","DOWN + RIGHT  CREEP","STAND IN THE DIAMOND","TRACE THE LIT BEAM",
  "UP  TRY A NEW KNOCK","RIGHT  TO THE EXIT","HOLD UP  SOUND PIPE","B  TAPE THE BOUNCE","WAIT FOR THE LIFT",
  "LEFT: BIKE / WALKIE","BOOTH BY THE SCREEN","FIND THE LAMP PEDAL","FIND THE SERVICE WAY",

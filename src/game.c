@@ -386,7 +386,7 @@ static void crash(uint8_t reason){
     grit(0x64,0xa2);tip(reason);
 }
 static void ride(uint8_t j,uint8_t hit){
-    if(hit&J_START){chapter_state=PAUSED;tip(12);line(1,ride_replay?"B  BACK TO TITLE":"B KEEP CHECKPOINT");move_win(7,128);silence();return;}
+    if(hit&J_START){chapter_state=PAUSED;tip(12);line(1,ride_replay?"B  BACK TO TITLE":"B TITLE / KEEP SAVE");move_win(7,128);silence();return;}
     uint16_t before=world_x;
     ++phase;
     if(rough_time)--rough_time;
