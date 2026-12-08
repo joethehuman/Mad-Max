@@ -237,7 +237,7 @@ def main():
     parser.add_argument("--integrated",action="store_true",help="Use the First Run controller replay and closing film")
     parser.add_argument("--evidence",type=Path,default=Path("build/vecna-replay"))
     args=parser.parse_args()
-        symbols = {name:int(address,16) for name,address in re.findall(
+    symbols = {name:int(address,16) for name,address in re.findall(
         r"DEF _(\w+) 0x(\w+)", (args.symbols or args.rom.with_suffix(".noi")).read_text())}
     shots={}
     def shot(label):

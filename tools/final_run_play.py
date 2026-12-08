@@ -247,7 +247,7 @@ def main():
     cli.add_argument('--symbols', type=Path)
     cli.add_argument('--out', type=Path, required=True)
     args = cli.parse_args()
-    digest = sha256(openingplay.ROM.read_bytes()).hexdigest()
+    digest = sha256(args.rom.read_bytes()).hexdigest()
     symbols = {m[1]: int(m[2], 16) for m in re.finditer(
         r'DEF _(\w+) 0x(\w+)', (args.symbols or args.rom.with_suffix('.noi')).read_text())}
     args.out.mkdir(parents=True, exist_ok=True)
@@ -255,7 +255,8 @@ def main():
     for route, faults in ((UPPER, False), (LOWER, True)):
         name = 'high' if route == UPPER else 'covered'
         with tempfile.TemporaryDirectory() as directory:
-            run = Replay(directory, symbols)
+            run = Replay(directory, symbols, rom=args.rom.resolve())
+            assert run.cart.read_bytes()==args.rom.read_bytes()
             shots = {}
             try:
                 results[name] = play(run, route, faults, shots)

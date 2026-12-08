@@ -75,12 +75,12 @@ def dedication_visible(g):
 
 
 class Run:
-    def __init__(self, directory, symbols, battery=None, *, rom=ROM, sound=False):
+    def __init__(self, directory, symbols, battery=None, *, rom=None, sound=False):
         self.symbols = symbols
         self.cart = Path(directory) / 'review.gbc'
         self.ram = self.cart.with_suffix('.gbc.ram')
         self.sound = sound
-        shutil.copyfile(rom, self.cart)
+        shutil.copyfile(rom if rom is not None else ROM, self.cart)
         if battery is not None:
             self.ram.write_bytes(battery)
         self.boot()
