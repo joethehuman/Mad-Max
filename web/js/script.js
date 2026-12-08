@@ -9,12 +9,8 @@
 const ENABLE_REWIND = true;
 const ENABLE_PAUSE = false;
 const ENABLE_SWITCH_PALETTES = true;
-const OSGP_DEADZONE = 0.1; // On screen gamepad deadzone range
-const DEFAULT_WEB_CONFIG = {
-  rom: "rom/game.gb",
-  colorCorrection: "default",
-  customControls: {},
-};
+const OSGP_DEADZONE = 0.18; // Radius in normalized pad coordinates.
+const OSGP_DIAGONAL = Math.tan(Math.PI / 8); // Each of the eight sectors spans 45°.
 
 const toBinjgbColorCorrection = (colorCorrection) => {
   // 0: none, 1: Sameboy "Emulate Hardware", 2: Gambatte/Gameboy Online
@@ -24,10 +20,7 @@ const toBinjgbColorCorrection = (colorCorrection) => {
   return 2;
 };
 
-let webConfig = DEFAULT_WEB_CONFIG;
-const webConfigPromise = fetch("gbstudio.json")
-  .then((response) => response.json())
-  .catch(() => DEFAULT_WEB_CONFIG);
+let webConfig;
 
 // List of DMG palettes to switch between. By default it includes all 84
 // built-in palettes. If you want to restrict this, change it to an array of
@@ -85,7 +78,7 @@ const startEl = $("#controller_start");
 const bEl = $("#controller_b");
 const aEl = $("#controller_a");
 
-const binjgbPromise = Binjgb();
+
 
 const sgbEnabled = window.location.href.includes("sgb=true");
 if (sgbEnabled) {
@@ -200,15 +193,63 @@ class VM {
 
 const vm = new VM();
 
-// Load a ROM.
-(async function go() {
-  webConfig = await webConfigPromise;
-  let response = await fetch(webConfig.rom);
-  let romBuffer = await response.arrayBuffer();
-  if (webConfig.previewBattery) batteryKey = "mad-max.review.sram";
-  const extRam = readBattery();
-  Emulator.start(await binjgbPromise, romBuffer, extRam);
-  emulator.setBuiltinPalette(vm.palIdx);
+// Load only the cartridge named in this export. A failed request must never
+// silently start another game or touch storage. Retry reloads this same export.
+async function fetchResource(file, kind) {
+  const response = await fetch(file, { cache: "no-cache" });
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  if (kind === "json") {
+    try { return await response.json(); }
+    catch { throw new Error("invalid JSON configuration"); }
+  }
+  return response.arrayBuffer();
+}
+
+function checkCartridge(buffer) {
+  const bytes = new Uint8Array(buffer);
+  if (bytes.length !== 4 * 1024 * 1024 ||
+      ![0x80, 0xc0].includes(bytes[0x143]) || bytes[0x147] !== 0x1b ||
+      bytes[0x148] !== 7 || bytes[0x149] !== 2)
+    throw new Error("not the expected 4 MiB color cartridge");
+  let header = 0, sum = 0;
+  for (let i = 0x134; i < 0x14d; ++i) header = (header - bytes[i] - 1) & 255;
+  for (const b of bytes) sum += b;
+  if (header !== bytes[0x14d] ||
+      ((sum - bytes[0x14e] - bytes[0x14f]) & 0xffff) !== (bytes[0x14e] * 256 + bytes[0x14f]))
+    throw new Error("cartridge checksum mismatch");
+}
+
+(async function boot() {
+  const status = $("#boot-status"), retry = $("#boot-retry");
+  retry.addEventListener("click", () => window.location.reload());
+  let file = "gbstudio.json";
+  try {
+    const config = await fetchResource(file, "json");
+    if (!config || typeof config.rom !== "string" || !config.rom.trim())
+      throw new Error("no cartridge specified");
+    if (config.customControls != null &&
+        (typeof config.customControls !== "object" || Array.isArray(config.customControls) ||
+         Object.values(config.customControls).some(keys => !Array.isArray(keys) || keys.some(k => typeof k !== "string"))))
+      throw new Error("invalid control mapping");
+    webConfig = config;
+    file = "js/binjgb.js";
+    if (typeof Binjgb !== "function") throw new Error("emulator loader unavailable");
+    file = "js/binjgb.wasm";
+    const wasmBinary = await fetchResource(file, "arrayBuffer");
+    let module;
+    try { module = await Binjgb({ wasmBinary }); }
+    catch { throw new Error("the emulator could not start"); }
+    file = config.rom;
+    const rom = await fetchResource(file, "arrayBuffer");
+    checkCartridge(rom);
+    if (config.previewBattery) batteryKey = "mad-max.review.sram";
+    Emulator.start(module, rom, readBattery());
+    emulator.setBuiltinPalette(vm.palIdx);
+    $("#boot-panel").hidden = true;
+  } catch (error) {
+    status.textContent = "Could not load " + file + ": " + (error.message || "unavailable") + ".";
+    retry.hidden = false;
+  }
 })();
 
 function readBattery() {
@@ -296,7 +337,10 @@ class Emulator {
     }
 
     this.joySources = new Map(JOYPAD_NAMES.map(name => [name, new Set()]));
-    this.gamepad = new Gamepad((name, pressed) => this.setJoyp(name, pressed, "gamepad"));
+    this.gamepad = new Gamepad((name, pressed) => {
+      this.setJoyp(name, pressed, "gamepad");
+      if (pressed) this.audio.requestActivation("gamepad");
+    });
     this.audio = new Audio(module, this.e);
     this.video = new Video(module, this.e, $("canvas"));
     this.rewind = new Rewind(module, this.e);
@@ -321,6 +365,7 @@ class Emulator {
 
   destroy() {
     this.gamepad.shutdown();
+    this.audio.destroy();
     this.unbindTouch();
     this.unbindKeys();
     this.cancelAnimationFrame();
@@ -481,6 +526,8 @@ class Emulator {
   }
 
   bindTouch() {
+    this.padContacts = new Set();
+    this.actionContacts = new Map();
     this.touchFuncs = {
       controller_b: this.setJoypB.bind(this),
       controller_a: this.setJoypA.bind(this),
@@ -537,11 +584,18 @@ class Emulator {
   }
 
   buttonTouchStart(event) {
-    this.updateTouchButton(event, true);
+    const target = event.currentTarget;
+    const ids = this.actionContacts.get(target) || new Set();
+    this.actionContacts.set(target, ids);
+    for (const t of (event.changedTouches || event.targetTouches)) ids.add(t.identifier);
+    this.updateTouchButton(event, ids.size > 0);
   }
 
   buttonTouchEnd(event) {
-    this.updateTouchButton(event, event.targetTouches.length > 0);
+    const ids = this.actionContacts.get(event.currentTarget);
+    const remaining = new Set(Array.from(event.targetTouches, t => t.identifier));
+    if (ids) for (const id of ids) if (!remaining.has(id)) ids.delete(id);
+    this.updateTouchButton(event, !!ids?.size);
   }
 
   updateTouchButton(event, pressed) {
@@ -556,11 +610,19 @@ class Emulator {
 
   dpadTouchStartMove(event) {
     const rect = event.currentTarget.getBoundingClientRect();
-    const touch = event.targetTouches[0];
+    const contacts = Array.from(event.targetTouches);
+    if (event.type === "touchstart") {
+      for (const t of (event.changedTouches || contacts)) this.padContacts.add(t.identifier);
+    } else if (event.type === "touchend" || event.type === "touchcancel") {
+      const remaining = new Set(contacts.map(t => t.identifier));
+      for (const id of this.padContacts) if (!remaining.has(id)) this.padContacts.delete(id);
+    }
+    const touch = contacts.find(t => this.padContacts.has(t.identifier));
     const x = touch && rect.width ? (2 * (touch.clientX - rect.left)) / rect.width - 1 : 0;
     const y = touch && rect.height ? (2 * (touch.clientY - rect.top)) / rect.height - 1 : 0;
-    const horizontal = Math.abs(x) >= Math.abs(y) && Math.abs(x) > OSGP_DEADZONE;
-    const vertical = Math.abs(y) > Math.abs(x) && Math.abs(y) > OSGP_DEADZONE;
+    const active = Math.hypot(x, y) > OSGP_DEADZONE;
+    const horizontal = active && Math.abs(x) >= Math.abs(y) * OSGP_DIAGONAL;
+    const vertical = active && Math.abs(y) >= Math.abs(x) * OSGP_DIAGONAL;
     this.setJoypLeft(horizontal && x < 0, "touch");
     this.setJoypRight(horizontal && x > 0, "touch");
     this.setJoypUp(vertical && y < 0, "touch");
@@ -578,6 +640,7 @@ class Emulator {
   }
 
   bindKeys() {
+    this.heldKeys = new Map();
     this.keyFuncs = {
       backspace: this.keyRewind.bind(this),
       " ": this.keyPause.bind(this),
@@ -681,30 +744,37 @@ class Emulator {
   }
 
   keyDown(event) {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing ||
+        event.target?.closest?.('button, input, textarea, select, a[href], [contenteditable]:not([contenteditable=false])')) return;
     const key = event.key.toLowerCase();
-
-    if (key === "w" && (event.metaKey || event.ctrlKey)) {
-      return;
-    }
-    if (key in this.keyFuncs) {
-      if (this.touchEnabled) {
+    const handle = Object.hasOwn(this.keyFuncs, key) && this.keyFuncs[key];
+    if (!handle) return;
+    const id = event.code || key;
+    if (!this.heldKeys.has(id) && !event.repeat) {
+      this.heldKeys.set(id, handle);
+      // Don't hide the pad out from under a finger while mixing input devices.
+      if (this.touchEnabled && !navigator.maxTouchPoints) {
         this.touchEnabled = false;
         this.updateOnscreenGamepad();
       }
-      this.keyFuncs[key](true, "key:" + key);
-      event.preventDefault();
+      handle(true, "key:" + id);
     }
+    if (this.heldKeys.has(id)) event.preventDefault();
   }
 
   keyUp(event) {
-    const key = event.key.toLowerCase();
-    if (key in this.keyFuncs) {
-      this.keyFuncs[key](false, "key:" + key);
-      event.preventDefault();
-    }
+    const id = event.code || event.key.toLowerCase();
+    const handle = this.heldKeys.get(id);
+    if (!handle) return; // Shortcut or focus owner owns both halves of its key.
+    this.heldKeys.delete(id);
+    handle(false, "key:" + id);
+    if (!(event.altKey || event.metaKey || event.ctrlKey)) event.preventDefault();
   }
 
   windowBlur() {
+    this.heldKeys.clear();
+    this.padContacts.clear();
+    this.actionContacts.clear();
     for (const [name, sources] of this.joySources) {
       if (sources.size) {
         sources.clear();
@@ -1126,20 +1196,46 @@ class Audio {
       this.module._get_audio_buffer_capacity(e)
     );
     this.startSec = 0;
-    this.resume();
-
-    this.boundStartPlayback = this.startPlayback.bind(this);
-    window.addEventListener("keydown", this.boundStartPlayback, true);
-    window.addEventListener("click", this.boundStartPlayback, true);
-    window.addEventListener("touchend", this.boundStartPlayback, true);
+    this.padTried = false;
+    this.needsActivation = false;
+    this.paused = false;
+    this.button = $("#enable-sound");
+    this.boundGesture = event => {
+      if (event.isTrusted && !event.altKey && !event.ctrlKey && !event.metaKey &&
+          !event.target?.closest?.("button, input, select, textarea, a[href], [contenteditable]"))
+        this.requestActivation("gesture");
+    };
+    this.boundClick = () => this.requestActivation("explicit");
+    this.boundState = () => this.sync();
+    for (const name of ["keydown", "click", "touchend"])
+      window.addEventListener(name, this.boundGesture, true);
+    this.button.addEventListener("click", this.boundClick);
+    Audio.ctx.addEventListener("statechange", this.boundState);
   }
 
-  startPlayback() {
-    window.removeEventListener("touchend", this.boundStartPlayback, true);
-    window.removeEventListener("keydown", this.boundStartPlayback, true);
-    window.removeEventListener("click", this.boundStartPlayback, true);
-    this.started = true;
-    this.resume();
+  sync() {
+    this.started = !this.paused && Audio.ctx.state === "running";
+    this.button.hidden = this.started || this.paused || !this.needsActivation || vm.volume === 0;
+    if (!this.started) this.startSec = 0;
+  }
+
+  requestActivation(source) {
+    if (this.paused || document.hidden || !vm.volume || (document.hasFocus && !document.hasFocus())) return;
+    this.needsActivation = true;
+    this.sync();
+    if (this.started || (source === "gamepad" && this.padTried)) return;
+    if (source === "gamepad") this.padTried = true;
+    // Some policies leave resume() pending until a trusted DOM gesture. Keep
+    // the button live; its own click may retry even while that promise waits.
+    try { Promise.resolve(Audio.ctx.resume()).then(this.boundState, this.boundState); }
+    catch { this.sync(); }
+  }
+
+  destroy() {
+    for (const name of ["keydown", "click", "touchend"])
+      window.removeEventListener(name, this.boundGesture, true);
+    this.button.removeEventListener("click", this.boundClick);
+    Audio.ctx.removeEventListener("statechange", this.boundState);
   }
 
   get sampleRate() {
@@ -1181,17 +1277,15 @@ class Audio {
   }
 
   pause() {
-    if (!this.started) {
-      return;
-    }
-    Audio.ctx.suspend();
+    this.paused = true;
+    if (this.started) Audio.ctx.suspend().catch(() => {});
+    this.sync();
   }
 
   resume() {
-    if (!this.started) {
-      return;
-    }
-    Audio.ctx.resume();
+    this.paused = false;
+    this.sync();
+    if (this.needsActivation) this.requestActivation("resume");
   }
 }
 
