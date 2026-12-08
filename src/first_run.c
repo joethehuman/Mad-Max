@@ -54,7 +54,7 @@ volatile uint16_t run_x, run_gap, run_elapsed;
 static uint16_t view_x, left_col, score_tick;
 static int16_t storm_col, height, lift;
 static uint8_t checkpoint, subpixel, speed, stride, crouch, air, jump_buffer, clipped, age;
-static uint8_t last_prompt;
+static uint8_t last_prompt, pending_path;
 static uint16_t storm_colors[2][4];
 
 static void rom_read(uint8_t bank, void *dest, const void *source, uint16_t count) NONBANKED {
@@ -439,6 +439,7 @@ static void approach(uint8_t cinematic, uint8_t retry) {
         set_bkg_palette(0, 8, dark);
         blanks();
     } else prepare_display(0,1);
+    pending_path = SHARED;  /* No fork input from an earlier attempt. */
     run_x = cinematic ? 24 : course->checkpoints[checkpoint];
     const RunFork *fork = fork_at(run_x, 0);
     if (!fork) run_path = SHARED;
@@ -591,6 +592,12 @@ static void advance(uint8_t keys, uint8_t hit) {
     if (fork && run_x < fork->start) {
         if (keys & J_UP) run_path = UPPER;
         else if (keys & J_DOWN) run_path = LOWER;
+        else if (run_path == SHARED) run_path = pending_path;
+    } else if (!fork && !finale && last_prompt == FORK) {
+        /* The first course shows its question before its lanes affect speed.
+           Remember a response to that visible cue, without changing lanes yet. */
+        if (keys & J_UP) pending_path = UPPER;
+        else if (keys & J_DOWN) pending_path = LOWER;
     }
     if (!fork) run_path = SHARED;
     else if (run_x >= fork->start && run_x < fork->top && run_path == SHARED) run_path = LOWER;
