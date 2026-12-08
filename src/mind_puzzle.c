@@ -2,7 +2,7 @@
 #include "mind.h"
 #include <string.h>
 
-static uint8_t last_prompt,last_head,last_action,previous_act,menu_page;
+static uint8_t last_prompt,last_head,last_action,previous_act,menu_page,pause_return;
 static uint8_t dial,tuned,tune_bad;
 static uint8_t ball_age,ball_heard,hunter_memory,release_ticks,lever_taught,lever_seen,mark_ticks;
 static uint8_t knock_count,reply,rhythm[2],answer_side,heard_both,last_signature,pipe_age,pipe_action;
@@ -79,7 +79,7 @@ static void map_panel(void){
     }
     move_win(7,104);
 }
-void mind_pause(void) BANKED {mind_modal=2;menu_page=0;silence();map_panel();}
+void mind_pause(void) BANKED {pause_return=mind_modal;mind_modal=2;menu_page=0;silence();map_panel();}
 static void close_panel(void){mind_modal=0;move_win(7,128);mind_hud(1);}
 static void tuner(void){
     char band[]="88  .........  108";char bars[]="SIGNAL  ....";
@@ -92,10 +92,14 @@ static void tuner(void){
 uint8_t mind_overlay(uint8_t j,uint8_t e) BANKED {
     (void)j;
     if(mind_modal==2){
-        if(e&J_START)close_panel();
+        if(e&J_START){
+            if(pause_return==4){mind_modal=4;tuner();}
+            else close_panel();
+        }
         else if(e&J_SELECT){menu_page^=1;map_panel();}
         else if(e&J_B){mind_commit();return 1;}
     }else if(mind_modal==4){
+        if(e&J_START){mind_pause();return 0;}
         if(e&J_B){close_panel();return 0;}
         if(e&(J_LEFT|J_RIGHT)){dial=(dial+((e&J_LEFT)?8:1))%9;tune_bad=0;mind_sound(7);tuner();}
         if(e&J_A){

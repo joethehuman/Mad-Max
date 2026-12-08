@@ -23,7 +23,7 @@ static void load(const CaveArt *art, uint8_t frame, uint8_t state) {
     cave_load_rows(art, frame, 0, 0, 18);
     set_sprite_palette(0, 8, pal);
     vsync();
-    set_bkg_palette(0, 8, art->colors);
+    if(state!=CAVE_CAPTURE)set_bkg_palette(0, 8, art->colors);
     SHOW_BKG;
     cave_state = state;
 }
@@ -112,6 +112,7 @@ static void capture_scene(void) {
             x = 93 - (t-255); pose = DOWN; mind_face = 1;
         }
         stand(pose, x, y);
+        if (!t) set_bkg_palette(0, 8, capture.colors);
     }
 
     high = 0;

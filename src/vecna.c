@@ -102,7 +102,7 @@ static void instructions(void) {
         else if (near(131,12)) action="A  CHECK THE VIEW";
         else if (at_holly() && !(vecna_progress&VECNA_WHEEL_HELD)) action="B  ASK HOLLY";
     } else if (vecna_room==VECNA_RIM) {
-        if (vecna_x<12) action="A  BACK TO PLAYGROUND";
+        if (vecna_x<12) action="A  TO PLAYGROUND";
         else if (near(99,11) && (vecna_progress&VECNA_SHAFT_OPEN)) action="A  DOWN THE SHAFT";
         else if (overlook()) action="A  LOOK FROM HERE";
     } else if (vecna_room==VECNA_LADDER) {
@@ -188,7 +188,7 @@ static void checkpoint(void) {
 
 static void enter(uint8_t room, uint8_t x) {
     uint8_t previous=vecna_room;
-    vecna_room=room; vecna_x=x; vecna_y=room==VECNA_LADDER?28:floor_at(x);
+    vecna_room=room; vecna_x=x; vecna_y=room==VECNA_LADDER?(previous==VECNA_MINE?116:28):floor_at(x);
     mind_face=previous>room;
     hint_level=walk=0;
     switch (room) {
