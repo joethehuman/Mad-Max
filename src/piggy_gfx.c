@@ -9,6 +9,7 @@ extern const uint16_t pig_obj_colors[], pig_cameo_inks[];
 extern const uint8_t pig_cameo_tiles[],pig_cameo_count;
 extern const uint8_t *const pig_cameos[];
 extern const uint8_t *const pig_parts[];
+extern const uint8_t pig_release_tiles[],pig_release_attrs[];
 static const PigScene *scene;
 static uint8_t left_column, object_slot, last_variant, last_health, variant_count, room_covered;
 static uint8_t usage[134]; /* Scanlines -7..126 (partially clipped 8px OBJs). */
@@ -68,6 +69,14 @@ static void column(uint8_t x, uint8_t immediate) {
     }
 }
 
+static void recap_map(uint8_t bank) NONBANKED {
+    uint8_t old=CURRENT_BANK;
+    SWITCH_ROM(bank);
+    VBK_REG=0;set_bkg_tiles(0,0,20,15,pig_release_tiles);
+    VBK_REG=1;set_bkg_tiles(0,0,20,15,pig_release_attrs);VBK_REG=0;
+    SWITCH_ROM(old);
+}
+
 void pig_load(void) BANKED {
     /* Carry the school's already-dark palette through doors. */
     tape_dim_display();
@@ -77,7 +86,7 @@ void pig_load(void) BANKED {
     load_colors_and_tiles(scene);
     set_sprite_palette(0,8,pig_room==FIRST_RUN?pal:pig_obj_colors);
     VBK_REG=0;
-    if(pig_room!=FIRST_RUN)set_sprite_data(64,pig_obj_count,pig_obj_tiles);
+    if(pig_room!=FIRST_RUN)set_sprite_data(64,pig_health==RECAP_NO_HEARTS?10:pig_obj_count,pig_obj_tiles);
     if(pig_room==BALLROOM){
         set_sprite_palette(DEMO_INK,2,pig_cameo_inks);
         set_sprite_palette(MAX_INK,1,pig_cameo_inks+8);
@@ -85,17 +94,21 @@ void pig_load(void) BANKED {
         VBK_REG=1;set_sprite_data(0,pig_cameo_count,pig_cameo_tiles);VBK_REG=0;
     }
     left_column=pig_camera>>3;
-    for(uint8_t i=0;i<22;++i)column(left_column+i,1);
     last_variant=0;last_health=255;
-    if(scene->variants){
+    if(pig_health==RECAP_NO_HEARTS){
+        recap_map(scene->room);last_variant=2;
+    }else for(uint8_t i=0;i<22;++i)column(left_column+i,1);
+    if(scene->variants && pig_health!=RECAP_NO_HEARTS){
         read_bank(scene->room,&variant_count,scene->variants,1);
         last_variant=255;
     }
     font_load();
-    VBK_REG=1;
-    set_bkg_data(205,1,empty_heart);
-    set_bkg_data(206,1,full_heart);
-    VBK_REG=0;
+    if(pig_health!=RECAP_NO_HEARTS){
+        VBK_REG=1;
+        set_bkg_data(205,1,empty_heart);
+        set_bkg_data(206,1,full_heart);
+        VBK_REG=0;
+    }
     move_win(7,120);SCX_REG=pig_camera;
     room_covered=1;
     SHOW_BKG;DISPLAY_ON;

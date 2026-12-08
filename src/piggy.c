@@ -625,7 +625,9 @@ void piggy_release_recap(void) BANKED {
     pig_lines[2][0]=0;
     pig_dirty=7;
     last=joypad();
-    for(uint8_t tick=0;tick<123;++tick){
+    /* Faster cold loads buy two visible exit fields without moving the
+       original automatic course handoff; late fresh edges remain immediate. */
+    for(uint8_t tick=0;tick<125;++tick){
         uint8_t keys=joypad();
         if(tick>=76 && ((keys&~last)&(J_A|J_START|J_RIGHT)))break;
         last=keys;
