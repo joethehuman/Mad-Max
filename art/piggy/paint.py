@@ -223,6 +223,81 @@ def corridor(s,kind):
         s.zone(56,52,88,12,3)
         s.sign('SNOW BALL',99,54)
     if kind=='west':
+        # The dark kickplates belong to the collision/foot plane. Preserve
+        # their exact pixels and carry them up into low, closed radiator boxes
+        # below the new bays. The hall between them is deliberately quiet.
+        for x in (336,408,480,552,624,696,768,840):
+            s.rect((x,48,x+31,103),255)  # reveal the original masonry
+            s.zone(x,48,32,40,0)
+            s.rect((x,90,x+30,103),0)
+            s.rect((x+1,91,x+29,103),1)
+            s.line([(x+1,91),(x+29,91)],2)
+            s.line([(x+4,95),(x+26,95)],0)
+            s.line([(x+4,98),(x+26,98)],0)
+
+        # Recessed steel school sash. Two large panes with a shallow
+        # transom, the distant pitched roof running BEHIND all three bars.
+        # No isolated glass glints: the broad sky is the negative shape.
+        x=328
+        s.zone(x,48,104,40,0)
+        s.rect((x,48,x+103,83),0)
+        s.rect((x+2,50,x+101,81),1)
+        s.rect((x+5,52,x+98,78),2)
+        s.poly([(x+5,73),(x+18,73),(x+31,65),(x+43,65),
+                (x+56,73),(x+78,73),(x+83,70),(x+98,70),
+                (x+98,78),(x+5,78)],1)
+        # A squat chimney breaks the distant silhouette; no pointed tree
+        # or bright reflection that could be mistaken for an active threat.
+        s.rect((x+34,61,x+37,66),1)
+        for dx in (33,65):
+            s.rect((x+dx,51,x+dx+1,79),0)
+            s.line([(x+dx+2,51),(x+dx+2,79)],1)
+        s.line([(x+4,59),(x+99,59)],0)
+        s.line([(x+4,60),(x+99,60)],1)
+        s.line([(x+3,81),(x+99,81)],2)
+        s.rect((x-2,83,x+105,85),0)
+        s.line([(x-1,83),(x+104,83)],2)
+
+        # Wood-and-glass athletics case: one broad cup on a square plinth
+        # and a smaller pennant hung from a rail. One-pixel clusters give
+        # the handles holes and keep the cup readable without signage.
+        x=768
+        s.zone(x,48,104,40,1)
+        s.rect((x+1,48,x+102,84),0)
+        s.rect((x+2,49,x+101,82),2)
+        s.rect((x+4,51,x+99,79),0)
+        s.rect((x+6,53,x+97,78),1)
+        s.line([(x+7,53),(x+96,53)],0)
+        cup=(
+            '....2222222222222....',
+            '.2222333333222222222.',
+            '.2..2222222222222..2.',
+            '.2..2222222222222..2.',
+            '.2...23222222222...2.',
+            '..2..23222222222..2..',
+            '...222322222222222...',
+            '......232222222......',
+            '.......2322222.......',
+            '........22222........',
+            '.........222.........',
+            '.........222.........',
+            '.........232.........',
+            '........22222........',
+            '......222222222......',
+            '......111111111......',
+            '.....22222222222.....',
+        )
+        for row,inks in enumerate(cup):
+            for col,ink in enumerate(inks):
+                if ink!='.': s.draw.point((x+22+col,58+row),int(ink))
+        s.rect((x+25,75,x+40,77),0)
+        s.line([(x+27,75),(x+38,75)],2)
+        s.line([(x+59,56),(x+59,73)],2)
+        s.poly([(x+61,57),(x+84,57),(x+61,69)],2)
+        # An inset stripe echoes the pennant's taper, not an extra glyph.
+        s.line([(x+65,59),(x+74,59),(x+65,63)],1)
+        s.line([(x+4,80),(x+99,80)],2)
+        s.line([(x+2,83),(x+101,83)],1)
         for x in (156,396,636,900):
             s.zone(x,26,88,20,3)
             s.sign('WEST WING',x+40,31,2)
