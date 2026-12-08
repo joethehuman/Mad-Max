@@ -219,14 +219,21 @@ static uint16_t camera_at(uint16_t x) {
 
 static void scroll(void) {
     view_x = camera_at(run_x);
+    if (run_state==CLEAR && !finale) {
+        // Let Max drift to the same side and scale as in the recapture shot.
+        // This only moves the camera, never takeoff or collision coordinates.
+        uint8_t pan=age > 43 ? 43 : age;
+        view_x-=pan;
+    }
     uint16_t next = view_x >> 3;
     int16_t old = storm_col, target = edge_at();
     /* 3 edge columns x 14 rows and one incoming x 16 fit the VBlank limit. */
     if (old < target) ++storm_col;
     else if (old > target) --storm_col;
     if (left_col != next) {
+        uint16_t exposed=next<left_col ? next : next+21;
         left_col = next;
-        paint_column(left_col + 21, RUN_ROWS, 1);
+        paint_column(exposed, RUN_ROWS, 1);
     }
     if (old == storm_col) return;
     int16_t first = (old < storm_col ? old : storm_col) - 1;
@@ -311,23 +318,23 @@ static void effects(void) {
 
 enum { KEEP_MOVING, LEAP, DUCK, SHADOW, FORK, HIGH_PATH, LOW_PATH, CLOCK_LANDMARK,
        FIND_LIGHT, LANDING, RETRY_FALL, RETRY_STORM, CLEARED, PAUSE,
-       TAPE, CHAIN, COVER_CLOSED, LUCAS, PORTAL_JUMP, NO_PROMPT };
+       TAPE, CHAIN, COVER_CLOSED, LUCAS, PORTAL_JUMP, PORTAL_AHEAD, NO_PROMPT };
 static void prompt(uint8_t id) {
     static const char *const lines[] = {
         "FOLLOW THE MUSIC >", "A  JUMP AT CRACKS", "DOWN  DUCK THE SWEEP",
         "WATCH THE SHADOW", "UP RIDGE  DOWN COVER", "RIDGE / HOLD A",
         "COVER / KEEP LOW", "THE BROKEN CLOCK", "THE LIGHT IS CLOSE",
         "KEEP RUNNING >", "GROUND GAVE WAY", "THE STORM CAUGHT UP",
-        "YOU MADE IT!", "START  RESUME", "LUCAS'S TAPE >",
+        "MAX / LUCAS?", "START  RESUME", "LUCAS'S TAPE >",
         "JUMP THEN TUCK", "COVER OUT / UP RIDGE", "LUCAS >",
-        "HOLD A AT THE EDGE"
+        "HOLD A AT THE EDGE", "LONG GAP: HOLD A"
     };
     if (id == last_prompt) return;
     last_prompt = id;
     line(0, id==CLEARED && !finale ? "THE LIGHT IS HERE..." : lines[id]);
-    if (id == PAUSE || id == CLEARED || id == RETRY_FALL || id == RETRY_STORM) {
+    if (id == PAUSE || (id == CLEARED && !finale) || id == RETRY_FALL || id == RETRY_STORM) {
         line(1, id == PAUSE ? "B  BACK TO TAPE" : id == CLEARED ?
-                (finale ? "CHAPTER 6 CLEAR" : "MAX / LUCAS?") : "A  QUICK RETRY");
+                "MAX / LUCAS?" : "A  QUICK RETRY");
         move_win(7, 128);
     } else move_win(7, 136);
 }
@@ -344,8 +351,9 @@ static void final_cues(void) {
         tip = COVER_CLOSED;
     else if (fork == final_forks && run_x < fork->merge) tip = run_path == UPPER ? HIGH_PATH : LOW_PATH;
     else if (fork == final_forks + 1 && run_x < fork->merge) tip = CHAIN;
-    else if (run_x >= FINAL_LIP - 88)
-        tip = run_x < FINAL_LIP - 56 || run_x >= FINAL_LIP + 40 ? LUCAS : PORTAL_JUMP;
+    else if (run_x >= FINAL_LIP - 158)
+        tip = run_x >= FINAL_LIP + 40 ? LUCAS :
+              run_x < FINAL_LIP - 68 ? PORTAL_AHEAD : PORTAL_JUMP;
     prompt(tip);
 }
 
@@ -694,6 +702,13 @@ static uint8_t play(const RunCourse *selected, uint8_t snow_ball_intro, uint8_t 
             }
         } else {
             if (!finale && age < 13) { ++run_x; ++stride; }
+            if (!finale && (age==18 || age==38)) {
+                static const uint16_t rim[2][4]={
+                    {RGB(4,2,4), RGB(16,9,11), RGB(25,17,15), RGB(31,30,26)},
+                    {RGB(4,2,4), RGB(22,10,9), RGB(31,21,13), RGB(31,30,26)}
+                };
+                set_bkg_palette(4,1,rim[age==38]);
+            }
             if (height > 0) height = height > 32 ? height - 32 : 0;
             if (age >= 138 || (age >= 90 && (hit & (J_A | J_START)))) {
                 /* This event starts the subsequent story scene. Keep it wholly
