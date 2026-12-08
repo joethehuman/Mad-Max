@@ -19,6 +19,7 @@ mkdir -p build/gen
 "$ase" -b 'art/Campaign.aseprite' --save-as build/title.png
 "$ase" -b art/Dedication.aseprite --save-as build/dedication.png
 "$ase" -b 'art/Tape Liner.aseprite' --save-as build/liner.png
+"$ase" -b 'art/Tape Status Glyphs.aseprite' --save-as build/tape-status.png
 "$ase" -b 'art/Side B.aseprite' --save-as build/other.png
 "$ase" -b 'art/The Fourth Chime.aseprite' --sheet build/rise.png --sheet-columns 5 --data build/rise.json --format json-array
 (cd build/gen && "$py" -B ../../tools/sprites.py)

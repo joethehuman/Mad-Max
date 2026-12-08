@@ -39,6 +39,7 @@ def pack(name, bank, images, swatches):
     palettes = np.array([color_table([int(c, 16) for c in row.split()]) for row in swatches])
     tiles = {}
     maps = []
+    ordinary = 0
     for frame, image in enumerate(images):
         # The last palette is reserved for the cave pause caption.
         usable = palettes[:7] if name == "stone_art" and frame == 1 else palettes
@@ -51,9 +52,30 @@ def pack(name, bank, images, swatches):
             ids.append(index & 255)
             attrs.append(palette | ((index >> 8) << 3))
         maps.extend(ids + attrs)
-    if len(tiles) > 512:
-        raise ValueError(f"{name} uses {len(tiles)} signed CGB patterns (limit 512)")
+        if frame == 1:
+            ordinary = len(tiles)
+    # The cave pre-laps the existing font into signed BG bank 1 at 208.
+    limit = 464 if name == "stone_art" else 512
+    if len(tiles) > limit:
+        raise ValueError(f"{name} uses {len(tiles)} signed CGB patterns (limit {limit})")
     patterns = list(tiles)
+    if name == "stone_art":
+        # Keep the two original plate loads byte-identical. The small third
+        # visual beat lives in the caller's bank, staged during the old hold.
+        assert 384 <= ordinary <= 464 and len(patterns) > ordinary
+        late = array("stone_late_patterns", b"".join(patterns[ordinary:])).replace("const ", "static const ")
+        late += f"#define STONE_LATE_VRAM {0x8800+16*(ordinary-384)}u\n"
+        late += f"#define STONE_LATE_TILES {len(patterns)-ordinary}u\n"
+        pairs = []
+        for j in range(360):
+            if (maps[720+j],maps[1080+j]) != (maps[1440+j],maps[1800+j]):
+                r,c = divmod(j,20); address = 0x9800+r*32+c
+                pairs.append(f"{{{address&255},{address>>8},{maps[1440+j]},{maps[1800+j]}}}")
+        assert 0 < len(pairs) < 24
+        late += "static const MapWrite stone_late_map[]={" + ",".join(pairs) + "};\n"
+        (GEN / "cave_late.h").write_text(late)
+        patterns = patterns[:ordinary]
+        maps = maps[:1440]
     encoded = bytearray()
     for vbk in range(2):
         local = patterns[vbk*256:(vbk+1)*256]
@@ -74,7 +96,7 @@ def pack(name, bank, images, swatches):
 
 wide = export("The Opening", 7)
 grip = export("The Grip", 3)
-cave = export("The Cave", 1)
+cave = export("The Cave", 2)
 colors = pack("capture_art", 145, wide, STORM)
 colors += pack("grip_art", 146, grip[:2], STORM)
 colors += pack("stone_art", 147, grip[2:] + cave, CAVE)

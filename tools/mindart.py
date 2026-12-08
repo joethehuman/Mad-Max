@@ -1,6 +1,6 @@
 """Export editable Aseprite rooms and compile native column graphics and fixture states."""
 from palette import *
-import subprocess,os
+import subprocess,os,base64,json,zlib
 ase=os.environ.get('ASEPRITE','/Applications/Aseprite.app/Contents/MacOS/aseprite')
 art=ROOT/'art/mind';out=BUILD/'mind';out.mkdir(exist_ok=True)
 rooms={}
@@ -8,6 +8,20 @@ for line in (art/'fixtures.tbl').read_text().splitlines():
     vals=line.split()
     if vals[0].isalpha():current=vals[0];rooms[current]=[]
     else:rooms[current].append(tuple(map(int,vals)))
+# These three restored rooms are deliberately registered to their approved atlas.
+# Every 8x8 tile retains its accepted four inks (including fixture variants); local
+# corrections in one room must not retrain distant tiles or change another fixture.
+registered=json.loads((art/'registered-palettes.json').read_text())['rooms']
+def fixed_tiles(frames,record):
+    w,h=frames[0].size
+    if [w,h,len(frames)]!=record['dimensions']:raise ValueError('registered room dimensions changed')
+    ids=np.frombuffer(zlib.decompress(base64.b64decode(record['owners'])),dtype=np.uint8)
+    pals=np.asarray(record['palette'],np.int32)
+    samples=np.concatenate([tileviews(im).reshape(-1,64,3) for im in frames]).astype(np.int32)
+    if len(ids)!=len(samples) or np.any(ids>=len(pals)):raise ValueError('invalid registered tile ownership')
+    # Same weighted nearest-ink rule as classify(); exact inks survive untouched.
+    idx=(((samples[:,:,None,:]-pals[ids][:,None,:,:])**2)@np.array([2,3,2])).argmin(axis=2)
+    return [(tilebytes(t),int(i)) for t,i in zip(idx,ids)],list(pals)
 registry='#pragma bank 58\n#include "mind.h"\n'
 entries=[]
 bank=64
@@ -15,7 +29,8 @@ for (name,patches),path in zip(rooms.items(),[next(art.glob(f'{i:02d} *.aseprite
     png=out/(name+'.png')
     subprocess.run([ase,'-b',str(path),'--sheet',str(png),'--sheet-columns','1','--data',str(out/(name+'.json')),'--format','json-array'],check=True)
     im=Image.open(png).convert('RGB');w=im.width;frames=[im.crop((0,i*128,w,(i+1)*128)) for i in range(im.height//128)]
-    tiles,pals=classify(frames,palette_count=6 if name=='gym' else 7)
+    tiles,pals=(fixed_tiles(frames,registered[name]) if name in registered else
+                classify(frames,palette_count=6 if name=='gym' else 7))
     if name=='gym':
         # Keep the ball inks and its two backdrop colors exact in every bounce cel.
         court=color_table([0x221c30,0x563447,0xff922c,0xffcd73])

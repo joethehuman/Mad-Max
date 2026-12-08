@@ -6,6 +6,7 @@
 #include "mind.h"
 #include "tape.h"
 #include "cave_palettes.h"
+#include "cave_late.h"
 
 enum { CAVE_START_X = 80, CAVE_FLOOR = 117, OPENING_FLOOR = 113 };
 enum { CAVE_CAPTURE = 1, CAVE_GRIP, CAVE_STONE, CAVE_WAKE, CAVE_CONTROL, CAVE_PAUSED };
@@ -134,6 +135,17 @@ static void capture_scene(void) {
     }
 }
 
+/* Draw the actual idle companion at the incoming shelter anchor. The
+   already scheduled Max actor commit publishes both; no new frame waits. */
+static void holly_prelap(void) {
+    DISABLE_OAM_DMA;
+    for (uint8_t tile = 0; tile < HOLLY_PARTS; ++tile) {
+        move_sprite(HOLLY_OAM + tile, 56 + (tile & 1u) * 8, 112 + (tile >> 1) * 8);
+        set_sprite_tile(HOLLY_OAM + tile, HOLLY_TILE + tile);
+        set_sprite_prop(HOLLY_OAM + tile, holly_props[tile]);
+    }
+}
+
 static void cave_checkpoint(uint8_t wake) {
     cave_x = CAVE_START_X;
     mind_face = 0;
@@ -151,6 +163,16 @@ static void cave_checkpoint(uint8_t wake) {
         if (t >= 147) pose = 25;
         if (t >= 164) pose = 0;
         uint8_t feet=CAVE_FLOOR;
+        // The spare BG slots prepare the later tooth in the settled rise.
+        // Do not touch the future dialogue-window map or lengthen the load.
+        if (wake==2 && t>=96 && t<96+(STONE_LATE_TILES+2)/3) {
+            uint8_t from = (t-96)*3, count = STONE_LATE_TILES-from;
+            if (count>3) count=3;
+            VBK_REG=1;
+            set_data((uint8_t *)(STONE_LATE_VRAM+(uint16_t)from*16),
+                     stone_late_patterns+(uint16_t)from*16, (uint16_t)count*16);
+            VBK_REG=0;
+        }
         /* Only a first clear enters Holly's room. Finish the existing wake
            in its entrance blocking; standalones still use the centre hold. */
         if (wake==2 && t>=121) {
@@ -163,7 +185,7 @@ static void cave_checkpoint(uint8_t wake) {
                 pose=0; mind_face=t<183;
             }
             if (cave_x<44) feet+=(44-cave_x)>>2;
-            /* The stone sheet's highest bank-1 tile is 181; the hidden
+            /* The stone sheet keeps bank-1 tiles 208+ available. The hidden
                window font (208+) and Holly (OBJ 72+) are disjoint. */
             if (t==182 || t==184) {
                 uint8_t first = t==182 ? 0 : 24;
@@ -173,7 +195,14 @@ static void cave_checkpoint(uint8_t wake) {
                 if (first) fill_win_rect(0,0,20,5,15);
                 VBK_REG=0;
             }
-            if(t==186) vecna_load_holly();
+            // Preload the six-part cameo on a repeated gait cel. Loading
+            // it with Max's stand swap would spill an extra displayed field.
+            if(t==172) vecna_load_holly();
+            if(t==176) {
+                memcpy(mind_map_writes, stone_late_map, sizeof stone_late_map);
+                mind_map_count = sizeof stone_late_map / sizeof stone_late_map[0];
+            }
+            if(t==179) holly_prelap();
         }
         stand(pose, cave_x, feet);
     }

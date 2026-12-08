@@ -1,5 +1,6 @@
 """Pack the edited Piggy Back masters into native CGB maps and OBJ cels."""
 from pathlib import Path
+import json
 import sys
 
 from export_ase import frames
@@ -33,6 +34,12 @@ def bgr(ink):
 def scene(i, kind, name, width, masters):
     colors = palette(kind)
     groups = [colors[n:n+4] for n in range(0,len(colors),4)]
+    # These rooms stream authored tile IDs through shared hardware. Preserve
+    # every accepted underlying slot even when a small sign or silhouette
+    # changes its first encounter in column order. The shorter First Run HUD
+    # can still show an untouched prior room cell underneath it.
+    pattern_locks = json.loads((ART/'registered-bg-slots.json').read_text())['patterns']
+    old_slots = [tuple(bytes.fromhex(value)) for value in pattern_locks.get(name,())]
     patterns = {}
     maps = []
     for frame,_ in frames(ART/(name+'.aseprite')):
@@ -51,6 +58,27 @@ def scene(i, kind, name, width, masters):
                 idx = patterns.setdefault(pixels,len(patterns))
                 tilemap.append((idx if idx<128 else idx-128,p|(8 if idx>=128 else 0)))
         maps.append(tilemap)
+    if old_slots:
+        # Keep all still-used parent tile IDs; only untouched-by-the-new-room
+        # (therefore drawn exclusively inside changed cells) can be recycled.
+        assigned = {value:i for i,value in enumerate(old_slots) if value in patterns}
+        vacant = iter(i for i,value in enumerate(old_slots) if value not in assigned)
+        packed = old_slots.copy()
+        for value in patterns:
+            if value not in assigned:
+                slot = next(vacant, len(packed))
+                if slot == len(packed):
+                    packed.append(value)
+                else:
+                    packed[slot] = value
+                assigned[value] = slot
+        now = list(patterns)
+        def keep_id(pair):
+            ident, attr = pair
+            dest = assigned[now[ident + (128 if attr & 8 else 0)]]
+            return (dest if dest < 128 else dest - 128, (attr & 7) | (8 if dest >=128 else 0))
+        maps = [[keep_id(pair) for pair in column] for column in maps]
+        patterns = packed
     assert len(patterns)<=333, (name,len(patterns))
     # Palette 7 belongs to dialogue across all rooms.
     colors += [(13,12,25),(250,226,210),(102,66,92),(245,213,185)]

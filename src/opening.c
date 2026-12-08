@@ -127,7 +127,7 @@ static void open_page(uint8_t page, uint8_t cursor) {
         print_at(2,1,13,PAPER,headings[page]);
         if (page >= SLOT_MENU && page!=DEV_TRACKS && page!=TRACK_PREVIEW) print_at(16,1,2,PAPER,active_slot ? "S2" : "S1");
         if (page == NEW_SLOT || page == CONTINUE_SLOT) {
-            for (uint8_t i = 0; i < SAVE_SLOTS; ++i) print_at(3,7+5*i,15,PAPER,summary(i));
+            for (uint8_t i = 0; i < SAVE_SLOTS; ++i) print_at(2,7+5*i,17,PAPER,summary(i));
         } else if (page == SLOT_MENU) {
             print_at(2,4,17,PAPER,summary(active_slot));
         } else if (page == ERASE_SLOT) {

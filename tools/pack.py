@@ -55,9 +55,15 @@ registry+='const uint16_t *const sunsets[]={'+','.join('sunset'+str(i) for i in 
 chars=" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-:.'!+>#*?"
 registry+='const char glyphs[]="'+chars+'";\n'
 fonts=[]
-icons={"#":"0e11111f1b1b1f", "*":"00000103160c08"}
+# These editable native tape-status tiles occupy the existing two font cells.
+status=np.asarray(Image.open(BUILD/'tape-status.png').convert('RGBA'))
+assert status.shape==(8,16,4) and np.isin(status[:,:,3],(0,255)).all()
+icons={c:tilebytes((status[:,i*8:i*8+8,3]==255)*3) for i,c in enumerate('#*')}
 for c in chars:
-    rows=bytes.fromhex(icons[c] if c in icons else GLYPHS[c]);cell=[0]*64
+    if c in icons:
+        fonts.extend(icons[c])
+        continue
+    rows=bytes.fromhex(GLYPHS[c]);cell=[0]*64
     for y,row in enumerate(rows):
         for x in range(5):
             if row&(16>>x):cell[y*8+x+1]=3

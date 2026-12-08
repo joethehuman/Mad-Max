@@ -3,8 +3,8 @@ from pathlib import Path
 
 import numpy as np
 
-from export_ase import frames
-from palette import GEN, array, classify, file, rgb555
+from reunion_inks import encode_locked
+from palette import GEN, array, file, rgb555
 from prepare import ROOT
 
 COMMON_BANK = 118
@@ -17,10 +17,9 @@ FADE_STEPS = 22
 
 
 def encode(master: Path):
-    art, milliseconds = zip(*frames(master), strict=True)
-    # Group visually matching tiles across the full timeline so unchanged
-    # pixels retain their palette. Use the same color set through the fade.
-    flat, palettes = classify(art)
+    # Stable, accepted RGB555 palette plan across every cut/credit. An exact
+    # local earpiece fix must not train a different palette for the whole film.
+    flat, palettes, milliseconds = encode_locked(master, master.with_name("reunion-parent-inks.json"))
     cels = [flat[i:i + MAP_SIZE] for i in range(0, len(flat), MAP_SIZE)]
     room = cels[:-CREDIT_CELS]
     moving = [i for i in range(MAP_SIZE) if any(cel[i] != room[0][i] for cel in room)]

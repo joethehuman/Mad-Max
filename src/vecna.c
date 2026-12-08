@@ -200,7 +200,14 @@ static void render(uint8_t pose) {
     instructions();
     DISABLE_OAM_DMA;
     pose_holly();
-    draw_max(pose,vecna_x,vecna_y,0);
+    if (vecna_room==VECNA_LADDER) {
+        // The shaft rail is on Max's right in both directions. Use her
+        // authored hang/pull cels, keyed to rung distance, not to time.
+        uint8_t face = mind_face;
+        mind_face = 0;
+        draw_max((vecna_y & 4u) ? 38 : 36,vecna_x,vecna_y,0);
+        mind_face = face;
+    } else draw_max(pose,vecna_x,vecna_y,0);
 }
 
 static uint8_t room_cel(void) {
@@ -499,7 +506,7 @@ uint8_t vecna_play(uint8_t resume) BANKED {
             else if ((keys&J_UP) && vecna_y>28) --vecna_y;
             if (vecna_y>=120) { enter(VECNA_MINE,41); continue; }
             partner_goal();
-            render(20+((vecna_y>>2)&1));
+            render(0);
             continue;
         }
         uint8_t moving=0;

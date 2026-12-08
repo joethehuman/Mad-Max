@@ -243,8 +243,14 @@ def track_labels(expected):
     for t,name in enumerate(names,1):
         start=0x9800+(4+2*(t-1))*32+2
         tiles=list(m.g.memory[0,start:start+17])
-        assert all(208<=tile<208+len(m.glyphs) for tile in tiles),(t,tiles)
-        row=''.join(m.glyphs[tile-208] for tile in tiles)
+        assert all(208<=tile<208+len(m.glyphs) for tile in tiles[:16]),(t,tiles)
+        # Menu-local status art uses its own two tiles; the title text
+        # still uses unchanged font cells, and gameplay cannot inherit icons.
+        status = {204: '#', 205: '*'}
+        last = tiles[16]
+        assert last in status or 208 <= last < 208+len(m.glyphs),(t,tiles)
+        row=''.join(m.glyphs[tile-208] for tile in tiles[:16])
+        row+=status[last] if last in status else m.glyphs[last-208]
         assert row.startswith(f'{t:02d} {name}'),row
         assert row[16]==expected[t-1],(row,expected[t-1])
 def last_gap_probe():
