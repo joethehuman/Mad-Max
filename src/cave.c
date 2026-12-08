@@ -1,7 +1,6 @@
 #pragma bank 54
 #include "cave.h"
 #include "campaign.h"
-#include "first_run.h"
 #include "vecna.h"
 #include <string.h>
 #include "mind.h"
@@ -230,8 +229,9 @@ void cave_play(uint8_t from_opening) BANKED {
     }
 }
 
-void cave_handoff_to_vecna(void) BANKED {
+void cave_handoff_to_vecna(uint8_t replay) BANKED {
+    chapter_state=11;
     capture_scene();
-    cave_checkpoint(run_choice.new_clear && !dev_mode ? 2 : 1);
+    cave_checkpoint(!replay && !dev_mode ? 2 : 1);
     silence();
 }

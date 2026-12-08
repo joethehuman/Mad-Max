@@ -3,10 +3,6 @@
 #include "game.h"
 
 enum { FIRST_RUN_EXIT, FIRST_RUN_OPENING_REACHED };
-/* These states never overlap: pending fork choice is consumed while
-   racing; once clear, the same byte records whether this was a first clear. */
-typedef union { uint8_t path, new_clear; } RunBoundaryLatch;
-extern RunBoundaryLatch run_choice;
 
 /* Chapter 3 calls this with 0 after Eleven's cue. The track list supplies the
    Snow Ball entry beat when launching First Run as its own playable track. */

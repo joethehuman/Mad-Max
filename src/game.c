@@ -522,7 +522,7 @@ void main(void){
                 }else if(track==4){
                     chapter_state=10;
                     done=first_run_play(!from_previous)==FIRST_RUN_OPENING_REACHED;
-                    if(done){chapter_state=11;cave_handoff_to_vecna();}
+                    if(done) cave_handoff_to_vecna(replay);
                 }else if(track==5){
                     done=vecna_play(!replay && saves[active_slot].cleared==4)==VECNA_THRESHOLD;
                     if(done) tape_handoff();

@@ -3,7 +3,7 @@
 #include "game.h"
 
 void cave_play(uint8_t from_opening) BANKED;
-void cave_handoff_to_vecna(void) BANKED;
+void cave_handoff_to_vecna(uint8_t replay) BANKED;
 
 typedef struct {
     uint8_t bank;
