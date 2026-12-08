@@ -16,7 +16,8 @@ NAMES = ("shelter", "school", "playground", "outlook", "ladder", "mine",
          "spyglass", "school_view", "wheel_view", "rim_view")
 FRAMES = (2, 3, 5, 4, 1, 1, 8, 3, 5, 4)
 # Chapter 4 uses banks 111–117. These plates share the available space
-# immediately after the cemetery timeline, within the 2 MiB cartridge.
+# immediately after the cemetery timeline. The padded live-display maps use
+# three separate, asset-only banks in the native four-MiB cartridge.
 BANKS = (48, 49, 50, 51, 49, 50, 48, 51, 52, 52)
 
 
@@ -62,7 +63,12 @@ def pack_plate(name, frames, bank):
     file(bank,key,
          array(key+"_patterns", b"".join(patterns)) + array(key+"_maps",maps)
          + array(key+"_colors", (rgb555(c) for row in colors for c in row),"uint16_t"))
-    return key, len(patterns), len(patterns)*16+len(maps)+64
+    # CGB background maps have a 32-byte stride; retain the compact originals
+    # for the scripted C4→C5 wake and in-view patcher. Warm transfers DMA
+    # a deliberately padded map, including only off-screen neutral columns.
+    padded=b"".join(maps[n:n+20]+bytes(12) for n in range(0,len(maps),20))
+    assert len(padded)==len(frames)*2*16*32
+    return key, len(patterns), len(patterns)*16+len(maps)+64, padded
 
 
 def pack_holly():
@@ -93,14 +99,25 @@ if __name__ == "__main__":
     registry = '#pragma bank 107\n#include "vecna.h"\nBANKREF(holly_tiles)\n' + pack_holly()
     entries = []
     bank_bytes = {}
+    live_groups={}
+    live_ptrs,live_banks=[],[]
     for name, count, bank in zip(NAMES, FRAMES, BANKS, strict=True):
-        key, patterns, size = pack_plate(name, export(name, count, 160, 144), bank)
+        key, patterns, size, padded = pack_plate(name, export(name, count, 160, 144), bank)
         bank_bytes[bank] = bank_bytes.get(bank, 0) + size
         if bank_bytes[bank] > 0x4000:
             raise ValueError(f"Chapter 5 graphics exceed ROM bank {bank}")
+        group=239 if name in NAMES[:4] else (240 if name in NAMES[4:8] else 241)
+        used, data = live_groups.get(group,(0,""))
+        if used+len(padded)>0x4000: raise ValueError("Native display map bank overflow")
+        live_groups[group]=(used+len(padded), data+array(key+"_stride32",padded))
+        live_ptrs.append(key+"_stride32");live_banks.append(group)
+        registry+=f"extern const uint8_t {key}_stride32[];\n"
         registry += f"extern const uint8_t {key}_patterns[], {key}_maps[];\n"
         registry += f"extern const uint16_t {key}_colors[];\n"
         entries.append(f"    {{{key}_patterns, {key}_maps, {key}_colors, {patterns}, {bank}}}")
     registry += "const MemoryPlate vecna_plates[]={\n" + ",\n".join(entries) + "\n};\n"
+    for bank,(_,data) in live_groups.items(): file(bank,f"vecna_live_{bank}",data)
+    registry+="const uint8_t *const vecna_live_maps[]={"+",".join(live_ptrs)+"};\n"
+    registry+=array("vecna_live_banks",live_banks)
     (GEN/"vecna_plates.c").write_text(registry)
     print("Packed ten Vecna plates and Holly's actor cels.")
