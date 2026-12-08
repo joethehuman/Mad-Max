@@ -63,9 +63,8 @@ static void column(uint8_t x, uint8_t immediate) {
 }
 
 void pig_load(void) BANKED {
-    /* Keep the just-ended Snow Ball title from flashing LCD-off white. */
-    if(pig_intro)tape_dim_display();
-    else {DISPLAY_OFF;blanks();flags();}
+    /* Carry the school's already-dark palette through doors. */
+    tape_dim_display();
     SPRITES_8x8;
     mind_map_count=0; mind_mask=0;
     scene=pig_scenes+pig_room;
@@ -92,7 +91,7 @@ void pig_load(void) BANKED {
     set_bkg_data(206,1,full_heart);
     VBK_REG=0;
     move_win(7,120);SCX_REG=pig_camera;
-    if(pig_intro)vsync();
+    vsync();
     reveal_colors(scene->room,scene->colors);
     SHOW_BKG;SHOW_WIN;DISPLAY_ON;
 }
