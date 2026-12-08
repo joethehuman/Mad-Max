@@ -9,7 +9,7 @@ from coherence import MindCoherence
 from flightcheck import FlightCheck
 from openingplay import skate_home, MAIN, NEW, SLOT, LIST, END
 root=Path(__file__).resolve().parents[1]
-rom=root/'build/Mad Max - Chapters 1 and 2.gbc'
+rom=root/'build/Mad Max.gbc'
 sym={m[1]:int(m[2],16) for m in re.finditer(r'DEF _(\w+) 0x(\w+)',rom.with_suffix('.noi').read_text())}
 binary=rom.read_bytes();check=MindCoherence(root,binary,sym)
 flight=FlightCheck(root)
@@ -209,22 +209,33 @@ def finale():
     capture=True;skate(8);capture=False
     go(182);settled();capture=True;step(22,'up');assert 0<m('reel')<64;snap('hatch')
     enter_room(10,['up']);step(148);snap('contact');check_ending_pixels();capture=False
-    assert w('flags')&1024;menu_press('start');until(lambda:byte('opening_page')==END,[])
-    step(12);shots['end-of-side']=g.screen.image.convert('RGB').copy()
-    menu_press('a');assert byte('opening_page')==LIST and byte('opening_cursor')==1
+    assert w('flags')&1024;menu_press('start')
+    until(lambda:byte('chapter_state')==10 and byte('pig_intro'),[])
+    until(lambda:not byte('pig_intro'),[],350);step(22)
+    assert byte('pig_room')==0
+    shots['piggy-back']=g.screen.image.convert('RGB').copy()
+    menu_press('start');menu_press('b')
+    until(lambda:byte('opening_page')==MAIN,[])
+    g.stop(save=True);battery=cart.with_suffix('.gbc.ram').read_bytes()
+    boot()
+    menu_press('start');menu_press('a')
+    assert byte('opening_page')==SLOT
+    menu_press('down');menu_press('a')
+    assert byte('opening_page')==LIST and byte('opening_cursor')==2
     shots['cleared-tracks']=g.screen.image.convert('RGB').copy()
-    for i in range(2,6):
+    for i in range(3,6):
         menu_press('down');menu_press('start')
         assert byte('opening_page')==LIST and byte('opening_cursor')==i and byte('chapter_state')==0
-    log('service hatch, contact, end of build, all four future tracks blocked')
-    g.stop(save=True);battery=cart.with_suffix('.gbc.ram').read_bytes()
-    boot();continue_slot();assert byte('opening_page')==END
-    menu_press('a');menu_press('a');until(lambda:byte('chapter_state')==9 and w('time')>=3,[])
+    for _ in range(3):menu_press('up')
+    menu_press('up');menu_press('a')
+    until(lambda:byte('chapter_state')==9 and w('time')>=3,[])
     assert m('room')==0 and w('flags')==0, 'cleared Chapter 2 did not replay from the cemetery'
     menu_press('start');menu_press('b');g.stop(save=True)
     assert cart.with_suffix('.gbc.ram').read_bytes()==battery, 'replay wrote over the completed tape'
-    boot();continue_slot();assert byte('opening_page')==END
-    log('completion and both replayable tracks survive cold restart')
+    boot();continue_slot()
+    until(lambda:byte('chapter_state')==10 and byte('pig_intro'),[])
+    log('chapter handoff, unlocked track 03 and replay without overwriting the campaign')
+
 
 def check_hud():
     bank_addr=sym['font'];start=(bank_addr>>16)*16384+(bank_addr&0x3fff)

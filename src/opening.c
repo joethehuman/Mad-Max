@@ -10,7 +10,7 @@ static const char *const tracks[TRACK_COUNT] = {
 static const char *const headings[] = {
     "", "", "NEW GAME", "CONTINUE", "CONTINUE", "TRACK LIST", "END OF SIDE", "ERASE TAPE"
 };
-uint8_t opening_page, opening_cursor;
+uint8_t opening_page, opening_cursor, resume_track;
 static uint8_t last_keys;
 
 static const SaveGame *selected_save(void) { return &saves[active_slot]; }
@@ -77,7 +77,8 @@ static void choice(uint8_t index) {
 static const char *summary(uint8_t slot) {
     const SaveGame *s = &saves[slot];
     if (!s->occupied) return "EMPTY";
-    if (s->cleared >= PLAYABLE_TRACKS) return "02 / COMPLETE";
+    if (s->cleared >= 3) return "04 / FIRST RUN";
+    if (s->cleared == 2) return "03 / PIGGY BACK";
     return s->cleared ? "02 / MAX'S MIND" : "01 / MAD MAX";
 }
 
@@ -94,7 +95,7 @@ static void footer(void) {
         if (track > PLAYABLE_TRACKS) message = "COMING SOON B BACK";
         else if (!playable(track)) message = "LOCKED      B BACK";
         else if (track < next_track()) message = "A REPLAY    B BACK";
-        else message = "A PLAY      B BACK";
+        else message = track==4 ? "A OPENING   B BACK" : "A PLAY      B BACK";
         break;
     }
     case BUILD_END: message = "A LIST     B TITLE"; break;
@@ -124,10 +125,10 @@ static void open_page(uint8_t page, uint8_t cursor) {
             print_at(2,4,16,PAPER,active_slot ? "ERASE SLOT 2?" : "ERASE SLOT 1?");
             print_at(2,6,17,PAPER,"LOSE ALL PROGRESS");
         } else if (page == BUILD_END) {
-            print_at(2,4,16,PAPER,"CHAPTER 2 CLEAR");
+            print_at(2,4,16,PAPER,"CHAPTER 3 CLEAR");
             print_at(2,7,16,PAPER,"THIS BUILD ENDS");
-            print_at(2,8,16,PAPER,"AFTER TRACK 02.");
-            print_at(2,10,17,PAPER,"03-06 COMING SOON");
+            print_at(2,8,16,PAPER,"AT FIRST RUN.");
+            print_at(2,10,17,PAPER,"05-06 COMING SOON");
         }
     }
     for (uint8_t i = 0; i < choice_count(); ++i) choice(i);
@@ -175,7 +176,7 @@ static uint8_t choose(void) {
     case SLOT_MENU:
         if (opening_cursor) open_page(TRACK_LIST,next_track() > PLAYABLE_TRACKS ? PLAYABLE_TRACKS-1 : next_track()-1);
         else if (next_track() > PLAYABLE_TRACKS) open_page(BUILD_END,0);
-        else return next_track();
+        else { resume_track = 1; return next_track(); }
         break;
     case TRACK_LIST:
         if (playable(opening_cursor+1)) return opening_cursor+1;
@@ -189,7 +190,7 @@ static uint8_t choose(void) {
 }
 
 uint8_t opening_menu(uint8_t first_page) BANKED {
-    mind_face=0; silence();
+    mind_face=0; resume_track=0; silence();
     uint8_t cursor=0;
     if (first_page==MAIN_MENU) cursor=saves[0].occupied || saves[1].occupied;
     if (first_page==TRACK_LIST) cursor=next_track()>PLAYABLE_TRACKS ? PLAYABLE_TRACKS-1 : next_track()-1;

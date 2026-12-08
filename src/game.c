@@ -1,5 +1,6 @@
 #include "mind.h"
 #include "campaign.h"
+#include "piggy.h"
 #include "course.h"
 #include "deck.h"
 #include <string.h>
@@ -76,6 +77,10 @@ static void commit_camera(void){
     mind_display_mask=mind_mask;SCX_REG=cam_latch;pending=0;
 }
 void mind_still_frame(void){cam_latch=0;pending=1;vsync();}
+void commit_actor_frame(uint8_t scroll){
+    __critical {cam_latch=scroll;pending=1;ENABLE_OAM_DMA;}
+    vsync();
+}
 static uint8_t pavement(void){
     if(world_x<4032 || world_x>5968)return 120;
     return 120-deck_height[world_x-4032];
@@ -102,8 +107,7 @@ void draw_max(uint8_t pose,uint8_t x,uint8_t y,uint8_t scroll){
     uint8_t total=i;
     for(;i<previous_count;i++)shadow_OAM[i].y=0;
     previous_count=total;
-    __critical {cam_latch=scroll;pending=1;ENABLE_OAM_DMA;}
-    vsync();
+    commit_actor_frame(scroll);
     shown_pose=pose;shown_x=x;shown_y=y;SWITCH_ROM(caller_bank);
 }
 static const uint8_t *paint_shot(const Shot *s){
@@ -378,7 +382,12 @@ void main(void){
             if(track==1)begin_ride();
             else if(track==2){
                 mind_play(saves[active_slot].cleared==1);
-                menu_page=mind_room==CONTACT?BUILD_END:MAIN_MENU;
+                if(mind_room==CONTACT && piggy_play(PIG_FROM_MIND)) menu_page=BUILD_END;
+                chapter_state=TITLE;
+            } else {
+                uint8_t result = piggy_play(track==4 ? PIG_FIRST_RUN :
+                    resume_track ? PIG_CONTINUE : PIG_FROM_TRACK);
+                if(result) menu_page=BUILD_END;
                 chapter_state=TITLE;
             }
             continue;

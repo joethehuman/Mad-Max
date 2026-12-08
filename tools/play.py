@@ -8,7 +8,7 @@ from coherence import Coherence
 from prepare import ROOT,ROUTE
 from openingplay import dedication_visible, RideLine, MAIN, NEW
 
-ROM=ROOT/'build/Mad Max - Chapters 1 and 2.gbc';review=ROOT/'build/replays';review.mkdir(exist_ok=True)
+ROM=ROOT/'build/Mad Max.gbc';review=ROOT/'build/replays';review.mkdir(exist_ok=True)
 symbols={m[1]:int(m[2],16) for m in re.finditer(r'DEF _(\w+) 0x(\w+)',ROM.with_suffix('.noi').read_text())}
 cart_folder=tempfile.TemporaryDirectory();cart=Path(cart_folder.name)/ROM.name;shutil.copyfile(ROM,cart)
 g=PyBoy(str(cart),window='null',cgb=True,sound_emulated=True)

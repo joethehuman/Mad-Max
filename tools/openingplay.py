@@ -12,7 +12,7 @@ from pyboy import PyBoy
 from prepare import ROOT, ROUTE
 
 MAIN, NEW, CONTINUE, SLOT, LIST, END, ERASE = range(1, 8)
-ROM = ROOT / 'build/Mad Max - Chapters 1 and 2.gbc'
+ROM = ROOT / 'build/Mad Max.gbc'
 FPS = 262144 / 4389
 
 
@@ -334,13 +334,14 @@ def legacy(run, original, complete):
     run.title()
     run.manage(0); run.press('a')
     if complete:
-        run.page(END)
+        run.step(260)
+        assert run.byte('chapter_state') == 10 and run.byte('pig_room') == 0
+        run.pause_and_exit()
     else:
         assert run.byte('chapter_state') == 9 and run.byte('mind_room') == 2
         assert (run.word('mind_x'), run.byte('mind_y'), run.word('mind_flags')) == (471, 76, 31)
         run.pause_and_exit()
         assert run.restart()[:64] == original[:64]
-    if complete: run.press('b')
     run.press('up'); run.press('a'); run.page(NEW, 1)
     run.press('up'); run.press('a'); run.page(ERASE, 0)
     run.press('down'); run.press('a'); run.page(NEW, 0)

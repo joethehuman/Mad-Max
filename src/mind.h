@@ -15,6 +15,7 @@ typedef struct {uint8_t lo,hi,tile,attr;} MapWrite;
 extern MapWrite mind_map_writes[PATCH_LIMIT];
 extern volatile uint8_t mind_map_count;
 void mind_still_frame(void);
+void commit_actor_frame(uint8_t scroll);
 extern const Room rooms[];
 extern const uint8_t listener_tiles[];
 extern uint8_t beast_left,beast_listens,mind_ball_frame;

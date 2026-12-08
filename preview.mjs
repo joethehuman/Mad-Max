@@ -8,9 +8,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const project = fileURLToPath(new URL("./", import.meta.url));
 const templates = path.join(project, "web");
-const romPath = JSON.parse(await readFile(path.join(templates, "gbstudio.json"), "utf8")).rom;
-const cartridge = process.argv[2] || path.join(project, "build/Mad Max - Chapters 1 and 2.gbc");
+const config = JSON.parse(await readFile(path.join(templates, "gbstudio.json"), "utf8"));
+const romPath = config.rom;
+const cartridge = process.argv[2] || path.join(project, "build/Mad Max.gbc");
 const rom = await readFile(cartridge);
+const batteryPath = process.argv[3] === "--battery" ? process.argv[4] : undefined;
+if (process.argv[3] && !batteryPath) throw new Error("Usage: node preview.mjs ROM [--battery SAVE]");
+const starter = batteryPath && await readFile(batteryPath);
+if (starter && starter.length !== 8192) throw new Error("Expected an 8 KiB Mad Max battery save");
 const cache = path.join(homedir(), ".codex/plugins/cache/openai-curated-remote/modretro-chromatic");
 const installed = process.env.MODRETRO_PLUGIN_ROOT || path.join(cache,
   (await readdir(cache)).sort((a,b) => b.localeCompare(a, undefined, {numeric:true}))[0]);
@@ -36,6 +41,10 @@ const web = await mkdtemp(path.join(tmpdir(), "mad-max-player-"));
 try {
   await cp(templates, web, { recursive: true });
   await writeFile(path.join(web, romPath), rom);
+  if (starter) {
+    config.initialBattery = starter.toString("base64");
+    await writeFile(path.join(web, "gbstudio.json"), JSON.stringify(config));
+  }
   const preview = await service.start(web, {
     assetsRoot: path.join(installed, "dist/web-annotations"),
     deviceAssetsRoot: path.join(installed, "assets/devices"),

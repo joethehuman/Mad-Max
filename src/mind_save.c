@@ -120,3 +120,13 @@ void save_mind(uint8_t room, uint16_t x, uint8_t y) BANKED {
     if (mind_flags & FINISHED) s->cleared = 2;
     commit(active_slot);
 }
+
+void save_piggy(uint16_t flags, uint8_t complete) BANKED {
+    SaveGame *s = &saves[active_slot];
+    if (s->cleared != 2) return;
+    uint16_t next = s->flags | (flags & (PIG_GYM_SAVE | PIG_SHORTCUT_SAVE));
+    if (next == s->flags && !complete) return;
+    s->flags = next;
+    if (complete) s->cleared = 3;
+    commit(active_slot);
+}

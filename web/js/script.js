@@ -169,6 +169,9 @@ const vm = new VM();
 function readBattery() {
   const saved = localStorage.getItem(batteryKey);
   if (saved !== null) return new Uint8Array(JSON.parse(saved));
+  if (webConfig.initialBattery) {
+    return Uint8Array.from(atob(webConfig.initialBattery), byte => byte.charCodeAt(0));
+  }
   // The old player shared a generic key. Only import a recognizable Max tape.
   // The ROM validates the sequences and CRCs. The old key stays intact.
   const legacy = new Uint8Array(JSON.parse(localStorage.getItem("extram")));

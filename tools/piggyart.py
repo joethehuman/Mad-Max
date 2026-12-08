@@ -1,0 +1,118 @@
+"""Pack the edited Piggy Back masters into native CGB maps and OBJ cels."""
+from pathlib import Path
+import sys
+
+from export_ase import frames
+
+ROOT = Path(__file__).resolve().parents[1]
+ART = ROOT / 'art/piggy'
+GEN = ROOT / 'build/gen'
+sys.path.insert(0, str(ART))
+from paint import ROOMS, SPRITE_INKS, palette
+
+
+def data(name, values, kind='uint8_t'):
+    lines = [','.join(str(v) for v in values[i:i+24]) for i in range(0,len(values),24)]
+    return f'const {kind} {name}[]={{\n'+',\n'.join(lines)+'\n};\n'
+
+
+def tile(pixels):
+    result = []
+    for start in range(0,64,8):
+        row = pixels[start:start+8]
+        result.extend(sum(((v>>bit)&1)<<(7-i) for i,v in enumerate(row)) for bit in range(2))
+    return tuple(result)
+
+
+def bgr(ink):
+    r,g,b = (n>>3 for n in ink[:3])
+    return r | (g<<5) | (b<<10)
+
+
+def scene(i, kind, name, width):
+    colors = palette(kind)
+    groups = [colors[n:n+4] for n in range(0,len(colors),4)]
+    patterns = {}
+    maps = []
+    for frame,_ in frames(ART/(name+'.aseprite')):
+        assert frame.size == (width,144)
+        tilemap = []
+        for x in range(0,width,8):
+            for y in range(0,144,8):
+                cell = list(frame.crop((x,y,x+8,y+8)).getdata())
+                used = set(cell)
+                p = next((j for j,g in enumerate(groups) if used.issubset(g)),None)
+                if p is None:
+                    raise ValueError(f'{name} tile at {x},{y} uses colors outside a single CGB palette')
+                pixels = tile([groups[p].index(v) for v in cell])
+                idx = patterns.setdefault(pixels,len(patterns))
+                tilemap.append((idx if idx<128 else idx-128,p|(8 if idx>=128 else 0)))
+        maps.append(tilemap)
+    assert len(patterns)<=333, (name,len(patterns))
+    # Palette 7 belongs to dialogue across all rooms.
+    colors += [(13,12,25),(250,226,210),(102,66,92),(245,213,185)]
+    content = f'#pragma bank {96+i}\n#include "game.h"\n'
+    content += data(f'pig_colors_{i}',[bgr(v) for v in colors],'uint16_t')
+    content += data(f'pig_patterns_{i}',[v for pattern in patterns for v in pattern])
+    content += data(f'pig_columns_{i}',[v for cell in maps[0] for v in cell])
+    variant = '0'
+    if len(maps)>1:
+        assert kind=='ballroom' and len(maps)==3
+        locations = [j for j,c in enumerate(maps[0]) if any(m[j]!=c for m in maps[1:])]
+        variant=f'pig_variants_{i}'
+        cells = []
+        for loc in locations:
+            cells += [loc//18,loc%18,*maps[1][loc],*maps[0][loc],*maps[2][loc]]
+        assert len(locations)<=42
+        content += data(variant,[len(locations),*cells])
+    (GEN/f'pig_scene_{i}.c').write_text(content)
+    print(f'Piggy Back: {name}: {len(patterns)} BG tiles'+(f', {len(locations)} alternate cells' if variant!='0' else ''))
+    return len(patterns), variant
+
+
+def sprites():
+    image,_ = next(frames(ART/'Characters and powers.aseprite'))
+    patterns = {}
+    parts = []
+    # Cel order matches Piggy Back's pose enum. Transparent OAM pieces are omitted.
+    inks = [0]*8+[1]*9+[2]*5+[3]*6+[4]*2+[7,7,5,5,5,6,5,6,6,6,6,6,4]
+    for i,ink in enumerate(inks):
+        ox,oy = 24*(i%8),32*(i//8)
+        colors = [(0,0,0,0)] + [tuple(bytes.fromhex(v[1:]))+(255,) for v in SPRITE_INKS[ink]]
+        pose = []
+        for y in range(0,32,8):
+            for x in range(0,24,8):
+                pixels = [colors.index(v) for v in image.crop((ox+x,oy+y,ox+x+8,oy+y+8)).getdata()]
+                if not any(pixels):
+                    continue
+                key = tile(pixels)
+                idx = patterns.setdefault(key,len(patterns))
+                pose += [x,y,64+idx]
+        parts.append([len(pose)//3, *pose])
+    assert len(patterns)<=192,len(patterns)
+    return [v for pattern in patterns for v in pattern],parts,[bgr(c) for p in SPRITE_INKS for c in
+              [(0,0,0),*[tuple(bytes.fromhex(v[1:])) for v in p]]]
+
+
+def main():
+    content = '#pragma bank 62\n#include "piggy.h"\n'
+    rooms = []
+    for i,(kind,name,width,*_) in enumerate(ROOMS):
+        count,variant=scene(i,kind,name,width)
+        for const in ('colors','patterns','columns'):
+            content += f'extern const {"uint16_t" if const=="colors" else "uint8_t"} pig_{const}_{i}[];\n'
+        if variant!='0':
+            content += f'extern const uint8_t {variant}[];\n'
+        rooms.append(f'{{{96+i},{width},pig_colors_{i},pig_patterns_{i},pig_columns_{i},{count},{variant}}}')
+    content += 'const PigScene pig_scenes[]={\n'+',\n'.join(rooms)+'\n};\n'
+    tiles,parts,colors=sprites()
+    content += data('pig_obj_colors',colors,'uint16_t') + data('pig_obj_tiles',tiles)
+    for i,p in enumerate(parts):
+        content += data(f'pig_pose_{i}',p)
+    content += 'const uint8_t *const pig_parts[]={'+','.join(f'pig_pose_{i}' for i in range(len(parts)))+'};\n'
+    content += f'const uint8_t pig_obj_count={len(tiles)//16};\n'
+    (GEN/'pig_data.c').write_text(content)
+    (GEN/'pig_widths.c').write_text('#include "game.h"\n'+data('pig_widths',[r[2] for r in ROOMS],'uint16_t'))
+
+if __name__ == '__main__':
+    main()
