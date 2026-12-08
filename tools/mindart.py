@@ -18,7 +18,7 @@ for (name,patches),path in zip(rooms.items(),[next(art.glob(f'{i:02d} *.aseprite
     tiles,pals=classify(frames,palette_count=6 if name=='gym' else 7)
     if name=='gym':
         # Keep the ball inks and its two backdrop colors exact in every bounce cel.
-        court=color_table([0x221c30,0x563447,0xf47818,0xffc470])
+        court=color_table([0x221c30,0x563447,0xff922c,0xffcd73])
         pals.append(court)
         cols=w//8
         for f,frame in enumerate(frames):

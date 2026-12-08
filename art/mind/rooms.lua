@@ -6,7 +6,7 @@ local ink,black,slate,steel,fog,ice=palette("19182c 222238 34374e 4e5d76 8393a6 
 local wine,plum,mauve,rose,coral,gold=palette("392538 563447 795066 99627b d98980 edbb87")
 local pine,teal,sea,mint,cream=palette("243d49 305b64 49838b 83bcaa f6dfae")
 local rust,brass,copper=palette("864c47 b47753 df9969")
-local ballInk,ballOrange,ballLight=palette("221c30 f47818 ffc470")
+local ballInk,ballOrange,ballLight=palette("221c30 ff922c ffcd73")
 local W,dir=sprite,root.."/art/mind/"
 local meta=assert(io.open(root.."/art/mind/fixtures.tbl","w"))
 local function scene(n,w,base)
@@ -175,13 +175,40 @@ fixture(1,"Rafter exit ladder",448,80,24,40,function(on) if on then ladder(462,8
 fixture(2,"Score desk receiver",392,72,32,24,function(on) receiver(399,84,on) end)
 sprite:newFrame(2);sprite:newFrame(2)
 local ball=sprite:newLayer();ball.name="Basketball / impact, rise and hang"
+-- Two hand-laid shells: a squashed contact cel and the round airborne ball.
+-- The plum court stays outside the silhouette; the seam and glint stay inside.
+local contact={
+ "...#####...",
+ "..#hhooo#..",
+ ".#hoo#ooo#.",
+ "#oooo#oooo#",
+ "#oo#oo#ooo#",
+ "#ooo###ooo#",
+ ".#ooooooo#.",
+ "..#ooooo#..",
+ "...#####...",
+}
+local airborne={
+ "...#####...",
+ "..#hhooo#..",
+ ".#hoo#ooo#.",
+ ".#hoo#ooo#.",
+ "#oooo#oooo#",
+ "#ooooo#ooo#",
+ "#oo#oo#ooo#",
+ ".#oo##ooo#.",
+ ".#ooooooo#.",
+ "..#ooooo#..",
+ "...#####...",
+}
+local ballColors={["#"]=ballInk,o=ballOrange,h=ballLight}
 for f,y in ipairs({112,105,99,94}) do
  img=sprite:newCel(ball,f,Image(W,128,ColorMode.RGB)).image
- local r=f==1 and 4 or 5
- ln(109,117,115,117,ballInk);oval(112,y,5,r,ballInk);oval(112,y,4,r-1,ballOrange)
- ln(109,y-1,115,y+1,ballInk);ln(113,y-r+1,111,y+r-1,ballInk)
- ln(110,y-2,111,y-3,ballLight);pt(109,y-2,ballLight)
- if f==1 then pt(105,114,ballLight);pt(119,114,ballLight) end
+ local shape=f==1 and contact or airborne
+ ln(110,118,114,118,ballInk)
+ for j,row in ipairs(shape) do
+  for i=1,#row do local c=ballColors[row:sub(i,i)];if c then pt(106+i,y+j-(#shape+1)//2,c) end end
+ end
 end
 endscene("03 Visitors Gym")
 scene("cinema",480,wine);layer("Balconies and proscenium")
@@ -207,7 +234,10 @@ box(372,23,414,54,ink);box(374,25,412,52,steel);box(376,27,410,49,teal)
 ln(387,45,391,42,ice);ln(391,42,395,45,ice);ln(395,45,391,48,ice);ln(391,48,387,45,ice)
 for x=376,410,7 do box(x,26,x+2,27,cream) end
 ln(373,58,412,58,ink,3);ln(412,58,425,65,brass);pt(412,58,gold)
-ln(367,76,373,72,gold,2);ln(373,72,379,76,gold,2);ln(379,76,373,79,gold);ln(373,79,367,76,gold)
+-- Repeat the monitor's light diamond over the dark stage edge, so the
+-- player's stage mark still reads when the nearby panel turns on.
+poly({366,76,373,71,380,76,373,80},ink)
+ln(367,76,373,72,cream);ln(373,72,379,76,cream);ln(379,76,373,79,gold);ln(373,79,367,76,gold)
 box(368,67,378,70,ink);ln(369,68,377,68,brass);pt(370,68,cream)
 box(422,65,431,74,steel);box(423,66,430,70,black);pt(426,68,coral)
 tape(431,101,gold);roots(474,106,-1,black)

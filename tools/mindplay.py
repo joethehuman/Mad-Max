@@ -134,7 +134,7 @@ def school(ladder=True):
             frame=g.screen.image.convert('RGB')
             x=104-w('camera')
             pixels=set(frame.crop((x,88,x+16,120)).get_flattened_data())
-            if {(240,120,24),(248,192,112),(32,24,48)} <= pixels:
+            if {(248,144,40),(248,200,112),(32,24,48)} <= pixels:
                 bounce.add(current);snap(f'ball-cel-{current}')
         previous=current
     assert bounce=={0,1,2,3} and byte('beast_left')==1,(bounce,state())
@@ -180,6 +180,11 @@ def theater():
     go(243);step(12);step(48,'a');assert m('y')==92,state()
     step(4);step(4,'a','right');go(282,'a');step(40);assert m('y')==79,state()
     go(311);settled();snap('raised-curtain')
+    # The floor diamond must match the authored cue even with the curtain lifted.
+    cam=w('camera')
+    mark=g.screen.ndarray[72:80,368-cam:380-cam,:3]
+    ref=np.load(root/'build/mind/cinema-lcd.npz')['frames'][0,72:80,368:380]
+    assert np.array_equal(mark,ref),('stage mark mismatch',state(),cam)
     go(429);settled();press('up');note('THE MARK IS DARK.');close()
     capture=True;go(372);settled();assert w('mask')&8;snap('lit-footlight')
     step(130);assert w('mask')&14==14 and w('flags')&4096;snap('booth-unlocked')
