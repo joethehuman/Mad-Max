@@ -16,9 +16,9 @@ def row(version,cleared,tail,seq=1,mark=0,occupied=1):
     buf=bytearray((77,88,version,seq,0,0,39,0,0,0,116,0,cleared,mark,occupied,*tail))
     return buf+crc_hqx(buf[1:],0xffff).to_bytes(2,'little')
 
-def check(name,a,b,expect):
+def check(name,a,b,expect,legacy=False):
     image=bytearray(8192)
-    for address,record in [(0x40,a),(0x60,b)]: image[address:address+len(record)]=record
+    for address,record in [(0 if legacy else 0x40,a),(0x20 if legacy else 0x60,b)]: image[address:address+len(record)]=record
     with tempfile.TemporaryDirectory() as tmp:
         path=Path(tmp)/'check.gbc'
         path.write_bytes(args.rom.read_bytes())
@@ -31,6 +31,9 @@ def check(name,a,b,expect):
     assert actual==expect,(name,actual,expect)
     print('PASS',name,actual)
 
+v2=bytearray((77,88,2,1,0,0,39,0,0,0,116,0))
+v2+=crc_hqx(v2[1:],0xffff).to_bytes(2,'little')
+check('v2 original Slot 1 migration',v2,b'',(1,1,0,0,0,0,0),legacy=True)
 check('v3 ride mark table',row(3,0,[],mark=2),b'',(1,0,3,0,0,0,0))
 check('v4 ride mark table',row(4,0,[],mark=6),b'',(1,0,7,0,0,0,0))
 check('v5 refined ride',row(5,0,[],mark=39),b'',(1,0,39,0,0,0,0))
