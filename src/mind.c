@@ -11,7 +11,8 @@ int16_t mind_vx;
 static int16_t fx,fy,vy;
 static uint8_t entry_y=116,safe_y;
 static uint16_t safe_x;
-static uint8_t grace,buffer,walk_clock,last,actions[180],has_action;
+static uint8_t grace,buffer,walk_clock,last,actions[180];
+uint8_t mind_tape_action;
 uint8_t mind_on_mark;
 static uint8_t delayed_x[96],delayed_y[96],delayed_pose[96],delay_pos;
 
@@ -27,19 +28,22 @@ static uint8_t movement_cel(uint8_t t,uint8_t fast){
     for(uint8_t i=0;i<n;i++){if(t<ticks[i])return base+i;t-=ticks[i];}
     return base;
 }
-void mind_reset_tape(void) BANKED {mind_tape=TAPE_STOP;mind_echo=mind_len=mind_loop=mind_rec_pos=has_action=0;}
+void mind_reset_tape(void) BANKED {mind_tape=TAPE_STOP;mind_echo=mind_len=mind_loop=mind_rec_pos=mind_tape_action=0;}
 void mind_tape_sample(uint8_t act) BANKED {
     mind_real=act;mind_echo=0;
     if(mind_tape==TAPE_REC){
-        actions[mind_len++]=act;has_action|=act;
-        if(mind_len==sizeof(actions)){mind_tape=has_action?TAPE_PLAY:TAPE_STOP;mind_loop=0;mind_sound(0);}
+        actions[mind_len++]=act;mind_tape_action|=act;
+        if(mind_len==sizeof(actions)){
+            if(mind_tape_action){mind_tape=TAPE_PLAY;mind_loop=0;mind_sound(0);}
+            else {mind_reset_tape();mind_empty_note();}
+        }
     }else if(mind_tape==TAPE_PLAY && mind_len){
         mind_echo=actions[mind_loop];if(++mind_loop==mind_len)mind_loop=0;
     }
 }
 static void tape_key(void){
     if(mind_tape==TAPE_REC){
-        if(!has_action){mind_reset_tape();mind_empty_note();}
+        if(!mind_tape_action){mind_reset_tape();mind_empty_note();}
         else {mind_tape=TAPE_PLAY;mind_loop=0;}
     }else {mind_reset_tape();mind_tape=TAPE_REC;}
     mind_sound(0);
@@ -179,7 +183,9 @@ void mind_play(uint8_t resume) BANKED {
         if(mind_caught){
             if(--mind_caught==0){
                 uint16_t start=mind_room==GYM?74:mind_room==CLOCK?210:mind_room==AISLE&&mind_x>380?370:26;
+                uint8_t reason=mind_retry;
                 mind_enter(mind_room,start);
+                mind_retry_note(reason);
             }else{mind_pose=mind_caught>16?40:41;render();}
             continue;
         }
