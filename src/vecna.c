@@ -11,10 +11,10 @@ enum { FOOT=120, HOLLY_TILE=72, HOLLY_OAM=32, WHEEL_MATCH=2, SHAFT_THRESHOLD=122
 uint8_t vecna_room, vecna_progress, vecna_stop, vecna_x, vecna_y, vecna_holly_x;
 uint8_t vecna_view, vecna_cel, vecna_feedback;
 static uint8_t walk, holly_y, holly_pose, holly_left, hint_level;
-static uint8_t view_spot, locked, paused, last_keys;
+static uint8_t view_spot, locked, paused, last_keys, dark_entry;
 static const char *message_top, *message_bottom;
 
-void vecna_load_plate(const MemoryPlate *plate, uint8_t cel);
+void vecna_load_plate(const MemoryPlate *plate, uint8_t cel, uint8_t dark);
 void vecna_swap_plate(const MemoryPlate *plate, uint8_t from, uint8_t to);
 
 static const uint8_t spawns[VECNA_ROOM_COUNT]={32,19,22,21,76,41};
@@ -47,10 +47,14 @@ static void feedback(uint8_t frames, const char *top, const char *bottom) {
 }
 
 static void open_plate(uint8_t plate, uint8_t cel) {
-    tape_dim_display();
+    // Keep only the film-to-play reveal dim. In-room inspections use
+    // their original short blocking upload and button timing.
+    if (dark_entry) tape_dim_display();
+    else { DISPLAY_OFF; blanks(); flags(); }
     SPRITES_8x8;
     mind_map_count=0; mind_mask=0;
-    vecna_load_plate(&vecna_plates[plate],cel);
+    vecna_load_plate(&vecna_plates[plate],cel,dark_entry);
+    dark_entry=0;
     font_load();
     message_top=message_bottom=0;
     vecna_cel=cel;
@@ -396,7 +400,7 @@ uint8_t vecna_play(uint8_t resume) BANKED {
     vecna_progress=resume?saved->vecna_progress:0;
     vecna_stop=resume?saved->vecna_stop:0;
     vecna_room=room;
-    paused=locked=0;
+    paused=locked=0; dark_entry=1;
     enter(room,spawns[room]);
     last_keys=joypad();
     for (;;) {

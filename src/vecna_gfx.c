@@ -6,7 +6,7 @@ enum { COLS=20, ROWS=16, CELLS=COLS*ROWS };
 
 /* The plate occupies signed BG tiles. Holly lives in unsigned sprite tiles
    72–95, beyond Max's alternating pose slots. */
-void vecna_load_plate(const MemoryPlate *plate, uint8_t cel) {
+void vecna_load_plate(const MemoryPlate *plate, uint8_t cel, uint8_t dark) {
     uint8_t caller = CURRENT_BANK;
     const uint8_t *tiles = plate->patterns;
     const uint8_t *ids = plate->maps + (CELLS*2u)*cel;
@@ -16,13 +16,16 @@ void vecna_load_plate(const MemoryPlate *plate, uint8_t cel) {
     for (uint8_t i = 0; remaining; ++i) {
         uint8_t count = remaining > 128 ? 128 : remaining;
         VBK_REG = i >> 1;
-        tape_copy_tile_block(i & 1 ? 0x8800 : 0x9000, tiles, count);
+        if (dark) tape_copy_tile_block(i & 1 ? 0x8800 : 0x9000, tiles, count);
+        else set_bkg_data((i & 1) * 128, count, tiles);
         tiles += (uint16_t)count*16;
         remaining -= count;
     }
     VBK_REG=0; set_bkg_tiles(0,0,COLS,ROWS,ids);
     VBK_REG=1; set_bkg_tiles(0,0,COLS,ROWS,ids+CELLS);
-    VBK_REG=0; vsync(); set_bkg_palette(0,8,colors);
+    VBK_REG=0;
+    if (dark) vsync();
+    set_bkg_palette(0,8,colors);
     SWITCH_ROM(caller);
 }
 
