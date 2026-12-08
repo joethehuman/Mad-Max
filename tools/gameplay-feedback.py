@@ -59,7 +59,8 @@ def damage(r,stop_x,from_left):
 
 def quit_hint(r):
     r.press('start')
-    assert bytes(r.g.memory[symbols['pig_lines']+42:symbols['pig_lines']+63]).split(b'\0')[0].strip()==b'B TITLE / RESTART'
+    expected=b'B  RETURN TO TITLE' if 'pig_checkpoints' in symbols else b'B TITLE / RESTART'
+    assert bytes(r.g.memory[symbols['pig_lines']+42:symbols['pig_lines']+63]).split(b'\0')[0].strip()==expected
     r.press('b');r.page(1,0)
 
 def inspect(r):
@@ -76,7 +77,7 @@ def inspect(r):
 
 run('lunge-hits-from-right',3,lambda r:damage(r,153,False))
 run('lunge-hits-from-left',3,lambda r:damage(r,211,True))
-run('early-school-quit-discloses-restart',3,quit_hint)
+run('developer-quit-discloses-no-save',3,quit_hint)
 run('spyglass-start-pauses-and-exits',5,inspect)
 print('ROM SHA-256',sha256(a.rom.read_bytes()).hexdigest())
 assert not errors,errors
