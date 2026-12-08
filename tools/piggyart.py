@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 
 from export_ase import frames
+import piggy_cameo as cameo
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / 'art/piggy'
@@ -29,7 +30,7 @@ def bgr(ink):
     return r | (g<<5) | (b<<10)
 
 
-def scene(i, kind, name, width):
+def scene(i, kind, name, width, masters):
     colors = palette(kind)
     groups = [colors[n:n+4] for n in range(0,len(colors),4)]
     patterns = {}
@@ -44,6 +45,8 @@ def scene(i, kind, name, width):
                 p = next((j for j,g in enumerate(groups) if used.issubset(g)),None)
                 if p is None:
                     raise ValueError(f'{name} tile at {x},{y} uses colors outside a single CGB palette')
+                if kind=="ballroom" and len(maps)<2:
+                    cell=cameo.bound_base(cell,x,y,groups[p],masters[0])
                 pixels = tile([groups[p].index(v) for v in cell])
                 idx = patterns.setdefault(pixels,len(patterns))
                 tilemap.append((idx if idx<128 else idx-128,p|(8 if idx>=128 else 0)))
@@ -97,15 +100,22 @@ def sprites():
 def main():
     content = '#pragma bank 135\n#include "piggy.h"\n'
     rooms = []
+    masters=cameo.load(ROOT)
     for i,(kind,name,width,*_) in enumerate(ROOMS):
-        count,variant=scene(i,kind,name,width)
+        count,variant=scene(i,kind,name,width,masters)
         for const in ('colors','patterns','columns'):
             content += f'extern const {"uint16_t" if const=="colors" else "uint8_t"} pig_{const}_{i}[];\n'
         if variant!='0':
             content += f'extern const uint8_t {variant}[];\n'
         rooms.append(f'{{{136+i},{width},pig_colors_{i},pig_patterns_{i},pig_columns_{i},{count},{variant}}}')
     content += 'const PigScene pig_scenes[]={\n'+',\n'.join(rooms)+'\n};\n'
+    native,poses=cameo.encode(masters,tile)
+    content += data('pig_cameo_tiles',native)+f'const uint8_t pig_cameo_count={len(native)//16};\n'
+    for i,pose in enumerate(poses):content+=data(f'pig_cameo_{i}',pose)
+    content+='const uint8_t *const pig_cameos[]={'+','.join(f'pig_cameo_{i}' for i in range(len(poses)))+'};\n'
+    content+=data('pig_cameo_inks',[v for pal in cameo.COLORS for v in [0,*[bgr(bytes.fromhex(c)) for c in pal]]],'uint16_t')
     tiles,parts,colors=sprites()
+    cameo.check_release(poses,parts[0])
     content += data('pig_obj_colors',colors,'uint16_t') + data('pig_obj_tiles',tiles)
     for i,p in enumerate(parts):
         content += data(f'pig_pose_{i}',p)
