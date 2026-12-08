@@ -43,9 +43,9 @@ def encode_frames(name, colors):
 # caption into the staged rows instead of fighting for the second map via WIN.
 SHAFT_CAPTIONS = {
     0: "",
-    1: "MAX: LUCAS. MY TAPE.", 2: "MAX: LUCAS. MY TAPE.",
-    3: "MAX: LUCAS. MY TAPE.", 4: "MAX: LUCAS. MY TAPE.",
-    5: "HOLLY: GO, MAX.",
+    1: "MAX: I HEAR IT.", 2: "MAX: I HEAR IT.",
+    3: "MAX: I HEAR IT.", 4: "MAX: I HEAR IT.",
+    5: "HOLLY: I'LL STAY.",
 }
 CAPTION_ROW, CAPTION_PALETTE = 17, 3
 

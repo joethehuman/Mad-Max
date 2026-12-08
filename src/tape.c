@@ -215,7 +215,7 @@ static void hear_the_tape(void) {
             if (holly_left) --holly_x;
             else ++holly_x;
         }
-        /* "GO, MAX." is the third parting. They look across the shaft, then
+        /* Holly names her choice at the third parting. They look across the shaft, then
            Holly chooses the way back, not the opening Max is running toward. */
         mind_face = frame >= PART_THIRD && frame < MAX_GO - 6;
         stage_holly(holly_x, 120, holly_walking ? holly_walk_pose((frame - 112) >> 1) : H_IDLE,
