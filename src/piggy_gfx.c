@@ -10,7 +10,7 @@ extern const uint8_t pig_cameo_tiles[],pig_cameo_count;
 extern const uint8_t *const pig_cameos[];
 extern const uint8_t *const pig_parts[];
 static const PigScene *scene;
-static uint8_t left_column, object_slot, last_variant, last_health, variant_count;
+static uint8_t left_column, object_slot, last_variant, last_health, variant_count, room_covered;
 static uint8_t usage[15];
 static uint8_t column_buffer[36];
 static const uint8_t empty_heart[]={
@@ -97,9 +97,17 @@ void pig_load(void) BANKED {
     set_bkg_data(206,1,full_heart);
     VBK_REG=0;
     move_win(7,120);SCX_REG=pig_camera;
-    vsync();
+    room_covered=1;
+    SHOW_BKG;DISPLAY_ON;
+}
+
+/* Publish the palette only after the new room’s first matching OAM upload.
+   No gray placeholder or old first-frame sprite survives under the dark. */
+static void reveal_room(void) {
+    if (!room_covered) return;
     reveal_colors(scene->room,scene->colors);
-    SHOW_BKG;SHOW_WIN;DISPLAY_ON;
+    SHOW_WIN;SHOW_SPRITES;
+    room_covered=0;
 }
 
 static void ballroom_tiles(void) {
@@ -260,11 +268,12 @@ void pig_draw(void) BANKED {
     if(left_column<next){++left_column;column(left_column+21,0);}
     if(left_column>next){--left_column;column(left_column,0);}
     if(pig_room==BALLROOM)ballroom_tiles();
-    SHOW_SPRITES;
+    if(!room_covered)SHOW_SPRITES;
     if(pig_room==FIRST_RUN) {
         mind_face=pig_left;
         uint8_t pose=pig_pose==ELEVEN_JUMP?21:pig_pose==ELEVEN_STEP?14:pig_pose==ELEVEN_STRIDE?18:1;
         draw_max(pose,pig_x-pig_camera,pig_y,(uint8_t)pig_camera);
+        reveal_room();
         return;
     }
     memset(usage,0,sizeof(usage));object_slot=0;
@@ -277,4 +286,5 @@ void pig_draw(void) BANKED {
     if(pig_room==BALLROOM)ballroom_cast();
     for(uint8_t i=object_slot;i<40;++i)shadow_OAM[i].y=0;
     commit_actor_frame((uint8_t)pig_camera);
+    reveal_room();
 }
