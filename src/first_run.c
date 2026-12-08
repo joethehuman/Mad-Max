@@ -363,7 +363,9 @@ static void final_cues(void) {
     else if (fork == final_forks + 1 && run_x < fork->merge) tip = run_path==LOWER ? COVER_GONE : CHAIN;
     else if (run_x >= FINAL_LIP - 158)
         tip = run_x >= FINAL_LIP + 40 ? LUCAS :
-              run_x < FINAL_LIP - 68 ? PORTAL_AHEAD : PORTAL_JUMP;
+              /* Retain the normal lip, motion and hold-to-extend jump. Advertise a
+                 fresh hold only inside the observed native takeoff window. */
+              run_x < FINAL_LIP - 16 ? PORTAL_AHEAD : air ? LANDING : PORTAL_JUMP;
     prompt(tip);
 }
 

@@ -12,7 +12,8 @@ uint8_t vecna_room, vecna_progress, vecna_stop, vecna_x, vecna_y, vecna_holly_x;
 uint8_t vecna_view, vecna_cel, vecna_feedback;
 static uint8_t walk, holly_y, holly_pose, holly_left, hint_level;
 static uint8_t view_spot, locked, paused, last_keys, dark_entry;
-static const char *message_top, *message_bottom;
+static const char *message_top, *message_bottom, *paused_top, *paused_bottom;
+static uint8_t optional_speech, spoken_at;
 
 void vecna_load_plate(const MemoryPlate *plate, uint8_t cel, uint8_t dark);
 void vecna_swap_plate(const MemoryPlate *plate, uint8_t from, uint8_t to);
@@ -42,7 +43,7 @@ static void say(const char *top, const char *bottom) {
 }
 
 static void feedback(uint8_t frames, const char *top, const char *bottom) {
-    vecna_feedback=frames;
+    vecna_feedback=frames;optional_speech=0;
     say(top,bottom);
 }
 
@@ -78,6 +79,32 @@ static uint8_t at_holly(void) {
     return near(vecna_holly_x,26);
 }
 
+/* Only actual, usable fixtures can interrupt a revisitable line of speech.
+   Room-local IDs distinguish two lookouts or views without duplicating text. */
+static uint8_t actionable(void) {
+    switch(vecna_room){
+    case VECNA_CAVE:
+        if(near(75,11))return 1;
+        return (vecna_progress&VECNA_CAVE_OPEN) && near(133,12)?2:0;
+    case VECNA_SCHOOL:
+        if(vecna_x<12)return 1;
+        if(near(19,8))return 2;
+        if(near(99,11))return 3;
+        return (vecna_progress&VECNA_SCHOOL_OPEN) && near(138,11)?4:0;
+    case VECNA_PLAYGROUND:
+        if(vecna_x<12)return 1;
+        if(near(77,13))return 2;
+        return near(131,12)?3:0;
+    case VECNA_RIM:
+        if(vecna_x<12)return 1;
+        if((vecna_progress&VECNA_SHAFT_OPEN) && near(99,11))return 2;
+        return overlook()?overlook()+2:0;
+    case VECNA_MINE:
+        return vecna_x<27?1:0;
+    default:return 0;
+    }
+}
+
 static void instructions(void) {
     if (vecna_feedback) return;
     if (vecna_view) {
@@ -106,7 +133,7 @@ static void instructions(void) {
         else if (near(99,11) && (vecna_progress&VECNA_SHAFT_OPEN)) action="A  DOWN THE SHAFT";
         else if (overlook()) action="A  LOOK FROM HERE";
     } else if (vecna_room==VECNA_LADDER) {
-        action=vecna_y==28?"DOWN  CLIMB":"UP / DOWN  CLIMB";
+        action=vecna_y==28?"A BACK / DOWN CLIMB":"UP / DOWN  CLIMB";
     } else if (near(130,18)) action="THE RAILS STOP HERE";
     else if (vecna_x<27) action="A  BACK TO LADDER";
     /* The name belongs to the present lookout, not a pop-up over a later resume. */
@@ -261,7 +288,8 @@ static void hint(void) {
     };
     uint8_t offset=hint_level?2:0;
     feedback(155,hints[vecna_room][offset],hints[vecna_room][offset+1]);
-    hint_level=1;
+    hint_level^=1;
+    optional_speech=1;spoken_at=actionable();
 }
 
 static void look(uint8_t plate, uint8_t cel) {
@@ -324,7 +352,7 @@ static void check_view(void) {
     case WHEEL_VIEW:
         if (vecna_stop==WHEEL_MATCH) confirm_view(VECNA_WHEEL_OPEN,4);
         else feedback(135,vecna_stop<WHEEL_MATCH?"RAIL LEFT OF GATE":"RAIL RIGHT OF GATE",
-                      vecna_stop<WHEEL_MATCH?"TURN ONE MORE STOP":"NEXT STOP WRAPS");
+                      vecna_stop<WHEEL_MATCH?"TURN THE WHEEL":"NEXT STOP WRAPS");
         break;
     case RIM_VIEW:
         if (view_spot==1) confirm_view(VECNA_SHAFT_OPEN,3);
@@ -441,14 +469,20 @@ uint8_t vecna_play(uint8_t resume) BANKED {
         uint8_t keys=joypad(),hit=keys&~last_keys;
         last_keys=keys;
         if (paused) {
-            if (hit&J_START) { paused=0; instructions(); }
+            if (hit&J_START) {
+                paused=0;
+                if(vecna_feedback) say(paused_top,paused_bottom);
+                else instructions();
+            }
             else if (hit&J_B) return VECNA_TITLE;
             vsync();
             continue;
         }
         if (hit&J_START) {
-            paused=1; vecna_feedback=0;
-            say("START  RESUME","B  SAVE AND TITLE");
+            paused=1;
+            paused_top=message_top;paused_bottom=message_bottom;
+            say("START  RESUME",!dev_mode && active_slot<SAVE_SLOTS && saves[active_slot].cleared==VECNA_TRACK-1
+                ?"B KEEP CHECKPOINT":"B BACK TO TITLE");
             vsync();
             continue;
         }
@@ -475,7 +509,13 @@ uint8_t vecna_play(uint8_t resume) BANKED {
             return leave_shaft();
         vecna_y=floor_at(vecna_x);
         partner_goal();
-        if (moving) ++walk;
+        if (moving) {
+            ++walk;
+            if(vecna_feedback && optional_speech) {
+                uint8_t fixture=actionable();
+                if(fixture && fixture!=spoken_at) vecna_feedback=0;
+            }
+        }
         render(moving?4+((walk>>2)&7):0);
     }
 }

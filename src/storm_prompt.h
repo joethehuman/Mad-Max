@@ -9,11 +9,11 @@ static const char *const hud_lines[] = {
         "WATCH THE SHADOW", "UP RIDGE  DOWN COVER", "RIDGE / HOLD A",
         "COVER / KEEP LOW", "THE BROKEN CLOCK", "THE LIGHT IS CLOSE",
         "KEEP RUNNING >", "GROUND GAVE WAY", "THE STORM CAUGHT UP",
-        "LUCAS / MAX?", "START  RESUME", "LUCAS'S TAPE >",
+        "LUCAS / MAX?", "START RESUME / B END", "LUCAS'S TAPE >",
         "JUMP THEN TUCK", "COVER OUT / UP RIDGE", "LUCAS >",
-        "HOLD A AT THE EDGE", "LONG GAP: HOLD A", "THE COVER IS GONE", "GROUND GAVE WAY"
+        "HOLD A NOW", "LONG GAP AHEAD", "THE COVER IS GONE", "GROUND GAVE WAY"
     };
-static const char hud_false_exit[]="THE LIGHT IS HERE...", hud_pause_line[]="B  BACK TO TAPE",
+static const char hud_false_exit[]="THE LIGHT IS HERE...", hud_pause_line[]="CONTINUE STARTS OVER",
     hud_max_lucas[]="MAX / LUCAS?", hud_ridge_line[]="UP  TAKE THE RIDGE", hud_quick_retry[]="A  QUICK RETRY";
 static void prompt(uint8_t id) NAKED {
     id;

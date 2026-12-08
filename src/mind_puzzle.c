@@ -1,5 +1,6 @@
 #pragma bank 57
 #include "mind.h"
+#include "campaign.h"
 #include <string.h>
 
 static uint8_t last_prompt,last_head,last_action,previous_act,menu_page,pause_return;
@@ -12,6 +13,29 @@ uint8_t beast_left,beast_listens,mind_ball_frame;
 static uint16_t beat_start,reply_time;
 static const char *const names[]={"CEMETERY","CROSSING","HAWKINS GYM","THE HAWK","ARC LIGHT","CLOCK ROOM","THE SPLICE","MOVIE AISLE","GYM RAFTERS","SERVICE HATCH","CONTACT"};
 static uint8_t near(uint16_t x,uint8_t d){return mind_x+d>=x&&mind_x<=x+d;}
+/* Real fixture reach, shared by action and hint; leave the puzzles' geometry alone. */
+#define AT_WALKMAN near(86,21)
+#define AT_STONE near(30,13)
+#define AT_BIKE near(347,25)
+#define AT_LEVER near(173,15)
+#define AT_GYM near(102,23)
+#define AT_HAWK near(355,23)
+#define AT_CLOCK near(233,25)
+#define AT_BALL near(114,15)
+#define AT_TUNER (near(408,19) && mind_y<=95 && !(mind_flags&AERIAL))
+#define AT_LADDER (near(463,17) && mind_y<=79 && !(mind_flags&LADDER))
+#define AT_ROPE near(111,15)
+#define AT_SCREEN near(434,22)
+#define AT_UPPER_SCREEN (mind_y<=83)
+#define AT_LAMP near(31,17)
+#define AT_BOOTH_NOTE (mind_x>274 && !(mind_flags&BEAM))
+#define AT_MIRROR(i) near(81+80*(i),14)
+#define AT_STRIKER near(235,15)
+#define AT_PIPE_L near(190,13)
+#define AT_PIPE_R near(275,13)
+#define AT_SERVICE near(439,22)
+#define AT_ROOF (near(141,20) && (mind_flags&LADDER))
+#define AT_HATCH near(183,20)
 static uint16_t power_mask(uint8_t p){
     uint16_t mask=(uint16_t)mind_mirrors<<1;
     if(p || (mind_flags&BEAM)){
@@ -69,13 +93,15 @@ void mind_retry_note(uint8_t reason) BANKED {
     }
 }
 static void map_panel(void){
+    const char *quit=!dev_mode && active_slot<SAVE_SLOTS && saves[active_slot].cleared==1
+        ? "B SAVE AND TITLE" : "B BACK TO TITLE";
     if(menu_page){
-        line(0,"WALKMAN / FIELD NOTE");line(1,"B  RECORD THEN PLAY");line(2,"UP  USE / A  JUMP");
-        line(3,"DOWN  CREEP");line(4,"SELECT MAP / START");
+        line(0,"WALKMAN / FIELD NOTE");line(1,"B TAPE / DOWN CREEP");line(2,"UP  USE / A  JUMP");
+        line(3,quit);line(4,"SELECT MAP / START");
     }else{
         line(0,names[mind_room]);line(1,mind_flags&AERIAL?"GYM  + RADIO TUNED":"GYM  FIND THE SIGNAL");
         line(2,mind_flags&BEAM?"HAWK + BEAM AIMED":"HAWK AIM THE BEAM");
-        line(3,"B SAVE AND TITLE");line(4,"SELECT HELP / START");
+        line(3,quit);line(4,"SELECT HELP / START");
     }
     move_win(7,104);
 }
@@ -112,24 +138,30 @@ uint8_t mind_overlay(uint8_t j,uint8_t e) BANKED {
     }else if(e&(J_A|J_START|J_B)){close_panel();}
     return 0;
 }
-enum {P_WALK,P_TAKE,P_REC,P_LEVER,P_GATE,P_BIKE,P_ROAD,P_BACK,P_SCHOOL,P_HAWK,P_PAINT,P_SIGNAL,P_CLOCK,P_BALL,P_LISTEN,P_CREEP,P_DESK,P_CLIMB,P_LADDER,P_UPPER,P_ROPE,P_BALCONY,P_BOOTH,P_TAPE,P_LAMP,P_MIRROR,P_PIPE,P_STRIKE,P_ANSWER,P_CHOOSE,P_DECOY,P_HATCH,P_SPEED,P_HIGH,P_JUMP,P_LOW,P_TOUCH,P_LATCH,P_END,P_WAIT,P_CLUE,P_TEACH,P_MARK,P_DESK_BELOW,P_CONSOLE,P_HEARD,P_ABOVE,P_REC_HOLD,P_GATE_LIFT,P_GYM_GO,P_FOOTLIGHT,P_TRACE,P_AGAIN,P_OUT,P_PIPE_REC,P_BOUNCE_REC,P_WAIT_LIFT,P_COUNT};
+enum {P_WALK,P_TAKE,P_REC,P_LEVER,P_GATE,P_BIKE,P_ROAD,P_BACK,P_SCHOOL,P_HAWK,P_PAINT,P_SIGNAL,P_CLOCK,P_BALL,P_LISTEN,P_CREEP,P_DESK,P_CLIMB,P_LADDER,P_UPPER,P_ROPE,P_BALCONY,P_BOOTH,P_TAPE,P_LAMP,P_MIRROR,P_PIPE,P_STRIKE,P_ANSWER,P_CHOOSE,P_DECOY,P_HATCH,P_SPEED,P_HIGH,P_JUMP,P_LOW,P_TOUCH,P_LATCH,P_END,P_WAIT,P_CLUE,P_TEACH,P_MARK,P_DESK_BELOW,P_CONSOLE,P_HEARD,P_ABOVE,P_REC_HOLD,P_GATE_LIFT,P_GYM_GO,P_FOOTLIGHT,P_TRACE,P_AGAIN,P_OUT,P_PIPE_REC,P_BOUNCE_REC,P_WAIT_LIFT,P_BIKE_LEFT,P_FIND_BOOTH,P_FIND_PEDAL,P_FIND_SERVICE,P_DESCEND,P_DIAMOND_NOTE,P_LIGHT_NOTE,P_EXIT_BOOTH,P_FIND_WALKMAN,P_FIND_GYM,P_FIND_HAWK,P_FIND_CLOCK,P_FIND_ROOF,P_FIND_HATCH,P_FIND_SHEET,P_COUNT};
 static const char *const prompts[P_COUNT]={
  "LEFT/RIGHT  WALK","UP  TAKE WALKMAN","B  START RECORDING","HOLD UP  PULL LEVER","THE GATE FALLS SHUT","UP  TAKE THE WALKIE","RIGHT  TO CROSSING","LEFT  TO CROSSING",
- "UP  HAWKINS GYM","UP  HAWK CINEMA","PAINTED BRICKWORK","NEED A RADIO SIGNAL","UP  ENTER CLOCK ROOM",
+ "UP  HAWKINS GYM","UP  HAWK CINEMA","UP  CHECK BRICKWORK","UP  CHECK SIGNAL","UP  ENTER CLOCK ROOM",
  "HOLD UP  BOUNCE BALL","IT HEARS THE FLOOR","DOWN  UNDER BENCHES","UP  TUNE THE WALKIE","A  JUMP THE BENCHES",
  "UP  DROP FIRE LADDER","LADDER TO THE ROOF","HOLD UP  LIFT DRAPE","A  CLIMB TO BALCONY","UP  PROJECTION BOOTH","UP  PLAY FOR MAX",
  "HOLD UP  LAMP PEDAL","UP  ROTATE MIRROR","A HOLLOW SOUND PIPE","UP  TAP 3 KNOCKS",
  "WATCH BOTH ANSWERS","UP  CHOOSE THIS PIPE","TAPE THE FALSE PIPE","UP  OPEN SERVICE WAY","RIGHT PUSH / A OLLIE",
  "UP  GYM ROOF EXIT","A  OLLIE THE GAP","DOWN  TUCK THE RAIL","HOLD UP  REACH IN","HOLD UP  LIFT HATCH",
- "START  CONTINUE","WAIT FOR THE REPLY","UP  BILLY'S STONE","UP  READ CUE SHEET","LIT. WATCH SCREEN","RADIO ON THE TABLE","BRASS STRIKE PLATE","IT TURNS TO THE BALL","THE EXIT IS ABOVE",
+ "START  CONTINUE","WAIT FOR THE REPLY","UP  BILLY'S STONE","UP  READ CUE SHEET","UP  CHECK ARC NOTE","RADIO ON THE TABLE","BRASS STRIKE PLATE","IT TURNS TO THE BALL","THE EXIT IS ABOVE",
  "B  LOOP THIS ACTION","GATE UP. GO RIGHT.","DOWN + RIGHT  CREEP","STAND IN THE DIAMOND","TRACE THE LIT BEAM",
- "UP  TRY A NEW KNOCK","RIGHT  TO THE EXIT","HOLD UP  SOUND PIPE","B  TAPE THE BOUNCE","WAIT FOR THE LIFT"
+ "UP  TRY A NEW KNOCK","RIGHT  TO THE EXIT","HOLD UP  SOUND PIPE","B  TAPE THE BOUNCE","WAIT FOR THE LIFT",
+ "LEFT: BIKE / WALKIE","BOOTH BY THE SCREEN","FIND THE LAMP PEDAL","FIND THE SERVICE WAY",
+ "LAND TO USE IT","UP  CHECK THE MARK","UP  CHECK CURTAIN","RIGHT TO CROSSING",
+ "FIND THE WALKMAN","DOOR TO HAWKINS GYM","THE HAWK ENTRANCE","CLOCK DOOR AHEAD",
+ "ROOF EXIT ABOVE","FIND THE HATCH","CUE SHEET BY SCREEN"
 };
 static uint8_t prompt(void){
     switch(mind_room){
     case GRAVE:
-        if(!(mind_flags&WALKMAN))return near(86,22)?P_TAKE:near(30,13)?P_CLUE:P_WALK;
-        if(near(173,15)){
+        if(AT_STONE)return P_CLUE;
+        if(!(mind_flags&WALKMAN))return AT_WALKMAN?P_TAKE:P_FIND_WALKMAN;
+        if(AT_LEVER){
+            if(!mind_ground)return P_DESCEND;
             if(mind_tape==TAPE_REC && mind_tape_action)return P_REC_HOLD;
             return (mind_mask&2)&&mind_tape==TAPE_PLAY?P_GATE_LIFT:P_LEVER;
         }
@@ -137,58 +169,71 @@ static uint8_t prompt(void){
             if(mind_mask&2)return P_GATE_LIFT;
             return mind_tape==TAPE_PLAY?P_WAIT_LIFT:P_GATE;
         }
-        if(near(347,25)&&!(mind_flags&RADIO))return P_BIKE;
+        if(!(mind_flags&RADIO)){
+            if(AT_BIKE)return P_BIKE;
+            if(mind_x>372)return P_BIKE_LEFT;
+        }
         return mind_x>367?P_ROAD:mind_x<163?P_REC:P_WALK;
     case CROSS:
-        if(near(102,24))return P_SCHOOL;if(near(355,25))return P_HAWK;
-        if(near(233,27))return !(mind_flags&BEAM)?P_PAINT:!(mind_flags&AERIAL)?P_SIGNAL:P_CLOCK;
+        if(AT_GYM)return P_SCHOOL;if(AT_HAWK)return P_HAWK;
+        if(AT_CLOCK)return !(mind_flags&BEAM)?P_PAINT:!(mind_flags&AERIAL)?P_SIGNAL:P_CLOCK;
+        if(near(102,32))return P_FIND_GYM;
+        if(near(355,32))return P_FIND_HAWK;
+        if(near(233,34))return P_FIND_CLOCK;
         return P_WALK;
     case GYM:
         if(mind_x<48)return P_BACK;
-        if(near(114,15)){
+        if(AT_BALL){
+            if(!mind_ground)return P_DESCEND;
             if(mind_tape==TAPE_REC && mind_tape_action)return P_REC_HOLD;
             return mind_tape==TAPE_STOP&&ball_heard&&!(mind_real&BALL)?P_BOUNCE_REC:P_BALL;
         }
-        if(near(408,19) && !(mind_flags&AERIAL))return mind_y<=95?P_DESK:P_DESK_BELOW;
+        if(near(408,19) && !(mind_flags&AERIAL))return AT_TUNER?P_DESK:P_DESK_BELOW;
         if(hunter_memory && mind_x<178)return mind_tape==TAPE_PLAY?P_GYM_GO:P_HEARD;
-        if(near(463,17))return mind_flags&LADDER?P_UPPER:mind_y<=79?P_LADDER:P_ABOVE;
+        if(near(463,17))return mind_flags&LADDER?P_UPPER:AT_LADDER?P_LADDER:P_ABOVE;
         if(mind_hunter)return P_LISTEN;
         if(mind_x>160&&mind_x<350)return P_CREEP;
         return P_CLIMB;
     case THEATER:
-        if(mind_x<38)return P_BACK;if(near(111,15))return mind_tape==TAPE_REC&&mind_tape_action?P_REC_HOLD:P_ROPE;
-        if(near(433,25))return mind_y<=83?(mind_flags&SPLICED?P_BOOTH:P_FOOTLIGHT):P_TAPE;
+        if(mind_x<38)return P_BACK;
+        if(AT_ROPE)return !mind_ground?P_DESCEND:mind_tape==TAPE_REC&&mind_tape_action?P_REC_HOLD:P_ROPE;
+        if(AT_SCREEN){
+            if(!AT_UPPER_SCREEN)return P_TAPE;
+            if(mind_flags&SPLICED)return P_BOOTH;
+            return mind_flags&BALCONY?P_DIAMOND_NOTE:P_LIGHT_NOTE;
+        }
         if(mind_ground && mind_y==79 && near(373,9) && !(mind_flags&SPLICED))return P_MARK;
-        if(mind_flags&SPLICED && mind_y==79)return P_BOOTH;
+        if(mind_flags&SPLICED && mind_y==79)return P_FIND_BOOTH;
         if((mind_flags&BALCONY) && mind_y==79)return P_FOOTLIGHT;
+        if(mind_y>83 && near(434,34))return P_FIND_SHEET;
         return P_BALCONY;
     case BOOTH:
-        if(near(31,17) && !(mind_flags&BEAM))return mind_tape==TAPE_REC&&mind_tape_action?P_REC_HOLD:P_LAMP;
-        if(mind_flags&BEAM)return P_OUT;
-        if(near(82,17)||near(162,17)||near(242,17))return P_MIRROR;
-        return mind_x>274?P_TEACH:(mind_mask&1)?P_TRACE:P_LAMP;
+        if(AT_LAMP && !(mind_flags&BEAM))return !mind_ground?P_DESCEND:mind_tape==TAPE_REC&&mind_tape_action?P_REC_HOLD:P_LAMP;
+        if(mind_flags&BEAM)return P_EXIT_BOOTH;
+        if(AT_MIRROR(0)||AT_MIRROR(1)||AT_MIRROR(2))return P_MIRROR;
+        return AT_BOOTH_NOTE?P_TEACH:(mind_mask&1)?P_TRACE:P_FIND_PEDAL;
     case CLOCK:
-        if(mind_flags&ESCAPED)return P_HATCH;
+        if(mind_flags&ESCAPED)return AT_SERVICE?P_HATCH:P_FIND_SERVICE;
         if(mind_flags&VOICE){
-            uint8_t at_false=near(answer_side?190:275,13);
+            uint8_t at_false=answer_side?AT_PIPE_L:AT_PIPE_R;
             if(at_false && mind_tape==TAPE_REC && mind_tape_action)return P_REC_HOLD;
             if(hunter_memory)return P_OUT;
-            return at_false?P_PIPE_REC:P_DECOY;
+            return at_false?(mind_ground?P_PIPE_REC:P_DESCEND):P_DECOY;
         }
         if(reply){
-            if(heard_both && (near(190,13)||near(275,13)))return P_CHOOSE;
-            if(heard_both&&near(235,15))return P_AGAIN;
+            if(heard_both && (AT_PIPE_L||AT_PIPE_R))return P_CHOOSE;
+            if(heard_both&&AT_STRIKER)return P_AGAIN;
             return P_ANSWER;
         }
-        if(near(235,15))return P_STRIKE;
-        if(near(190,13)||near(275,13))return P_PIPE;
+        if(AT_STRIKER)return P_STRIKE;
+        if(AT_PIPE_L||AT_PIPE_R)return P_PIPE;
         return P_CONSOLE;
-    case SPLICE:return near(141,24)&&(mind_flags&LADDER)?P_HIGH:P_SPEED;
+    case SPLICE:return AT_ROOF?P_HIGH:(mind_flags&LADDER)&&near(141,35)?P_FIND_ROOF:P_SPEED;
     case AISLE:case ROOF:
         if((mind_room==AISLE&&((mind_x>240&&mind_x<325)||(mind_x>486&&mind_x<559)))||
            (mind_room==ROOF&&mind_x>260&&mind_x<332))return P_LOW;
         return P_JUMP;
-    case HATCH:return near(183,24)?mind_reel?P_TOUCH:P_LATCH:P_WALK;
+    case HATCH:return AT_HATCH?mind_reel?P_TOUCH:P_LATCH:P_FIND_HATCH;
     default:return P_WALK;
     }
 }
@@ -252,20 +297,20 @@ void mind_hud(uint8_t force) BANKED {
 static uint8_t object_bits(uint8_t j){
     if(!(j&J_UP)||!mind_ground)return 0;
     switch(mind_room){
-    case GRAVE:return near(173,15)?LEVER:0;
-    case GYM:return near(114,15)?BALL:0;
-    case THEATER:return near(111,15)?ROPE:0;
-    case BOOTH:return near(31,17)?POWER:0;
-    case CLOCK:return near(190,13)?PIPE_L:near(275,13)?PIPE_R:0;
+    case GRAVE:return AT_LEVER?LEVER:0;
+    case GYM:return AT_BALL?BALL:0;
+    case THEATER:return AT_ROPE?ROPE:0;
+    case BOOTH:return AT_LAMP?POWER:0;
+    case CLOCK:return AT_PIPE_L?PIPE_L:AT_PIPE_R?PIPE_R:0;
     default:return 0;
     }
 }
 static void capture(void){
     if(!mind_caught){mind_caught=32;if(mind_loss!=255)++mind_loss;mind_sound(4);}
 }
-static void cemetery(uint8_t e,uint8_t up){
-    if(up && near(30,13)){mind_note("BILLY HARGROVE","THE STONE IS WARM.",(mind_flags&WALKMAN)?"I HAVE MY WALKMAN.":"I SEE MY TAPE.");return;}
-    if(up && near(86,21)&&!(mind_flags&WALKMAN)){
+static void cemetery(uint8_t up){
+    if(up && AT_STONE){mind_note("BILLY HARGROVE","THE STONE IS WARM.",(mind_flags&WALKMAN)?"I HAVE MY WALKMAN.":"I SEE MY TAPE.");return;}
+    if(up && AT_WALKMAN&&!(mind_flags&WALKMAN)){
         mind_flags|=WALKMAN;mind_commit();mind_sound(0);
         mind_note("SIDE B  /  WALKMAN","HOLD THE LEVER. LOOK","AT THE GATE AHEAD.");return;
     }
@@ -275,16 +320,16 @@ static void cemetery(uint8_t e,uint8_t up){
         lever_taught=1;mind_note("LET GO. GATE SHUT.","B / HOLD UP / B","LET TAPE HOLD IT.");return;
     }
     if(mind_x>=258 && !(mind_flags&GATE)){mind_flags|=GATE;mind_commit();mind_sound(5);}
-    if(up && near(347,25)&&!(mind_flags&RADIO)){
+    if(up && AT_BIKE&&!(mind_flags&RADIO)){
         mind_flags|=RADIO;mind_commit();chime(5);
         mind_note("LUCAS'S WALKIE.","GYM.  NO... CINEMA.","BOTH VOICES ARE HIS.");return;
     }
-    if(mind_x>=436){if(mind_flags&RADIO)mind_enter(CROSS,41);else if(e&J_UP)mind_note("THE WHEEL IS TURNING","HIS WALKIE IS STILL","ON THE HANDLEBARS.");}
+    if(mind_x>=436 && (mind_flags&RADIO))mind_enter(CROSS,41);
 }
 static void crossing(uint8_t up){
-    if(up&&near(102,23))mind_enter(GYM,26);
-    else if(up&&near(355,23))mind_enter(THEATER,25);
-    else if(up&&near(233,25)){
+    if(up&&AT_GYM)mind_enter(GYM,26);
+    else if(up&&AT_HAWK)mind_enter(THEATER,25);
+    else if(up&&AT_CLOCK){
         if(!(mind_flags&BEAM))mind_note("A WALL WITH A HANDLE","LIGHT LEAKS THROUGH","FROM THE HAWK.");
         else if(!(mind_flags&AERIAL))mind_note("TWO VOICES IN HERE.","I NEED TO TUNE IN.","THE GYM HAS A RADIO.");
         else mind_enter(CLOCK,40);
@@ -314,10 +359,10 @@ static void gym(uint8_t up){
             capture();
         }
     }else mind_hunter=0;
-    if(up&&near(408,19)&&mind_y<=95 && !(mind_flags&AERIAL)){
+    if(up&&AT_TUNER){
         dial=tuned=tune_bad=0;mind_modal=4;tuner();return;
     }
-    if(up&&near(463,17)&&mind_y<=79 && !(mind_flags&LADDER)){
+    if(up&&AT_LADDER){
         mind_flags|=LADDER;mind_commit();mind_sound(3);
         mind_note("LADDER LATCHED.","THE UPPER EXIT NOW","REACHES THE ROOF.");return;
     }
@@ -335,8 +380,8 @@ static void theater(uint8_t up){
             mind_flags|=SPLICED;mind_commit();mind_sound(3);
         }
     }
-    if(up&&near(434,22)){
-        if(mind_y<=83){
+    if(up&&AT_SCREEN){
+        if(AT_UPPER_SCREEN){
             if(mind_flags&SPLICED)mind_enter(BOOTH,22);
             else if(mind_flags&BALCONY)mind_note("THE MARK IS DARK.","STAND ON THE DIAMOND","AND WATCH SCREEN.");
             else mind_note("THE CURTAIN IS HEAVY","LOOP THE ROPE. CROSS","ON THE BALCONY.");
@@ -349,12 +394,12 @@ static void theater(uint8_t up){
 static void booth(uint8_t up){
     uint8_t powered=release_ticks;
     if(up && !(mind_flags&BEAM)){
-        for(uint8_t i=0;i<3;i++)if(near(81+80*i,14)){mind_mirrors^=1u<<i;mind_use=12;mind_sound(0);}
+        for(uint8_t i=0;i<3;i++)if(AT_MIRROR(i)){mind_mirrors^=1u<<i;mind_use=12;mind_sound(0);}
     }
     if(powered&&mind_mirrors==5&&!(mind_flags&BEAM)){
         mind_flags|=BEAM;mind_commit();mind_sound(3);
         mind_note("THE CLOCK DOOR LIT.","ACROSS THE STREET.","BACK TO THE CROSSING");
-    }else if(up&&mind_x>274 && !(mind_flags&BEAM)){
+    }else if(up&&AT_BOOTH_NOTE){
         mind_note("PROJECTIONIST'S NOTE","LIGHT THE ARC. TRACE","EACH REFLECTION.");
     }
     if(mind_x<=11)mind_enter(THEATER,429);
@@ -365,7 +410,7 @@ static uint8_t pulse_at(uint16_t t,uint8_t a,uint8_t b){
 }
 static void clockroom(uint8_t up){
     if(mind_flags&ESCAPED){
-        if(up&&near(439,22)){mind_enter(SPLICE,26);return;}
+        if(up&&AT_SERVICE){mind_enter(SPLICE,26);return;}
     }else if(mind_flags&VOICE){
         uint8_t decoy=answer_side?PIPE_L:PIPE_R;
         if(!pipe_age)pipe_action=mind_real|mind_echo;
@@ -385,7 +430,7 @@ static void clockroom(uint8_t up){
         if(mind_x>309 && near(beast_x,25) && !hunter_memory){if(++mind_hunter>=24){mind_retry=RETRY_PIPE;capture();}}else mind_hunter=0;
         if(mind_x>381&&hunter_memory){mind_flags|=ESCAPED;mind_commit();mind_sound(5);}
     }else{
-        if(up&&near(235,15)){
+        if(up&&AT_STRIKER){
             if(reply && !heard_both)return;
             if(reply){reply=0;last_head=255;knock_count=0;mind_rep0=mind_rep1=0;}
             if(knock_count){
@@ -410,8 +455,8 @@ static void clockroom(uint8_t up){
             if(a&&!mind_rep0)mind_sound(answer_side?9:2);
             if(b&&!mind_rep1)mind_sound(answer_side?2:9);
             mind_rep0=a;mind_rep1=b;
-            if(up && heard_both && (near(190,13)||near(275,13))){
-                uint8_t right=near(275,13);
+            if(up && heard_both && (AT_PIPE_L||AT_PIPE_R)){
+                uint8_t right=AT_PIPE_R;
                 if(right==answer_side){
                     mind_flags|=VOICE;if(right)mind_flags|=RIGHT_PIPE;else mind_flags&=~RIGHT_PIPE;
                     mind_commit();mind_reset_tape();mind_sound(3);
@@ -426,7 +471,7 @@ static void clockroom(uint8_t up){
 }
 static void escape(uint8_t j,uint8_t up){
     if(mind_room==SPLICE){
-        if(up&&near(141,20)&&(mind_flags&LADDER)){mind_enter(ROOF,21);return;}
+        if(up&&AT_ROOF){mind_enter(ROOF,21);return;}
         if(mind_x>=307)mind_enter(AISLE,22);
     }else if(mind_room==AISLE||mind_room==ROOF){
         if(mind_y>133){capture();return;}
@@ -435,7 +480,7 @@ static void escape(uint8_t j,uint8_t up){
         if(rail && (!(j&J_DOWN)||!mind_ground)){capture();return;}
         if(x>=mind_width[mind_room]-13)mind_enter(HATCH,30);
     }else if(mind_room==HATCH){
-        if(near(183,20)&&(j&J_UP)){
+        if(AT_HATCH&&(j&J_UP)){
             if(mind_reel<65)++mind_reel;
             mind_use=12-(mind_reel>>3)%8;mind_pose=mind_reel<15?32:mind_reel<35?33:35;
             if(mind_reel==1)mind_sound(5);
@@ -453,7 +498,7 @@ void mind_puzzle(uint8_t j,uint8_t e) BANKED {
     if(act){mind_use=8;mind_pose=33;}
     if((act&~previous_act)&(POWER|ROPE|LEVER))mind_sound(0);
     switch(mind_room){
-    case GRAVE:cemetery(e,up);break;case CROSS:crossing(up);break;
+    case GRAVE:cemetery(up);break;case CROSS:crossing(up);break;
     case GYM:gym(up);break;case THEATER:theater(up);break;case BOOTH:booth(up);break;
     case CLOCK:clockroom(up);break;case CONTACT:break;default:escape(j,up);break;
     }

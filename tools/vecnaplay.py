@@ -153,7 +153,7 @@ def exercise(run, shot, finish):
     assert v(run,"view") == WHEEL_VIEW
     run.press("a")
     check_text(run,0,"RAIL LEFT OF GATE")
-    check_text(run,1,"TURN ONE MORE STOP")
+    check_text(run,1,"TURN THE WHEEL")
     shot("Wheel miss at stop two")
     run.press("b")
     exit_to_title(run)

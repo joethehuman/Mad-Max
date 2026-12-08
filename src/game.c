@@ -24,7 +24,7 @@ static uint8_t jump_buffer,fast_roll,bypass_depth,carving;
 enum { BYPASS_DEPTH=12, FORK_ENTRY=72 };
 enum { HIT_LIP=21, SHORT_LANDING, HIT_OVERHEAD, STOOD_UP, HIT_COVER, HIT_BLOCK,
        CARVE_CUE, ROUGH_LANDING };
-static uint8_t rough_time;
+static uint8_t rough_time,ride_replay;
 enum { PUSH_SPEED=60, FAST_SPEED=68, ROLL_SPEED=38 };
 static int16_t height,lift;
 static uint8_t palette_stage,last_tip=255;
@@ -386,7 +386,7 @@ static void crash(uint8_t reason){
     grit(0x64,0xa2);tip(reason);
 }
 static void ride(uint8_t j,uint8_t hit){
-    if(hit&J_START){chapter_state=PAUSED;tip(12);line(1,"B  SAVE AND TITLE");move_win(7,128);silence();return;}
+    if(hit&J_START){chapter_state=PAUSED;tip(12);line(1,ride_replay?"B  BACK TO TITLE":"B KEEP CHECKPOINT");move_win(7,128);silence();return;}
     uint16_t before=world_x;
     ++phase;
     if(rough_time)--rough_time;
@@ -479,7 +479,6 @@ static uint8_t pose(uint8_t j){
     if((j&J_RIGHT)&&push_time>14)return push_time>=25?PUSH:push_time>=20?EXTEND:SETTLE;
     return COAST;
 }
-static uint8_t ride_replay;
 static void end_card(void){
     road_end_captions(ride_replay ? (dev_mode?2:1) : 0);
     move_win(7,128);SHOW_WIN;chapter_state=END;

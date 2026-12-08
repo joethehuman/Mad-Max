@@ -6,7 +6,7 @@
 
 enum { INTRO_NONE, INTRO_HEARD_VECNA, INTRO_SEARCH };
 enum { NO_OBJECT = 255, FULL_HEALTH = 5, GYM_HEALTH = 4, BOSS_X = 112, HALL_SHORTCUT = 209, WEST_DOOR = 1719 };
-enum { LUNGE_HIT = 1, DEBRIS_HIT, ROOT_HIT, SWEEP_HIT, CHAIR_HIT, BLOCKED, EMPTY_SHOVE, CATCH_LATE, GAP_HIT, GAP_RETURN };
+enum { LUNGE_HIT = 1, DEBRIS_HIT, ROOT_HIT, SWEEP_HIT, CHAIR_HIT, BLOCKED, EMPTY_SHOVE, CATCH_LATE, GAP_HIT, GAP_RETURN, FIGHT_GATE };
 enum { CUE_JUMP, CUE_SHOVE, CUE_FOCUS, CUE_CATCH, CUE_THROW, CUE_HIT, CUE_DAMAGE, CUE_TELL, CUE_BREAK, CUE_DOOR, CUE_CLANG };
 
 uint8_t pig_room, pig_health, pig_boss_phase, pig_boss_action, pig_boss_ticks, pig_phase_time;
@@ -23,7 +23,8 @@ static uint16_t safe_catwalk_x;
 static int8_t knock;
 static uint8_t grounded, jump_buffer, grace, cooldown, hold_time, failed_catch, hearts_at_entry;
 static uint8_t failure, paused, message_time, wave_live, wave_beat, wave_delay, sweep_again, storm_done;
-static uint8_t cleared[LOBBY], reach_gym;
+static uint8_t cleared[LOBBY], reach_gym, ribbon_reason;
+enum { WAVE_CLEARED, AID_USED, STAIR_UNLATCHED };
 static uint16_t room_frames, retry_x;
 char pig_lines[3][21];
 uint8_t pig_dirty;
@@ -378,7 +379,7 @@ static void enemy_tick(void) {
     wave_live=pig_barrier=0;
     cleared[pig_room]|=1u<<pig_wave;
     pig_cleared_waves=cleared[pig_room];
-    pig_ribbon=39;
+    pig_ribbon=39; ribbon_reason=WAVE_CLEARED;
     for(uint8_t i=0;i<OBJECT_LIMIT;++i)
         if(pig_objects[i].state==HOSTILE) pig_objects[i].state=0;
     pig_cue(CUE_DOOR);
@@ -554,21 +555,32 @@ static void checkpoint(void) {
 
 static uint8_t door_for(uint16_t x,uint16_t center){return distance(x,center)<17;}
 
+static uint8_t at_combat_door(uint16_t far) {
+    return door_for(pig_x,far) || (pig_room!=HALL && door_for(pig_x,27)) ||
+           (pig_room==HALL && door_for(pig_x,HALL_SHORTCUT)) ||
+           (pig_room==CLASSROOM && door_for(pig_x,WEST_DOOR)) ||
+           (pig_room==CATWALK && door_for(pig_x,765));
+}
+
 static uint8_t doors(uint8_t e) {
     uint16_t far=pig_widths[pig_room]-29;
     if(!(e&J_UP))return 0;
     if(pig_room==LOCKERS && door_for(pig_x,440) && !pig_healed) {
-        pig_healed=1; pig_health=FULL_HEALTH; pig_ribbon=100; pig_cue(CUE_BREAK); return 0;
+        pig_healed=1; pig_health=FULL_HEALTH; pig_ribbon=100; ribbon_reason=AID_USED; pig_cue(CUE_BREAK); return 0;
     }
-    if(wave_live){hint(BLOCKED,65);return 0;}
+    if(wave_live){
+        /* Up away from a doorway is not a blocked telekinetic attack. */
+        if(at_combat_door(far))hint(FIGHT_GATE,65);
+        return 0;
+    }
     if(pig_room==HALL && door_for(pig_x,HALL_SHORTCUT)) {
         if(pig_shortcut){travel(CATWALK,765);return 1;}
-        pig_ribbon=62; pig_cue(CUE_CLANG);return 0;
+        pig_cue(CUE_CLANG);return 0;
     }
     if(pig_room==CLASSROOM && door_for(pig_x,WEST_DOOR)) {travel(DIRECT,26);return 1;}
     if(pig_room==CATWALK && door_for(pig_x,765)) {
         pig_shortcut=1;save_piggy(PIG_SHORTCUT_SAVE,0);
-        travel(HALL,HALL_SHORTCUT);pig_ribbon=107;pig_cue(CUE_DOOR);
+        travel(HALL,HALL_SHORTCUT);pig_ribbon=107;ribbon_reason=STAIR_UNLATCHED;pig_cue(CUE_DOOR);
         return 1;
     }
     if(pig_room==LOBBY && door_for(pig_x,99)) {
@@ -642,14 +654,14 @@ void piggy_release_recap(void) BANKED {
 
 static const char *first_caption(void) {
     if(paused) return "START RESUME";
-    if(failure)return "A  TRY AGAIN";
+    if(failure)return reach_gym?"A RETRY: GYM DOORS":"A RETRY: LAST DOOR";
     if(storm_done)return "A  TRACK LIST";
     if(pig_intro)return pig_intro==INTRO_HEARD_VECNA ? "ELEVEN: THAT VOICE." : "ELEVEN: MAX?";
     if(pig_outro)return release_line();
     if(message_time) {
         static const char *const messages[]={
             "", "THE LUNGE HIT", "DEBRIS HIT", "THE ROOTS HIT", "THE SWEEP HIT", "THE CHAIR HIT",
-            "GUARD HELD", "SHOVE MISSED", "NOTHING CAUGHT", "THE CATWALK GAVE WAY", "BACK ON THE CATWALK"
+            "GUARD HELD", "SHOVE MISSED", "NOTHING CAUGHT", "THE CATWALK GAVE WAY", "BACK ON THE CATWALK", "THE GATE IS HELD"
         };
         return messages[pig_cause];
     }
@@ -664,9 +676,10 @@ static const char *first_caption(void) {
         if(pig_boss_action==BOSS_OPEN)return "VECNA IS OPEN";
         return "FREE MAX";
     }
+    if(pig_room==LOCKERS && door_for(pig_x,440))return pig_healed?"FIRST AID USED":"UP  FIRST AID";
+    if(wave_live && at_combat_door(pig_widths[pig_room]-29))return "THE GATE IS HELD";
     if(pig_room==HALL && door_for(pig_x,HALL_SHORTCUT))return pig_shortcut?"UP  STAFF STAIRS":"STAIRS LOCKED";
     if(pig_room==CLASSROOM && door_for(pig_x,WEST_DOOR))return "UP  WEST WING";
-    if(pig_room==LOCKERS && door_for(pig_x,440))return pig_healed?"FIRST AID USED":"UP  FIRST AID";
     if(pig_room==CATWALK && door_for(pig_x,765))return "UP  STAFF STAIRS";
     if(pig_room==LOBBY) {
         if(door_for(pig_x,27))return "UP  WEST WING";
@@ -685,21 +698,24 @@ static const char *first_caption(void) {
         return outward[pig_room];
     }
     if(pig_room>HALL && pig_room<LOBBY && door_for(pig_x,27))return "UP  GO BACK";
-    if(pig_ribbon)return "PATH CLEAR";
+    if(pig_ribbon){
+        static const char *const ribbons[]={"PATH CLEAR","FIRST AID USED","STAIRS UNLATCHED"};
+        return ribbons[ribbon_reason];
+    }
     if(pig_room==CLASSROOM && pig_x>(WEST_DOOR-62))return "WEST WING / LOCKERS";
     return "";
 }
 
 static const char *second_caption(void) {
     if(paused) return dev_mode || saves[active_slot].cleared!=2 ? "B  RETURN TO TITLE" : "B SAVE AT LAST DOOR";
-    if(failure)return reach_gym?"FROM THE GYM DOORS":"FROM THE LAST DOOR";
+    if(failure)return "START  TO TITLE";
     if(storm_done)return "FIRST RUN CONTINUES";
     if(pig_intro)return pig_intro==INTRO_HEARD_VECNA ? "IT'S FROM THE GYM." : "I'LL CHECK THE GYM.";
     if(pig_outro)return "  ";
     if(message_time) {
         static const char *const fixes[]={
             "", "JUMP OR TAP B EARLY", "FACE IT AND HOLD B", "A JUMP THE ROOTS", "A JUMP THE FLOOR",
-            "FACE IT AND HOLD B", "WAIT FOR RECOVERY", "FACE IT / STEP IN", "HOLD AS IT COMES IN", "HOLD A OVER THE GAP", "HOLD A OVER THE GAP"
+            "FACE IT AND HOLD B", "WAIT FOR RECOVERY", "FACE IT / STEP IN", "HOLD AS IT COMES IN", "HOLD A OVER THE GAP", "HOLD A OVER THE GAP", "CLEAR THE ROOM FIRST"
         };
         if(pig_room==BALLROOM && pig_cause==BLOCKED && !sweep_again)return "JUMP THEN TAP B";
         return fixes[pig_cause];
@@ -712,6 +728,7 @@ static const char *second_caption(void) {
         if(pig_boss_action==BOSS_OPEN)return sweep_again?"RELEASE B TO THROW":"TAP B WITHIN REACH";
         return "WATCH HIS HANDS";
     }
+    if(wave_live && at_combat_door(pig_widths[pig_room]-29))return "CLEAR THE ROOM FIRST";
     if(pig_room==HALL && pig_x<102)return "A JUMP / B SHOVE";
     if(wave_delay)return "WATCH BOTH SIDES";
     if(pig_room==HALL && door_for(pig_x,HALL_SHORTCUT) && !pig_shortcut)return "LATCH ON FAR SIDE";
@@ -781,10 +798,15 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             }
             if(e&J_START)return 0;
         } else if(paused) {
+            /* A B-up swallowed by pause disarms a throw or shove, not the
+               carried chair. Holding B throughout keeps the original release. */
+            if(!(j&J_B))hold_time=pig_focus=0;
             if(e&J_B){safe_checkpoint();return 0;}
             if(e&J_START)paused=0;
         } else if(e&J_START) {
-            paused=1;silence();
+            paused=1;
+            if(!(j&J_B))hold_time=pig_focus=0;
+            silence();
         } else if(pig_freeze) --pig_freeze;
         else {
             ++room_frames; ++pig_beat;
