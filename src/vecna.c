@@ -242,11 +242,16 @@ static void show_room(void) {
    reveal all three layers at the plate loader's final VBlank. */
 static void match_cave_entry(void) {
     tape_dim_display(); SPRITES_8x8;
+    uint8_t staging_at=(uint8_t)sys_time;
     mind_map_count=0; mind_mask=0; vecna_view=vecna_feedback=vecna_cel=0;
     message_top=message_bottom=0;
     move_win(7,128);
     set_sprite_palette(0,8,pal);
     partner_goal(); render(0);
+    /* The accepted cinematic stages actors across two native retraces before
+       the cave plate. Do not let the actor DMA racing LY 143/145 shorten
+       the scored handoff after a relink. Live exploration never uses this. */
+    while ((uint8_t)(sys_time-staging_at)<2u) vsync();
     vecna_load_plate(&vecna_plates[VECNA_CAVE],0,1);
     SHOW_BKG; SHOW_WIN; SHOW_SPRITES;
     /* The old loader exposed its font, then stale OAM, during these
