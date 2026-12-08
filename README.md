@@ -35,6 +35,7 @@ python tools/gameplay-replay.py . 'build/Mad Max.gbc' /tmp/max-campaign
 python tools/gameplay-replay.py . 'build/Mad Max.gbc' /tmp/max-developer --dev-only --expect-title-track-list --last-gap-probe
 python tools/battery-check.py 'build/Mad Max.gbc'
 node tools/gameplay-wasm-smoke.cjs . 'build/Mad Max.gbc'
+node tools/chime-browser.cjs 'build/Mad Max.gbc'
 ```
 
 The full controller replay is the campaign acceptance test. Individual chapter scripts and checked-in material in `review/` originated with the isolated chapter prototypes; their seeded menus and end cards are not the V1 campaign contract. Timing, controls, contrast and speaker balance on physical Chromatic hardware still need a human playtest.

@@ -305,7 +305,7 @@ def empty_title_track_list():
     m.menu_press('b'); assert state()==(0,1)
     m.g.stop(save=True)
     assert battery.read_bytes()==initial, 'track preview modified battery'
-    
+
 def dev_select_all():
     if args.expect_title_track_list:empty_title_track_list()
     # Start an ordinary slot and verify locked tracks from the actual UI.

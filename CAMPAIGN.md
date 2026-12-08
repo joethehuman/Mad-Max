@@ -5,7 +5,7 @@ The starting point is the repository's main branch at `3b48839`. The six indepen
 | Source revision | Material carried into the campaign |
 |---|---|
 | `299a0a6` | Refined Chapter 1 ride, new route, checkpoint migration, scenery, deck profile |
-| `410802d`, `12ffbd8` | Layered Fourth Chime film, controlled reactions and lightning, source-vs-frame checks |
+| `410802d`, `12ffbd8`, `586ee98` | Layered Fourth Chime film, controlled reactions and lightning, source-vs-frame checks in native and browser emulators |
 | `950a421`, `9ce0c3d`, `75fe6eb` | Chapter 2 mind routes and puzzles, basketball contrast, unbroken Hawk stage marker |
 | `058cbed` | Snow Ball ending with Max, Vecna's voice and a cut to the school; not an early fight |
 | `7523563`, `6ee16d4` | The playable Eleven school route, genuine boss, and clear handoff; hallway staging and readable jacket |
