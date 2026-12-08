@@ -8,7 +8,8 @@ enum {
     BED_BANK = 124, BOULDER_BANK = 125,
     WIDTH = 20, HEIGHT = 18, STAGE_ROWS = 3, STAGE_PREP = HEIGHT / STAGE_ROWS,
     MINE_END = 174, BUTTON_DOWN = 84, BED_END = 218,
-    PART_FIRST = 145, PART_SECOND = 172, PART_THIRD = 204, BOULDER_END = 329
+    PART_FIRST = 145, PART_SECOND = 172, PART_THIRD = 204, BOULDER_END = 329,
+    HOLLY_HOLD = 188, HOLLY_TURN = 227, HOLLY_STOP = 259, MAX_GO = 239
 };
 extern const uint8_t bedside_reach[], bedside_press[], bedside_release[];
 extern const uint8_t bedside_reel0[], bedside_reel1[], bedside_reel2[], bedside_reel3[];
@@ -115,15 +116,16 @@ static void queue_rows(const uint8_t *tiles, const uint8_t *attrs, uint8_t row,
     mind_map_count = WIDTH * STAGE_ROWS;
 }
 
-static void stage_holly(uint8_t x, uint8_t feet, uint8_t frame) {
+static void stage_holly(uint8_t x, uint8_t feet, uint8_t frame, uint8_t left) {
     DISABLE_OAM_DMA;
+    uint8_t flip = left ? S_FLIPX : 0;
     for (uint8_t i = 0; i < HOLLY_PARTS; ++i) {
         volatile OAM_item_t *part = shadow_OAM + HOLLY_OAM + i;
-        part->x = x + ((i & 1u) << 3);
+        part->x = x + (((i & 1u) ^ left) << 3);
         part->y = feet - 8 + ((i >> 1) << 3);
         uint8_t offset = frame * HOLLY_PARTS + i;
         part->tile = HOLLY_TILE + offset;
-        part->prop = holly_props[offset];
+        part->prop = holly_props[offset] | flip;
     }
 }
 
@@ -204,11 +206,20 @@ static void hear_the_tape(void) {
                 swap = row == HEIGHT - STAGE_ROWS;
             }
         }
-        uint8_t max_walking = (frame >= 41 && frame < 110) || frame >= 239;
-        uint8_t holly_walking = frame >= 112 && frame < 236;
+        uint8_t max_walking = (frame >= 41 && frame < 110) || frame >= MAX_GO;
+        uint8_t holly_left = frame >= HOLLY_TURN;
+        uint8_t holly_walking = (frame >= 112 && frame < HOLLY_HOLD) ||
+                                (holly_left && frame < HOLLY_STOP);
         if (max_walking && !(frame & 1u)) ++max_x;
-        if (holly_walking && !(frame & 3u)) ++holly_x;
-        stage_holly(holly_x, 120, holly_walking ? holly_walk_pose((frame - 112) >> 1) : H_IDLE);
+        if (holly_walking && !(frame & 3u)) {
+            if (holly_left) --holly_x;
+            else ++holly_x;
+        }
+        /* "GO, MAX." is the third parting. They look across the shaft, then
+           Holly chooses the way back, not the opening Max is running toward. */
+        mind_face = frame >= PART_THIRD && frame < MAX_GO - 6;
+        stage_holly(holly_x, 120, holly_walking ? holly_walk_pose((frame - 112) >> 1) : H_IDLE,
+                    holly_left);
         uint8_t pose = max_walking ? 4 + ((frame >> 3) & 7u) : (frame >> 4) & 3;
         draw_max(pose, max_x, 120, 0);
         SHOW_SPRITES;
