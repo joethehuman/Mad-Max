@@ -2,7 +2,7 @@
 #define MAX_CAMPAIGN_H
 #include "game.h"
 
-enum { SAVE_SLOTS = 2, TRACK_COUNT = 6, PLAYABLE_TRACKS = 2, FIRST_RUN_TRACK = 4 };
+enum { SAVE_SLOTS = 2, TRACK_COUNT = 6, PLAYABLE_TRACKS = 2, FIRST_RUN_TRACK = 4, CAVE_TRACK = 5 };
 typedef struct {
     uint8_t occupied, cleared, ride_mark, room, y, first_run_clear;
     uint16_t x, flags;

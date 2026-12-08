@@ -1,10 +1,10 @@
 # Mad Max
 
-A Game Boy Color cartridge for Emma with the first two campaign chapters and the playable First Run chase. The illustrated dedication reads “Built for Emma by Dad.” It plays for about 2½ seconds. A or Start skips to the cassette title.
+A Game Boy Color cartridge for Emma with the first two campaign chapters, First Run, and the cave opening of Chapter 5. The illustrated dedication reads “Built for Emma by Dad.” It plays for about 2½ seconds. A or Start skips to the cassette title.
 
 **New Game** starts Chapter 1 in an empty slot. **Continue** opens a slot and offers **Resume** or **Track List**. Use Up and Down to choose, A or Start to confirm, and B to go back. Selecting an occupied slot under New Game opens a separate erase prompt. Keep Save is the default. Erasing returns to the slot picker.
 
-Chapter 1 saves after each obstacle. At the end, Start or A enters Chapter 2 and B opens the track list. Chapter 2 saves room entries, discoveries and safe footing. Finishing it opens the end-of-side card and makes Track 04, First Run, available from the Track List. The chase opens with Eleven's cue at the Snow Ball and saves its own clear when Max crosses the opening. A cleared track can be replayed from its beginning while the campaign checkpoint stays available in Continue. Tracks 03, 05 and 06 remain upcoming.
+Chapter 1 saves after each obstacle. At the end, Start or A enters Chapter 2 and B opens the track list. Chapter 2 saves room entries, discoveries and safe footing. Finishing it opens the end-of-side card and makes Track 04, First Run, available from the Track List. The chase opens with Eleven's cue at the Snow Ball and saves its own clear when Max crosses the opening. A cleared track can be replayed from its beginning while the campaign checkpoint stays available in Continue. First Run leads into Vecna’s capture scene and then the Chapter 5 cave checkpoint. Continue takes a cleared tape directly to the cave. Tracks 03 and 06 remain upcoming.
 
 ## Handheld controls
 
@@ -23,6 +23,8 @@ In Chapter 2 the tape holds about three seconds and starts looping automatically
 
 In First Run, Max runs toward the light automatically. Tap A for a short jump or hold it across a wide break. Hold Down or B under a sweep. At the split, Up takes the exposed ridge and Down takes cover. Left slows Max. A miss retries from safe footing, and Start pauses.
 
+In the cave, use Left and Right to explore. Start pauses, and B from pause takes you back to the title. Resume starts on the same footing Max uses when she first stands.
+
 ## Project and art
 
 The playable cartridge is in `build/Mad Max - Chapters 1 and 2.gbc`. The menu lives in `src/opening.c` and the battery journal in `src/mind_save.c`. Each player has two alternating, checksummed records in the 8 KiB SRAM bank. Legacy Chapter 2 records remain at their original offsets and are recognized as Slot 1. The other slot starts empty. Chapter 2 logic, room rendering, sound and saves are in `src/mind*.c`. The chapters share the VBlank pose renderer in `src/game.c`. Chapter 2 stages the Listener and projected figures with the same OAM commit. The Listener uses two transparent objects per scanline, shares Max’s native hardware palettes and turns toward sounds. Room fixtures preload their patterns and swap tile IDs and palette attributes together at VBlank. The packer checks the transfer budget for each 22-column camera window.
@@ -36,6 +38,8 @@ Run `./build.sh` from this directory on this Mac. It exports the saved Aseprite 
 Run `node preview.mjs` for a local ModRetro handheld preview. To play an exact review ROM, pass its path as the argument to `node preview.mjs`. The player takes a private copy of those bytes and reports their SHA-256. A second argument can seed an isolated review tape from an 8 KiB battery file. The preview can open an existing cartridge without compiling. Cartridge writes on hardware are a separate operation.
 
 First Run's editable tile paintings, route, and checkpoints live in `art/first_run.py`. The build packs its columns into native CGB background tiles. Chapter 3 can enter the chase by calling `first_run_play(0)` after Eleven tells Max to run. A standalone replay calls `first_run_play(1)` to supply that beat. The chase records the clear before its success cue and returns `FIRST_RUN_OPENING_REACHED` for the capture-scene caller. Leaving through pause returns `FIRST_RUN_EXIT`.
+
+The opening, matched hands, and cave are editable in `art/The Opening.aseprite`, `art/The Grip.aseprite`, and `art/The Cave.aseprite`. Their scene timing and channels are in `src/cave.c`. The chase writes its clear to the tape before handing off. That record unlocks the cave checkpoint even if power is lost during the cutscene.
 
 ## Open-source credits
 
@@ -51,5 +55,7 @@ The earlier prototype captures live in `review/`. Fresh runs write their ROM-has
 With the ModRetro toolchain's PyBoy Python, run `tools/openingplay.py` for both dedication skip buttons, the timeout, two independent slots, legacy saves, an interrupted write and replay without progress loss. Run `tools/mindplay.py campaign` for the gym-first route and `tools/mindplay.py reverse` for cinema first. Both routes start at cold boot and skate through Chapter 1. The inputs exercise the recorder, a failed encounter, retry, pause/resume, cold battery resume, the original knock and its counterfeit, and both escapes. The checks compare Max's live object tiles, positions and LCD pixels against her atlas while scenery scrolls. In the gym and clock room, `tools/flightcheck.py` independently composites the native room painting, fixtures, transparent Listener cel and approved Max pixels. It compares the full 160-pixel width of the flight path with the LCD, including newly revealed scenery, Max crossing in front, and active pipe effects. The replays check for map writes running past VBlank, font corruption and changes to the chapter-ending illustration. `tools/play.py` verifies the Side A ride, film and handoff into the playable cemetery. The replays use temporary cartridge copies with private battery files.
 
 Run `tools/first_run_play.py` for both clean routes and the recovery run. It drives the exact ROM through the tape menu, checks the gap after a stumble, retries after a fall and an overtake, and verifies the clear and story event. Pass `--rom` to verify a review copy against the matching local build symbols.
+
+Run `tools/caveplay.py` for the threshold-to-cave sequence after a clean ridge run and after a lower-route run with a stumble and storm retry. It compares a cold Continue from the battery at the clear with the exact normal checkpoint frame, checks the recorded audio cuts, and exercises movement and Resume in the cave.
 
 These are controller replays with known solutions and deliberate misses. First-time discovery time and difficulty need a player session. Display contrast, speaker balance, input feel and battery retention on a physical Chromatic still need hardware play.

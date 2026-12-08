@@ -25,4 +25,5 @@ mkdir -p build/gen
 "$py" -B tools/pack.py
 "$py" -B tools/mindart.py
 "$py" -B art/first_run.py
+"$py" -B tools/caveart.py
 ./link.sh

@@ -135,8 +135,13 @@ def play(run, path, shots, faults=False):
             else:
                 raise AssertionError('Story event did not fire')
             events.append(['story trigger', run.g.frame_count - ended, word('x')])
-            run.step(18)
-            run.page(LIST, FIRST_RUN_CURSOR)
+            for _ in range(580):
+                if run.byte('cave_state') == 5:
+                    break
+                run.step(1)
+            else:
+                raise AssertionError('Capture did not hand control to Max in the cave')
+            assert run.byte('cave_x') == 80 and run.byte('mind_face') == 0
             if faults:
                 assert recover_min < recover_before - 8 * 32
                 assert recover_after > recover_min + 8 * 32
@@ -241,8 +246,9 @@ def main():
                 assert fresh[:3] == b'MX\x05' and fresh[12] == 2 and fresh[15] == 1
                 assert crc_hqx(fresh[1:16], 0xffff) == int.from_bytes(fresh[16:18], 'little')
                 run.track_list(0)
-                run.page(LIST, FIRST_RUN_CURSOR)
+                run.page(LIST, FIRST_RUN_CURSOR + 1)
                 assert run.g.memory[run.symbols['saves'] + 5] == 1
+                run.press('up')
                 run.press('up')
                 run.press('a')
                 run.page(LIST, 2)  # Track 03 has its own implementation.

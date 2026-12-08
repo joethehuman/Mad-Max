@@ -24,7 +24,7 @@ volatile uint16_t run_x, run_gap, run_elapsed;
 static uint16_t view_x, left_col, score_tick;
 static int16_t storm_col, height, lift;
 static uint8_t checkpoint, subpixel, speed, stride, crouch, air, jump_buffer, clipped, age;
-static uint8_t last_prompt;
+static uint8_t last_prompt, threshold_pose;
 static uint16_t storm_colors[2][4];
 
 static void rom_read(uint8_t bank, void *dest, const void *source, uint16_t count) NONBANKED {
@@ -423,7 +423,26 @@ static void collision(void) {
         stumble();
 }
 
-static void cross_threshold(void) {
+static uint8_t chase_pose(void) {
+    if (air) return air < 6 ? 20 : lift > 8 ? 21 : lift > -8 ? 22 : 23;
+    if (run_stumble > 60) return 40;
+    if (crouch) return 29;
+    if (speed < 8) return 4 + ((age >> 3) & 7);
+    return 12 + ((stride >> 2) % 7);
+}
+
+static uint8_t through_opening(uint8_t pose) {
+    // Trailing shoe x relative to the approved cels' foot anchor, by pose.
+    static const uint8_t heel[] = {
+        [4]=2, [5]=1, [6]=3, [7]=4, [8]=4, [9]=4, [10]=2, [11]=1,
+        [12]=5, [13]=4, [14]=1, [15]=2, [16]=3, [17]=1, [18]=2,
+        [20]=5, [21]=4, [22]=2, [23]=7, [29]=5, [40]=9
+    };
+    return run_x - heel[pose] >= RUN_FINISH;
+}
+
+static void cross_threshold(uint8_t pose) {
+    threshold_pose = pose;
     save_first_run_clear();
     run_state = CLEAR;
     age = 0;
@@ -443,8 +462,11 @@ static void advance(uint8_t keys, uint8_t hit) {
     pressure(keys);
     ++run_elapsed;
     if (run_x >= RUN_FINISH) {
-        cross_threshold();
-        return;
+        uint8_t pose = chase_pose();
+        if (through_opening(pose)) {
+            cross_threshold(pose);
+            return;
+        }
     }
     if (checkpoint + 1 < sizeof(checkpoints) / sizeof(*checkpoints) && run_x >= checkpoints[checkpoint + 1])
         ++checkpoint;
@@ -462,16 +484,16 @@ static void advance(uint8_t keys, uint8_t hit) {
 static void render(void) {
     scroll();
     effects();
-    uint8_t pose = 12 + ((stride >> 2) % 7);
+    uint8_t pose = chase_pose();
     if (run_state == RETRY) pose = age < 9 ? 40 : 41;
-    else if (run_state == CLEAR) pose = age < 13 ? pose : (age >> 4) & 3;
-    else if (air) pose = air < 6 ? 20 : lift > 8 ? 21 : lift > -8 ? 22 : 23;
-    else if (run_stumble > 60) pose = 40;
-    else if (crouch) pose = 29;
-    else if (speed < 8) pose = 4 + ((age >> 3) & 7);
+    else if (run_state == CLEAR) {
+        if (!age) pose = threshold_pose;
+        else if (height) pose = 23;
+        else if (age >= 13) pose = (age >> 4) & 3;
+    }
     uint8_t feet = floor_at(run_x, run_path) - (height >> 4);
     if (run_state == RETRY && run_fail == FALL) feet += age < 13 ? age * 2 : 26;
-    if (run_state == CLEAR && height) pose = 23;
+
     draw_max(pose, run_x - view_x, feet, view_x);
     if (!(age & 7) && run_state != CLEAR) set_bkg_palette(5, 1, storm_colors[(age >> 3) & 1]);
 }
@@ -518,7 +540,7 @@ uint8_t first_run_play(uint8_t snow_ball_intro) BANKED {
         } else {
             if (age < 13) { ++run_x; ++stride; }
             if (height > 0) height = height > 32 ? height - 32 : 0;
-            if (age >= 138 || (age >= 90 && (hit & (J_A | J_START)))) {
+            if (age >= 90) {
                 /* This event starts the subsequent story scene. Keep it wholly
                    outside the chase's failure and retry states. */
                 run_state = STORY;

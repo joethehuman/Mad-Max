@@ -16,17 +16,19 @@ static uint8_t last_keys;
 static const SaveGame *selected_save(void) { return &saves[active_slot]; }
 static uint8_t next_track(void) { return selected_save()->cleared + 1; }
 static uint8_t available(uint8_t track) {
-    return track <= PLAYABLE_TRACKS || track == FIRST_RUN_TRACK;
+    return track <= PLAYABLE_TRACKS || track == FIRST_RUN_TRACK || track == CAVE_TRACK;
 }
 static uint8_t cleared(uint8_t track) {
     return track == FIRST_RUN_TRACK ? selected_save()->first_run_clear : track < next_track();
 }
 static uint8_t playable(uint8_t track) {
+    if (track == CAVE_TRACK) return selected_save()->first_run_clear;
     if (track == FIRST_RUN_TRACK) return selected_save()->cleared >= PLAYABLE_TRACKS;
     return track <= PLAYABLE_TRACKS && track <= next_track();
 }
 
 static uint8_t track_cursor(void) {
+    if (playable(CAVE_TRACK)) return CAVE_TRACK - 1;
     return playable(FIRST_RUN_TRACK) ? FIRST_RUN_TRACK - 1 : next_track() - 1;
 }
 
@@ -56,7 +58,7 @@ static void choice(uint8_t index) {
         break;
     case SLOT_MENU:
         y = 8 + 3*index;
-        label = index ? "TRACK LIST" : (next_track() > PLAYABLE_TRACKS ? "END OF SIDE" : "RESUME");
+        label = index ? "TRACK LIST" : (next_track() > PLAYABLE_TRACKS && !playable(CAVE_TRACK) ? "END OF SIDE" : "RESUME");
         break;
     case ERASE_SLOT:
         y = 9 + 3*index; label = index ? "ERASE SLOT" : "KEEP SAVE";
@@ -88,7 +90,7 @@ static void choice(uint8_t index) {
 static const char *summary(uint8_t slot) {
     const SaveGame *s = &saves[slot];
     if (!s->occupied) return "EMPTY";
-    if (s->first_run_clear) return "04 / COMPLETE";
+    if (s->first_run_clear) return "05 / THE CAVE";
     if (s->cleared >= PLAYABLE_TRACKS) return "02 / COMPLETE";
     return s->cleared ? "02 / MAX'S MIND" : "01 / MAD MAX";
 }
@@ -185,6 +187,7 @@ static uint8_t choose(void) {
         break;
     case SLOT_MENU:
         if (opening_cursor) open_page(TRACK_LIST,track_cursor());
+        else if (playable(CAVE_TRACK)) return CAVE_TRACK;
         else if (next_track() > PLAYABLE_TRACKS) open_page(BUILD_END,0);
         else return next_track();
         break;

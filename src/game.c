@@ -1,6 +1,7 @@
 #include "mind.h"
 #include "campaign.h"
 #include "first_run.h"
+#include "cave.h"
 #include "course.h"
 #include "deck.h"
 #include <string.h>
@@ -383,8 +384,11 @@ void main(void){
                 chapter_state=TITLE;
             }else if(track==FIRST_RUN_TRACK){
                 chapter_state=10;
-                uint8_t result=first_run_play(1);
-                menu_page=result==FIRST_RUN_OPENING_REACHED?TRACK_LIST:SLOT_MENU;
+                if(first_run_play(1)==FIRST_RUN_OPENING_REACHED) cave_play(1);
+                else menu_page=SLOT_MENU;
+                chapter_state=TITLE;
+            }else if(track==CAVE_TRACK){
+                cave_play(0);
                 chapter_state=TITLE;
             }
             continue;
