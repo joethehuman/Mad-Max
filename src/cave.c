@@ -3,7 +3,7 @@
 #include "mind.h"
 #include "cave_palettes.h"
 
-enum { CAVE_START_X = 80, CAVE_FLOOR = 117, OPENING_FLOOR = 113 };
+enum { CAVE_CHAPTER = 11, CAVE_START_X = 80, CAVE_FLOOR = 117, OPENING_FLOOR = 113 };
 enum { CAVE_CAPTURE = 1, CAVE_GRIP, CAVE_STONE, CAVE_WAKE, CAVE_CONTROL, CAVE_PAUSED };
 enum { BRACE = 37, RECOIL = 40, DOWN = 41, RISE = 42 };
 uint8_t cave_state, cave_x;
@@ -155,6 +155,7 @@ void cave_play(uint8_t from_opening) BANKED {
     if (!from_opening) silence();
     if (from_opening) capture_scene();
     cave_checkpoint(from_opening);
+    chapter_state = CAVE_CHAPTER;
 
     uint8_t last = joypad(), phase = 0, time = 0;
     for (;;) {
