@@ -261,7 +261,7 @@ static void tell(const Hazard *h, uint8_t *slot) {
         object((*slot)++, x + 4, floor - 5, 2, 0);
         object((*slot)++, x + 12, floor - 5, 3, 0);
         object((*slot)++, x + 2, y - 4, 0, 6);
-        object((*slot)++, x + 10, y - 3, 1, 6);
+        object((*slot)++, x + 10, y - 3, 15, 6);
     } else if (h->kind != DEBRIS && ahead < 48 && *slot <= 38) {
         uint8_t drift = ((48 - ahead) + stride) & 15;
         object((*slot)++, x + 6 + drift, floor + (drift >> 1), 7, 1);
@@ -334,7 +334,7 @@ static void effects(void) {
         if (blocked) {
             uint8_t drop = (age & 15) >> 1;
             object(slot++, split + 16, 104 + drop, 0, 6);
-            if (slot < 40) object(slot++, split + 25, 112 + drop, 1, 6);
+            if (slot < 40) object(slot++, split + 25, 112 + drop, 15, 6);
         } else object(slot++, split + 8, 108, 13, 1);
     }
     for (uint8_t i = 0; slot < 40 && i < 3; ++i) {

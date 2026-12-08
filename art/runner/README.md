@@ -8,6 +8,11 @@ palette colors to exact Game Boy Color indices; it never rescales these images.
   only the original figure; the pencil layer carries the offered hand,
   high-top curls and light band of his varsity jacket. Keep the false exit
   distinct. Do not change the door, bed rail or window to redraw the actor.
+* **Debris pair** registers the old 8×8 left fragment against an editable
+  right-hand facet. Only that second half compiles to the unused, already
+  resident OBJ tile 87. Tile 73 must stay blank while the previous scene's
+  last hardware OBJ list retires. The two render references select that same
+  chip; neither hazard behavior nor tile-transfer length changes.
 * **Clock case** registers the grandfather clock with a transparent exterior.
   Ink zero on its face and within the pendulum case is intentionally **opaque**.
   Whole interior tiles keep the historic warm palette. A tile that intersects

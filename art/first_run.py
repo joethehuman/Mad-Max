@@ -396,6 +396,15 @@ def objects():
     d.line([(1, 100), (4, 97), (7, 100)], fill=3)
     d.line([(1, 98+8), (4, 101+8), (7, 98+8)], fill=3)
     d.line([(1, 117), (3, 119), (7, 114)], fill=3)
+    # The left piece, both shadow cels and every later OBJ are the originals.
+    # Tile 73 must stay blank: the incoming scene can still present an old
+    # owner for a field. Use the already resident, previously unused tile 87.
+    pair = runner_master('Debris pair')
+    assert pair.size == (16,8)
+    index = exact_index(pair, ('000000','292039','de7b41','e6c541'))
+    assert im.crop((0,0,8,8)).tobytes() == index.crop((0,0,8,8)).tobytes()
+    assert not im.crop((0,120,8,128)).getbbox()
+    im.paste(index.crop((8,0,16,8)), (0,120))
     return b''.join(pack_tile(im.crop((0, y, 8, y + 8))) for y in range(0, im.height, 8))
 
 
