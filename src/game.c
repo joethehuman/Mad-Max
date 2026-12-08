@@ -135,11 +135,14 @@ static const uint8_t *paint_shot(const Shot *s){
     return p;
 }
 // Enter during VBlank. Black covers the VRAM upload, then the whole still opens together.
-static void plate(const Shot *s,const uint16_t *colors){
-    static const uint16_t black[32]={0};
+static const uint16_t black[32]={0};
+static void wake_plate(const Shot *s,const uint16_t *colors){
     HIDE_SPRITES;set_bkg_palette(0,8,black);
-    blanks();flags();paint_shot(s);vsync();set_bkg_palette(0,8,colors);
-    SHOW_BKG;
+    blanks();flags();paint_shot(s);
+    /* HW OAM still belongs to the raster film. Upload the first complete
+       wake pose and transfer its shadow at VBlank before enabling OBJ. */
+    set_sprite_palette(0,8,pal);draw_max(41,84,128,0);
+    set_bkg_palette(0,8,colors);SHOW_BKG;SHOW_SPRITES;
 }
 extern const uint16_t witness_inks[];
 static uint8_t aligned_space[3*256];
@@ -242,7 +245,6 @@ static void film_line(void) NAKED {
     __endasm;
 }
 static void film_vblank(void){
-    static const uint16_t black[32]={0};
     if(film_next==254){
         film_active=film_next=255;LYC_REG=255;HIDE_SPRITES;
         set_bkg_palette(0,8,black);return;
@@ -261,7 +263,6 @@ static void cemetery_film(void){
     uint8_t *oam=(uint8_t *)(((uint16_t)aligned_space+255u)&0xff00u);
     uint8_t old_stat=STAT_REG,old_lyc=LYC_REG,old_ie=IE_REG;
     blanks();flags();SPRITES_8x8;
-    static const uint16_t black[32]={0};
     set_bkg_palette(0,8,black);set_sprite_palette(0,8,rise_objects);
     film_active=film_next=255;
     __critical{
@@ -294,9 +295,8 @@ static void cemetery_film(void){
         LYC_REG=255;remove_LCD(film_line);remove_VBL(film_vblank);
         IE_REG=old_ie;STAT_REG=old_stat;LYC_REG=old_lyc;DISABLE_OAM_DMA;
     }
-    plate(other_shots,other_pal);chapter_state=WAKE;timer=0;
-    set_bkg_palette(7,1,sunsets[0]+28);font_load();set_sprite_palette(0,8,pal);
-    SHOW_SPRITES;silence();
+    wake_plate(other_shots,other_pal);chapter_state=WAKE;timer=0;
+    set_bkg_palette(7,1,sunsets[0]+28);font_load();silence();
 }
 /* The caller supplies a palette for a cold load. A live transition leaves
    the card black while the caller draws its text, then reveals it together. */
@@ -305,7 +305,6 @@ void opening_background(const Shot *shot, const uint16_t *colors) {
     if (colors) {
         DISPLAY_OFF;
     } else {
-        static const uint16_t black[32]={0};
         vsync();
         set_bkg_palette(0,8,black);
     }
