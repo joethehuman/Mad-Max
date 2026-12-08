@@ -54,7 +54,7 @@ volatile uint16_t run_x, run_gap, run_elapsed;
 static uint16_t view_x, left_col, score_tick;
 static int16_t storm_col, height, lift;
 static uint8_t checkpoint, subpixel, speed, stride, crouch, air, jump_buffer, clipped, age;
-static uint8_t last_prompt, pending_path;
+static uint8_t last_prompt, pending_path, hit_row;
 static uint16_t storm_colors[2][4];
 
 static void rom_read(uint8_t bank, void *dest, const void *source, uint16_t count) NONBANKED {
@@ -332,6 +332,12 @@ static void prompt(uint8_t id) {
         "HOLD A AT THE EDGE", "LONG GAP: HOLD A", "THE COVER IS GONE", "GROUND GAVE WAY"
     };
     if (id == last_prompt) return;
+    /* A tutorial collision may fall at the very end of its approach hint.
+       The generic filler can wait, but never defer a real next instruction. */
+    if (hit_row) {
+        if (id == KEEP_MOVING) return;
+        hit_row = 0;
+    }
     last_prompt = id;
     line(0, id==CLEARED && !finale ? "THE LIGHT IS HERE..." : lines[id]);
     if (id == PAUSE || (id == CLEARED && !finale) || id == RETRY_FALL || id == RETRY_STORM || id == RETRY_RIDGE) {
@@ -434,6 +440,7 @@ static void reveal_course(void) NONBANKED {
 
 static void approach(uint8_t cinematic, uint8_t retry) {
     static const uint16_t dark[32] = {0};
+    hit_row = 0;
     if (retry) {
         vsync();
         set_bkg_palette(0, 8, dark);
@@ -491,12 +498,29 @@ static void miss(uint8_t reason) {
     prompt(collapse ? RETRY_RIDGE : reason == FALL ? RETRY_FALL : RETRY_STORM);
 }
 
+/* Native window tile indices (space = 208); a ready-made one-row write avoids
+   the variable font scan while live chase rendering is near its frame budget. */
+static void show_hit_row(void) {
+    static const uint8_t tiles[2][20] = {
+        {212, 213, 210, 226, 217, 227, 208, 216, 217, 228, 247, 208, 209, 208, 218, 229, 221, 224, 208, 208}, /* DEBRIS HIT: A JUMP */
+        {227, 231, 213, 213, 224, 208, 216, 217, 228, 247, 208, 212, 223, 231, 222, 208, 212, 229, 211, 219}, /* SWEEP HIT: DOWN DUCK */
+    };
+    /* Both authored sweeps are #1. Debris is #2 on First Run, #0 on Final Run.
+       Later combinations keep their original simultaneous warnings. */
+    if (run_hazard != 1 && run_hazard != (finale ? 0 : 2)) return;
+    if (run_gap <= GAP_CAUGHT) return;  /* This same step is a loss, not recovery. */
+    hit_row = 1;
+    VBK_REG = 0;
+    set_win_tiles(0, 0, 20, 1, tiles[run_hazard == 1]);
+}
+
 static void stumble(void) {
     clipped = 1;
     run_stumble = 72;
     speed = 6;
     run_gap = run_gap > 10u * 32 ? run_gap - 10u * 32 : 0;
     grit(0x42, 0x92);
+    show_hit_row();
 }
 
 static void footwork(uint8_t keys, uint8_t hit) {
@@ -525,7 +549,10 @@ static void footwork(uint8_t keys, uint8_t hit) {
     else if (crouch) cap -= 3;
     if (speed > cap) --speed;
     if (speed < cap && !(age & 1)) ++speed;
-    if (run_stumble) --run_stumble;
+    if (run_stumble && --run_stumble == 40 && hit_row) {
+        hit_row = 0;
+        last_prompt = NO_PROMPT; /* cues() restores the live contextual row. */
+    }
     subpixel += speed;
     run_x += subpixel >> 4;
     subpixel &= 15;
