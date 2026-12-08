@@ -114,6 +114,9 @@ snowball_tiles.c
 stone_art.c
 title0.c
 vecna_ladder.c
+vecna_live_239.c
+vecna_live_240.c
+vecna_live_241.c
 vecna_mine.c
 vecna_outlook.c
 vecna_plates.c

@@ -14,6 +14,11 @@ static uint8_t walk, holly_y, holly_pose, holly_left, hint_level;
 static uint8_t view_spot, locked, paused, last_keys, dark_entry;
 static const char *message_top, *message_bottom, *paused_top, *paused_bottom;
 static uint8_t optional_speech, spoken_at;
+static uint16_t vecna_destination_inks[32];
+extern const uint8_t *const vecna_live_maps[];
+extern const uint8_t vecna_live_banks[];
+void vecna_copy_live(uint8_t,uint8_t,uint16_t,const uint8_t *,uint8_t);
+void vecna_read_inks(uint8_t,const uint16_t *,uint16_t *);
 
 void vecna_load_plate(const MemoryPlate *plate, uint8_t cel, uint8_t dark);
 void vecna_swap_plate(const MemoryPlate *plate, uint8_t from, uint8_t to);
@@ -47,19 +52,62 @@ static void feedback(uint8_t frames, const char *top, const char *bottom) {
     say(top,bottom);
 }
 
+/* These transfers are driven by actual bytes, not per-room delays.
+   Bank 107 owns scheduling; the small fixed-bank leaves are the only
+   code which executes while a source bank is selected. */
+static void stage_live_plate(uint8_t id,uint8_t cel) {
+    const MemoryPlate *p=&vecna_plates[id];
+    const uint8_t *tiles=p->patterns;
+    uint16_t remaining=p->count;
+    for(uint8_t block=0;remaining;++block) {
+        uint8_t n=remaining>128?128:remaining;
+        vecna_copy_live(p->bank,block>>1,block&1?0x8800:0x9000,tiles,n);
+        tiles+=(uint16_t)n<<4; remaining-=n;
+    }
+    vecna_read_inks(p->bank,p->palettes,vecna_destination_inks);
+    const uint8_t *native=vecna_live_maps[id]+((uint16_t)cel<<10);
+    uint8_t map_bank=vecna_live_banks[id];
+    vecna_copy_live(map_bank,0,0x9800,native,32);
+    vecna_copy_live(map_bank,1,0x9800,native+512,32);
+}
+
 static void open_plate(uint8_t plate, uint8_t cel) {
-    // Keep only the film-to-play reveal dim. In-room inspections use
-    // their original short blocking upload and button timing.
-    if (dark_entry) tape_dim_display();
-    else { DISPLAY_OFF; blanks(); flags(); }
+    /* Present black rather than disconnecting the LCD. Pattern/map writes and
+       the first line of dialogue must never become visible in isolation. */
+    static const uint16_t black[32]={0};
+    uint8_t cold=dark_entry;
+    if (LY_REG<144 || LY_REG>148) vsync();
+    HIDE_SPRITES; HIDE_WIN; set_bkg_palette(0,8,black);
+    blanks(); flags();
     SPRITES_8x8;
     mind_map_count=0; mind_mask=0;
-    vecna_load_plate(&vecna_plates[plate],cel,dark_entry);
+    stage_live_plate(plate,cel);
+    /* In Chapter 5 the font/window and Holly patterns are never overwritten
+       by a memory plate. Other chapters may have repurposed their slots. */
+    if (cold) { font_load(); vecna_load_holly(); }
     dark_entry=0;
-    font_load();
     message_top=message_bottom=0;
     vecna_cel=cel;
     move_win(7,128); SHOW_WIN; SHOW_BKG;
+}
+
+/* Called at VBlank, after the first complete HUD (and OAM for a room)
+   is staged. The input which launched the transfer stays spent; normal
+   controls resume from the physical pad after one complete visible field. */
+static void reveal(uint8_t actors) {
+    set_bkg_palette(0,8,vecna_destination_inks);
+    if (actors) SHOW_SPRITES;
+    /* One completed destination field. Keep the initiating command spent;
+       the ordinary poll after this field reads the actual pad, not a button
+       pressed and released during the transfer. This also lets the player
+       see STAND BACK before the shaft motion begins. */
+    vsync();
+    /* A and Up mean Check/Use, not travel, on a newly displayed
+       destination.  Sample these at the first fully painted field:
+       their existing levels belong to the outgoing display epoch.  Only
+       a release followed by a fresh edge is a command on the new clue.
+       Leave Back and directional travel under their ordinary rules. */
+    last_keys = (last_keys & ~(J_A|J_UP)) | (joypad() & (J_A|J_UP));
 }
 
 static void swap(uint8_t plate, uint8_t cel) {
@@ -226,8 +274,7 @@ static void show_room(void) {
     vecna_view=0; vecna_feedback=0;
     open_plate(vecna_room,room_cel());
     set_sprite_palette(0,8,pal);
-    vecna_load_holly();
-    DISPLAY_ON; SHOW_SPRITES;
+
 }
 
 /* With the incoming CAVE plate all BG patterns are in VRAM bank 0.
@@ -267,7 +314,12 @@ static void enter(uint8_t room, uint8_t x) {
     }
     checkpoint();
     if (dark_entry==2) match_cave_entry();
-    else { show_room(); partner_goal(); render(0); }
+    else {
+        show_room(); partner_goal();
+        /* draw_party chooses A2's approved rail-side pull/hang pose,
+           even on the very first fully presented ladder image. */
+        render(0); reveal(1);
+    }
 }
 
 static void hint(void) {
@@ -304,21 +356,20 @@ static void look(uint8_t plate, uint8_t cel) {
     view_spot=cel;
     vecna_feedback=locked=0;
     open_plate(plate,cel);
-    DISPLAY_ON;
     instructions();
     vsync();
+    reveal(0);
 }
 
 static void leave_view(void) {
     show_room();
-    render(0);
+    render(0); reveal(1);
 }
 
 static void open_shaft(void) {
     vecna_view=0;
     open_plate(VECNA_RIM,0);
-    vecna_load_holly();
-    DISPLAY_ON; SHOW_SPRITES;
+
     feedback(30,"THE GROUND MOVES","STAND BACK");
     for (uint8_t frame=0;frame<27;++frame) {
         if (frame==4 || frame==11 || frame==20) {
@@ -327,6 +378,7 @@ static void open_shaft(void) {
         }
         SCY_REG=(frame&2) && frame<20;
         render(0);
+        if (!frame) reveal(1);
     }
     SCY_REG=0;
     vecna_feedback=0;
@@ -450,9 +502,9 @@ static void stage_threshold(void) {
 
 void vecna_draw_threshold(void) BANKED {
     chapter_state=12;
-    vecna_room=VECNA_MINE;
+    vecna_room=VECNA_MINE; dark_entry=1;
     show_room();
-    stage_threshold();
+    stage_threshold(); reveal(1);
 }
 
 static uint8_t leave_shaft(void) {

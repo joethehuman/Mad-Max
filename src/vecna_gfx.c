@@ -13,6 +13,56 @@ uint8_t holly_walk_pose(uint8_t phase) NONBANKED {
     static const uint8_t cycle[]={H_STEP,H_PASS,H_IDLE,H_PASS};
     return cycle[(phase>>2)&3u];
 }
+/* With the screen masked, transfer aligned ROM tiles without switching off
+   the LCD or racing its fetcher. General DMA is bounded inside VBlank;
+   HBlank DMA copies anything remaining, one 16-byte tile per safe line.
+   Do not switch either ROM or VRAM banks until the copy has completed. */
+static void live_pattern_block(uint16_t dst,const uint8_t *data,uint8_t blocks) {
+    uint16_t src=(uint16_t)data;
+    if (src & 15u) { set_data((uint8_t *)dst,data,(uint16_t)blocks<<4); return; }
+    for (;;) {
+        HDMA1_REG=src>>8; HDMA2_REG=(uint8_t)src;
+        HDMA3_REG=(dst>>8)&31u; HDMA4_REG=(uint8_t)dst;
+        uint8_t scan=LY_REG;
+        if (scan<144 || scan>=152) {
+            HDMA5_REG=HDMA5F_MODE_HBL|(blocks-1);
+            uint8_t status;
+            while (!((status=HDMA5_REG)&0x80u)) {
+                /* HDMA doesn't copy in VBlank. Retake the bus there rather
+                   than waiting a whole idle VBlank with this bank pinned. */
+                if (LY_REG>=144 && LY_REG<151) {
+                    HDMA5_REG=0;
+                    uint8_t left=(HDMA5_REG&0x7Fu)+1;
+                    if (left>blocks) return; /* completed as we stopped */
+                    uint8_t sent=blocks-left;
+                    src+=(uint16_t)sent<<4; dst+=(uint16_t)sent<<4; blocks=left;
+                    break;
+                }
+            }
+            if (status&0x80u) return;
+            continue;
+        }
+        uint8_t safe=(152-scan)*10;
+        if (safe>=blocks) { HDMA5_REG=blocks-1; return; }
+        HDMA5_REG=safe-1;
+        src+=(uint16_t)safe<<4; dst+=(uint16_t)safe<<4;
+        blocks-=safe;
+    }
+}
+/* Only this short leaf and the actual bus transfer need live in ROM0.
+   Orchestration and plate metadata stay in Chapter 5’s feature bank. */
+void vecna_copy_live(uint8_t source_bank,uint8_t vram_bank,uint16_t dst,
+                     const uint8_t *source,uint8_t blocks) {
+    uint8_t caller=CURRENT_BANK;
+    SWITCH_ROM(source_bank); VBK_REG=vram_bank;
+    live_pattern_block(dst,source,blocks);
+    VBK_REG=0; SWITCH_ROM(caller);
+}
+void vecna_read_inks(uint8_t bank,const uint16_t *colors,uint16_t *destination) {
+    uint8_t caller=CURRENT_BANK;
+    SWITCH_ROM(bank); memcpy(destination,colors,64); SWITCH_ROM(caller);
+}
+
 void vecna_load_plate(const MemoryPlate *plate, uint8_t cel, uint8_t dark) {
     uint8_t caller = CURRENT_BANK;
     const uint8_t *tiles = plate->patterns;
