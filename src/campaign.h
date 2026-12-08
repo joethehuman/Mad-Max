@@ -9,6 +9,10 @@ typedef struct {
     uint8_t vecna_room, vecna_progress, vecna_stop, first_run_clear;
 } SaveGame;
 extern SaveGame saves[SAVE_SLOTS+1];
+/* Only first play incurs a debt. A public track clears after its coda. */
+extern uint8_t pending_tracks[SAVE_SLOTS+1];
+void save_seen(uint8_t track) BANKED;
+uint8_t campaign_play_from(uint8_t track) BANKED;
 extern uint8_t active_slot, dev_mode, campaign_resume;
 extern volatile uint8_t campaign_track;
 enum { PIG_GYM_SAVE = 8192, PIG_SHORTCUT_SAVE = 16384 };

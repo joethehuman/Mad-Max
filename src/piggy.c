@@ -363,6 +363,7 @@ static void boss_counter(void) {
         pig_boss_action=BOSS_DOWN;
         pig_outro=1;
         pig_boss_ticks=232;
+        save_piggy(0,1); /* Accepted final counter, not the end of its presentation. */
     }
 }
 
@@ -674,7 +675,8 @@ uint8_t piggy_play(uint8_t entry) BANKED {
     pig_health=FULL_HEALTH; pig_beat=paused=pig_healed=0;
     uint8_t starting_room;
     uint16_t starting_x=24;
-    if (entry==PIG_FIRST_RUN) starting_room=FIRST_RUN;
+    if(entry==PIG_RELEASE){starting_room=BALLROOM;starting_x=62;pig_intro=0;}
+    else if (entry==PIG_FIRST_RUN) starting_room=FIRST_RUN;
     else if(anchor) {
         starting_room=anchors[anchor].room; starting_x=anchors[anchor].x;
         pig_health=point->vitals&7; pig_healed=!!(point->vitals&8);
@@ -682,6 +684,11 @@ uint8_t piggy_play(uint8_t entry) BANKED {
     } else if(reach_gym){starting_room=LOBBY;starting_x=99;pig_health=GYM_HEALTH;}
     else starting_room=HALL;
     enter(starting_room,starting_x);
+    if(entry==PIG_RELEASE){
+        /* pig_load keeps the new room dark until this tableau's OAM and HUD arrive. */
+        pig_boss_phase=4;pig_door_open=1;pig_outro=1;
+        pig_boss_action=BOSS_DOWN;pig_boss_ticks=232;
+    }
     uint8_t last=joypad();
     for (;;) {
         uint8_t j=joypad(), e=j&~last;
@@ -695,7 +702,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             if(pig_boss_ticks) --pig_boss_ticks;
             if(pig_boss_ticks<=177 && pig_boss_ticks>=143 && !(pig_boss_ticks&1)) ++pig_outro;
             if(!pig_boss_ticks){
-                save_piggy(0,1); silence(); return 1;
+                silence(); return 1;
             }
         } else if(storm_done) {
             if(e&(J_A|J_START|J_B)) return 1;

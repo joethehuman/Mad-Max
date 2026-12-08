@@ -167,7 +167,7 @@ def run4():
         if st==5:
             snap('04 apparent escape')
             assert x>=first.art.FINISH
-            assert clear()>=4
+            assert clear()==3 and m.byte('pending_tracks')==4, 'the false opening is earned, but not yet witnessed'
             break
         assert st==2 and not m.byte('run_stumble'),('First Run collision',x,st,m.byte('run_hazard'),m.byte('run_fail'))
         # Pause, hold A/Left, verify the screen is not walking Max backwards, then resume.
@@ -190,7 +190,8 @@ def run6(prefix=""):
         if st==5:
             step(1)
             snap(prefix+'06 Max crosses into hospital')
-            assert x>=2696 and clear()==6
+            assert x>=2696
+            assert (clear()==5 and m.byte('pending_tracks')==6) if not prefix else (clear()==6 and not m.byte('pending_tracks'))
             assert m.word('tape_score_frame')>music
             return m.g.frame_count-start
         assert st==2 and not m.byte('run_stumble'),('Final Run collision',x,st,m.byte('run_hazard'),m.byte('run_fail'))

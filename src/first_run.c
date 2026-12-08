@@ -472,7 +472,7 @@ static void approach(uint8_t cinematic, uint8_t retry) {
         blanks();
     } else prepare_display(0,1);
     pending_path = SHARED;  /* No fork input from an earlier attempt. */
-    run_x = cinematic ? 24 : course->checkpoints[checkpoint];
+    run_x = run_state==CLEAR ? course->finish : cinematic ? 24 : course->checkpoints[checkpoint];
     const RunFork *fork = fork_at(run_x, 0);
     if (!fork) run_path = SHARED;
     else if (run_x >= fork->top && run_x < fork->merge && run_path == SHARED) run_path = LOWER;
@@ -499,7 +499,7 @@ static void approach(uint8_t cinematic, uint8_t retry) {
         VBK_REG = 0;
         fill_bkg_rect(0, 16, 32, 2, 208);
     } else {
-        cues();
+        if(run_state==CLEAR)prompt(CLEARED);else cues();
         SHOW_WIN;
         SHOW_SPRITES;
     }
@@ -696,11 +696,11 @@ static uint8_t play(const RunCourse *selected, uint8_t snow_ball_intro, uint8_t 
         else silence();
     }
     run_state = SNOW_BALL;
-    if (snow_ball_intro) intro_card();
+    if (snow_ball_intro==1) intro_card();
     run_path = SHARED;
     run_fail = checkpoint = 0;
     run_elapsed = score_tick = 0;
-    run_state = from_tape ? TAPE_LEAD : CHASING;
+    run_state = snow_ball_intro==2 ? CLEAR : from_tape ? TAPE_LEAD : CHASING;
     approach(from_tape, 0);
     if (from_tape) tape_lead_in();
     uint8_t last = joypad();
@@ -784,6 +784,10 @@ uint8_t first_run_play(uint8_t snow_ball_intro) BANKED {
 
 uint8_t final_run_play(void) BANKED {
     return play(&final_course, 0, 0);
+}
+
+uint8_t final_run_coda(void) BANKED {
+    return play(&final_course,2,0);
 }
 
 uint8_t final_run_play_from_tape(void) BANKED {

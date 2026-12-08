@@ -8,9 +8,10 @@
 /* The original Moonwake journal and CRC-CCITT routine are MIT licensed.
    See licenses/Moonwake-MIT.txt. Each player has their own pair of records.
    The two v2 records at A000/A020 stay readable and are never written. */
-enum { LEGACY_CRC = 12, OLD_CRC = 15, FIRST_RUN_CRC = 16, VECNA_CRC = 18, RECORD_CRC = 19, DOOR_CRC = RECORD_CRC + sizeof(PigCheckpoint), RECORD_SIZE = DOOR_CRC + 2 };
+enum { LEGACY_CRC = 12, OLD_CRC = 15, FIRST_RUN_CRC = 16, VECNA_CRC = 18, RECORD_CRC = 19, DOOR_CRC = RECORD_CRC + sizeof(PigCheckpoint), SCENE_CRC = DOOR_CRC + 1, RECORD_SIZE = SCENE_CRC + 2 };
 SaveGame saves[SAVE_SLOTS+1];
 PigCheckpoint pig_checkpoints[SAVE_SLOTS];
+uint8_t pending_tracks[SAVE_SLOTS+1];
 uint8_t dev_mode, campaign_resume;
 volatile uint8_t campaign_track;
 uint8_t active_slot;
@@ -44,6 +45,7 @@ static uint8_t record_end(const uint8_t *p) {
         return crc(p, FIRST_RUN_CRC) == word(p+FIRST_RUN_CRC) ? FIRST_RUN_CRC : OLD_CRC;
     case 6: case 7: return RECORD_CRC;
     case 8: return DOOR_CRC;
+    case 9: return SCENE_CRC;
     }
     return 0;
 }
@@ -62,7 +64,8 @@ static uint8_t valid(const uint8_t *p, uint8_t slot, uint8_t legacy) {
     if (!legacy && (p[11] != slot || p[12] > TRACK_COUNT ||
                     (p[2] == 3 ? p[13] >= sizeof(v3_ride_mark) : p[13] > MARK_COUNT) || p[14] > 1)) return 0;
     if ((p[2]==4 || p[2]==6 || (p[2]==5 && end!=OLD_CRC)) && p[13]>=sizeof(v4_ride_mark)) return 0;
-    if (p[2]==8) {
+    if (p[2]==9 && p[DOOR_CRC] && (!p[14] || p[DOOR_CRC]>TRACK_COUNT || p[DOOR_CRC]!=p[12]+1)) return 0;
+    if (p[2]>=8) {
         const uint8_t *door=p+RECORD_CRC;
         /* old chapter bits can survive the completed story; unknown future
            door IDs or invalid masks must fall back to the other journal. */
@@ -102,8 +105,9 @@ static uint8_t read_pair(uint8_t slot, uint8_t legacy) {
     if (flag_first(p)) {s->first_run_clear=p[15];s->vecna_room=p[16];s->vecna_progress=p[17];s->vecna_stop=p[18];}
     if (p[2] == 3) s->ride_mark = v3_ride_mark[p[13]];
     else if ((p[2] == 4 || p[2] == 6 || (p[2] == 5 && end != OLD_CRC)) && p[13] < sizeof(v4_ride_mark)) s->ride_mark = v4_ride_mark[p[13]];
-    if (s->first_run_clear && s->cleared == 2) s->cleared = FIRST_RUN_TRACK;
-    if (end == DOOR_CRC) memcpy(&pig_checkpoints[slot],p+RECORD_CRC,sizeof(PigCheckpoint));
+    if (p[2]<9 && s->first_run_clear && s->cleared == 2) s->cleared = FIRST_RUN_TRACK;
+    pending_tracks[slot] = end==SCENE_CRC ? p[DOOR_CRC] : 0;
+    if (end >= DOOR_CRC) memcpy(&pig_checkpoints[slot],p+RECORD_CRC,sizeof(PigCheckpoint));
     if (!legacy) { latest[slot] = copy; sequence[slot] = word(p+3); }
     return 1;
 }
@@ -118,12 +122,13 @@ static void commit(uint8_t slot) {
     if (slot >= SAVE_SLOTS || dev_mode) return;
     const SaveGame *s = &saves[slot];
     uint8_t p[RECORD_SIZE];
-    p[0] = 'M'; p[1] = 'X'; p[2] = 8; put(p+3, ++sequence[slot]);
+    p[0] = 'M'; p[1] = 'X'; p[2] = 9; put(p+3, ++sequence[slot]);
     p[5] = s->room; put(p+6, s->x); put(p+8, s->flags); p[10] = s->y;
     p[11] = slot; p[12] = s->cleared; p[13] = s->ride_mark; p[14] = s->occupied;
     p[15] = s->vecna_room; p[16] = s->vecna_progress; p[17] = s->vecna_stop; p[18] = s->first_run_clear;
     memcpy(p+RECORD_CRC, &pig_checkpoints[slot], sizeof(PigCheckpoint));
-    put(p+DOOR_CRC, crc(p, DOOR_CRC));
+    p[DOOR_CRC]=pending_tracks[slot];
+    put(p+SCENE_CRC, crc(p, SCENE_CRC));
     latest[slot] ^= 1;
     volatile uint8_t *dest = (volatile uint8_t *)(0xa040u + slot * 64u + latest[slot] * 32u);
     ENABLE_RAM; SWITCH_RAM(0);
@@ -136,6 +141,7 @@ static void commit(uint8_t slot) {
 uint8_t save_create(uint8_t slot) BANKED {
     if (slot >= SAVE_SLOTS || saves[slot].occupied) return 0;
     active_slot = slot;
+    pending_tracks[slot]=0;
     SaveGame *s = &saves[slot];
     memset(s, 0, sizeof(*s));
     memset(&pig_checkpoints[slot],0,sizeof(PigCheckpoint));
@@ -146,6 +152,7 @@ uint8_t save_create(uint8_t slot) BANKED {
 
 void save_erase(uint8_t slot) BANKED {
     /* A newer, valid empty record also supersedes an imported legacy save. */
+    pending_tracks[slot]=0;
     memset(&saves[slot], 0, sizeof(SaveGame));
     memset(&pig_checkpoints[slot],0,sizeof(PigCheckpoint));
     commit(slot);
@@ -160,8 +167,8 @@ void save_ride(uint8_t next_mark) BANKED {
 
 void save_ride_clear(void) BANKED {
     SaveGame *s = &saves[active_slot];
-    if (s->cleared) return;
-    s->cleared = 1;
+    if (s->cleared || dev_mode || pending_tracks[active_slot]) return;
+    pending_tracks[active_slot]=1;
     commit(active_slot);
 }
 
@@ -169,7 +176,7 @@ void save_mind(uint8_t room, uint16_t x, uint8_t y) BANKED {
     SaveGame *s = &saves[active_slot];
     if (s->cleared != 1) return;  /* A completed track is replayed off the saved tape. */
     s->room = room; s->x = x; s->y = y; s->flags = mind_flags;
-    if (mind_flags & FINISHED) s->cleared = 2;
+    if (mind_flags & FINISHED) pending_tracks[active_slot]=2;
     commit(active_slot);
 }
 
@@ -182,11 +189,19 @@ void save_first_run_clear(void) BANKED {
 
 uint8_t save_track_clear(uint8_t track) BANKED {
     SaveGame *s = &saves[active_slot];
-    if (!s->occupied || !track || track > TRACK_COUNT || s->cleared >= track) return 0;
+    if (dev_mode || !s->occupied || !track || track > TRACK_COUNT || pending_tracks[active_slot]) return 0;
     if (s->cleared != track - 1) return 0;
-    s->cleared = track;
+    pending_tracks[active_slot] = track;
     commit(active_slot);
     return 1;
+}
+
+/* Pay only this exact debt; past replays and the RAM-only developer slot never write. */
+void save_seen(uint8_t track) BANKED {
+    if (dev_mode || active_slot>=SAVE_SLOTS || pending_tracks[active_slot]!=track) return;
+    pending_tracks[active_slot]=0;
+    saves[active_slot].cleared=track;
+    commit(active_slot);
 }
 
 void save_vecna(uint8_t room, uint8_t progress, uint8_t stop) BANKED {
@@ -204,7 +219,7 @@ void save_piggy(uint16_t flags, uint8_t complete) BANKED {
     uint16_t next = s->flags | (flags & (PIG_GYM_SAVE | PIG_SHORTCUT_SAVE));
     if (next == s->flags && !complete) return;
     s->flags = next;
-    if (complete) s->cleared = 3;
+    if (complete) pending_tracks[active_slot]=3;
     commit(active_slot);
 }
 

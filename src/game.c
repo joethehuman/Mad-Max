@@ -364,7 +364,7 @@ static uint16_t checkpoint_x(uint8_t cleared){
 static void begin_ride(void){
     DISPLAY_OFF;blanks();flags();SPRITES_8x8;
     mark=saves[active_slot].cleared ? 0 : saves[active_slot].ride_mark;
-    world_x=checkpoint_x(mark);
+    world_x=pending_tracks[active_slot]==1 ? FINISH : checkpoint_x(mark);
     camera=world_x>54?world_x-54:0;next_col=camera>>3;
     sub=speed=phase=air=z=misses=granted=push_time=jump_buffer=fast_roll=0;
     carving=bypass_depth=rough_time=0;
@@ -376,7 +376,9 @@ static void begin_ride(void){
     };
     VBK_REG=0;set_sprite_data(64,4,contact);
     font_load();cues();move_win(7,136);SHOW_WIN;SHOW_BKG;SHOW_SPRITES;
-    SCX_REG=(uint8_t)camera;chapter_state=RIDE;DISPLAY_ON;draw_max(COAST,world_x-camera,pavement(),(uint8_t)camera);chime(8);last=joypad();
+    SCX_REG=(uint8_t)camera;chapter_state=RIDE;DISPLAY_ON;draw_max(COAST,world_x-camera,pavement(),(uint8_t)camera);if(pending_tracks[active_slot]==1){chapter_state=TRANCE;timer=0;silence();tip(15);}
+    else chime(8);
+    last=joypad();
 }
 static void crash(uint8_t reason){
     chapter_state=CRASH;timer=0;if(misses<99)++misses;speed=z=air=jump_buffer=fast_roll=0;height=lift=0;
@@ -506,44 +508,14 @@ void main(void){
             if(!track)continue;
         }
         if(track){
-            uint8_t from_previous=0;
-            if(track==1){ride_replay=dev_mode || saves[active_slot].cleared>=1; campaign_track=1;begin_ride();continue; }
-            /* A replay stops at the next seam. It must not play ahead and
-               accidentally advance the player's furthest checkpoint. */
-            uint8_t replay=!dev_mode && track <= saves[active_slot].cleared;
-            while(track){
-                campaign_track=track;
-                uint8_t done=0;
-                if(track==2){
-                    mind_play(!replay && saves[active_slot].cleared==1);
-                    done=mind_room==CONTACT;
-                }else if(track==3){
-                    done=piggy_play(from_previous ? PIG_FROM_MIND : (campaign_resume ? PIG_CONTINUE : PIG_FROM_TRACK));
-                }else if(track==4){
-                    chapter_state=10;
-                    done=first_run_play(!from_previous)==FIRST_RUN_OPENING_REACHED;
-                    if(done) cave_handoff_to_vecna(replay);
-                }else if(track==5){
-                    done=vecna_play(!replay && saves[active_slot].cleared==4)==VECNA_THRESHOLD;
-                    if(done) tape_handoff();
-                }else if(track==6){
-                    chapter_state=13;
-                    done=(from_previous?final_run_play_from_tape():final_run_play())==FINAL_RUN_REUNION;
-                    if(done){chapter_state=14;reunion_play();}
-                }
-                campaign_resume=0;
-                if(!done || track==6 || replay || dev_mode){
-                    if(!dev_mode && replay && done)menu_page=TRACK_LIST;
-                    if (track==5 && done) tape_music_end();
-                    track=0;
-                }else{++track;from_previous=1;}
-            }
+            if(track==1){ride_replay=dev_mode || saves[active_slot].cleared>=1; campaign_track=1;begin_ride();continue;}
+            menu_page=campaign_play_from(track);
             chapter_state=TITLE;
             continue;
         }
         if(chapter_state==WAKE){
             ++timer;uint8_t p=timer<30?41:timer<50?42:timer<80?0:timer<94?32:33;
-            draw_max(p,84,128,0);if(timer==32)chime(2);if(timer==123)end_card();continue;
+            draw_max(p,84,128,0);if(timer==32)chime(2);if(timer==123){end_card();save_seen(1);}continue;
         }
         if(chapter_state==PAUSED){
             if(hit&J_START){chapter_state=RIDE;move_win(7,136);cues();}

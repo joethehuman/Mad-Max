@@ -171,7 +171,8 @@ void mind_play(uint8_t resume) BANKED {
     chapter_state=9;silence();uint8_t room=GRAVE;uint16_t x=39;
     const SaveGame *s = &saves[active_slot];
     entry_y=116;mind_flags=0;
-    if(resume){room=s->room;x=s->x;entry_y=s->y;mind_flags=s->flags;}
+    if(resume==2){room=CONTACT;x=80;mind_flags=s->flags;}
+    else if(resume){room=s->room;x=s->x;entry_y=s->y;mind_flags=s->flags;}
     mind_loss=0;mind_enter(room,x);last=joypad();
     for(;;){
         uint8_t j=joypad(),e=j&~last;last=j;mind_last_keys=j;
