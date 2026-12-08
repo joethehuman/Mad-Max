@@ -102,6 +102,12 @@ static void reveal(uint8_t actors) {
        pressed and released during the transfer. This also lets the player
        see STAND BACK before the shaft motion begins. */
     vsync();
+    /* A and Up mean Check/Use, not travel, on a newly displayed
+       destination.  Sample these at the first fully painted field:
+       their existing levels belong to the outgoing display epoch.  Only
+       a release followed by a fresh edge is a command on the new clue.
+       Leave Back and directional travel under their ordinary rules. */
+    last_keys = (last_keys & ~(J_A|J_UP)) | (joypad() & (J_A|J_UP));
 }
 
 static void swap(uint8_t plate, uint8_t cel) {
