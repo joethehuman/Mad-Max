@@ -426,9 +426,9 @@ static void load_tape_approach(void) NONBANKED {
 
 static void reveal_course(void) NONBANKED {
     uint8_t caller = CURRENT_BANK;
-    SWITCH_ROM(FINAL_ART_BANK);
+    SWITCH_ROM(finale ? FINAL_ART_BANK : ART_BANK);
     vsync();
-    set_bkg_palette(0, 8, final_palettes);
+    set_bkg_palette(0, 8, finale ? final_palettes : run_palettes);
     SWITCH_ROM(caller);
 }
 
