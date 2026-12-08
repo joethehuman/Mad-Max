@@ -162,18 +162,16 @@ const vm = new VM();
   let response = await fetch(webConfig.rom);
   let romBuffer = await response.arrayBuffer();
   if (webConfig.previewBattery) batteryKey = "mad-max.review.sram";
-  const extRam = await readBattery();
+  const extRam = readBattery();
   Emulator.start(await binjgbPromise, romBuffer, extRam);
   emulator.setBuiltinPalette(vm.palIdx);
 })();
 
-async function readBattery() {
+function readBattery() {
   const saved = localStorage.getItem(batteryKey);
   if (saved !== null) return new Uint8Array(JSON.parse(saved));
   if (webConfig.previewBattery) {
-    const seed = await fetch(webConfig.previewBattery);
-    if (!seed.ok) throw new Error("Could not load the review tape");
-    return new Uint8Array(await seed.arrayBuffer());
+    return Uint8Array.from(atob(webConfig.previewBattery), byte => byte.charCodeAt(0));
   }
   // The old player shared a generic key. Only import a recognizable Max tape.
   // The ROM validates the sequences and CRCs. The old key stays intact.

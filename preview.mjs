@@ -41,8 +41,7 @@ try {
   if (battery) {
     const configPath = path.join(web, "gbstudio.json");
     const config = JSON.parse(await readFile(configPath, "utf8"));
-    config.previewBattery = "review.sav";
-    await writeFile(path.join(web, config.previewBattery), battery);
+    config.previewBattery = battery.toString("base64");
     await writeFile(configPath, JSON.stringify(config));
   }
   const preview = await service.start(web, {
