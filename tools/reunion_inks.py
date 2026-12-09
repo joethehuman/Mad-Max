@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image
 
 from export_ase import layered_frames
+from lucas_inks import crown_indices
 from palette import tilebytes, tileviews
 
 EAR_CUP = 'A2 · Ear cup stitching'
@@ -38,6 +39,12 @@ def encode_locked(master, ticket_path):
             difference = (before != after).any(axis=1)
             cost = ((before[:, None, :] - palettes[attr][None, :, :])**2) @ (2, 3, 2)
             indices = cost.argmin(axis=1)
+            # As Lucas leans across the bedside, follow only crown/window
+            # tiles. Skin, clothing, Max and the credits keep their saved inks.
+            if idx < 25 and 4 <= j%20 <= 9 and 5 <= j//20 <= 7:
+                crown=crown_indices(before,palettes[1])
+                if crown is not None:
+                    indices,attr=crown,1
             if difference.any():
                 if not (14 <= idx <= 24 and j//20 in (9, 10) and j%20 in (14, 15)):
                     raise ValueError('Ear cup layer escapes its native tile lease')

@@ -5,6 +5,7 @@ import numpy as np
 
 from export_ase import frames
 from lettering import GLYPHS
+from lucas_inks import crown_indices
 from palette import GEN, array, color_table, file, rgb555, tilebytes, tileviews
 from prepare import ROOT
 
@@ -32,10 +33,19 @@ def encode_frames(name, colors):
     # Use one palette per location across all phases, so motion can't recolor static pixels.
     owners = error.min(axis=-1).sum(axis=(0, 2)).argmin(axis=-1)
     pixels = error.argmin(axis=-1)
-    return [
+    packed = [
         [(tilebytes(frame[i, :, p]), int(p)) for i, p in enumerate(owners)]
         for frame in pixels
-    ], palettes
+    ]
+    if name == "Bedside.aseprite":
+        for y in (5,6):
+            for x in range(4,8):
+                i=20*y+x
+                indices=crown_indices(cels[0,i],palettes[0])
+                if indices is not None:
+                    for frame in packed:
+                        frame[i]=(tilebytes(indices),0)
+    return packed,palettes
 
 
 # Keep the same lower-screen baseline and glyphs as the rest of the game.
