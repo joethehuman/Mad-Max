@@ -5,16 +5,17 @@ from lettering import GLYPHS
 ROOT = Path(__file__).resolve().parents[1]
 FINISH = 8184
 # First coordinate is the leading edge. Length is both drawn and checked in pixels.
+# Clear stretches retain their journal indices so existing checkpoint saves still work.
 SECTORS = (
     (('lip', 232, 12), ('rough', 402, 30), ('lip', 542, 16),
-     ('low', 733, 42), ('rough', 921, 28), ('gap', 1090, 20),
+     ('clear', 733, 42), ('rough', 921, 28), ('gap', 1090, 20),
      ('lip', 1284, 14), ('rough', 1450, 36), ('gap', 1644, 30),
-     ('low', 1782, 40), ('lip', 1928, 14)),
+     ('clear', 1782, 40), ('lip', 1928, 14)),
     (('rough', 2112, 36), ('gap', 2270, 34), ('lip', 2420, 14),
-     ('low', 2570, 52), ('low', 2622, 44), ('rough', 2826, 40),
-     ('lip', 3006, 18), ('gap', 3200, 32), ('low', 3292, 44),
+     ('clear', 2570, 52), ('clear', 2622, 44), ('rough', 2826, 40),
+     ('lip', 3006, 18), ('gap', 3200, 32), ('clear', 3292, 44),
      ('rough', 3510, 40), ('lip', 3660, 18), ('gap', 3806, 40),
-     ('low', 3912, 38)),
+     ('clear', 3912, 38)),
     (('lip', 4134, 14), ('gap', 4284, 40), ('rough', 4458, 36),
      ('low', 4610, 52), ('lip', 4720, 20), ('low', 4820, 44),
      ('gap', 5004, 48), ('rough', 5116, 30), ('lip', 5264, 12),
@@ -45,7 +46,7 @@ if __name__ == '__main__':
     (out/'glyphs.lua').write_text('return {\n'+''.join(f'["{ch}"]="{bits}",\n' for ch,bits in GLYPHS.items())+'}\n')
     (ROOT/'src/course.h').write_text(
         'typedef struct {uint16_t x; uint8_t kind,width;} Mark;\n'
-        'enum {GAP,LOW,ROUGH,LIP};\nstatic const Mark marks[]={\n'
+        'enum {GAP,LOW,ROUGH,LIP,CLEAR};\nstatic const Mark marks[]={\n'
         + ''.join(f'    {{{x},{kind.upper()},{w}}},\n' for x,kind,w in ROUTE)+'};\n'
         +'static const uint8_t v4_ride_mark[]={'+csv(V4_MARKS)+'};\n'
         +'static const uint8_t v3_ride_mark[]={'+csv(V3_MARKS)+'};\n'

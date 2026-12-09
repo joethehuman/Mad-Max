@@ -8,8 +8,8 @@ uint8_t road_height(uint16_t x) BANKED { return deck_height[x-4032]; }
 void road_caption(uint8_t index) BANKED {
     static const char *const lines[]={
         "RIGHT  PUSH OFF","RELEASE TO COAST","A  OLLIE THE GAP","LEFT BRAKE / A OLLIE",
-        "B  TUCK UNDER","HAWKINS MIDDLE / 3PM","MAIN ST / THE HAWK","IRON SPAN / CREEK",
-        "A  POP OR ROLL","HOLD DOWN LOW BRANCH","GRAVEL / POP OR ROLL","CLEAN POP / SPEED UP",
+        "","HAWKINS MIDDLE / 3PM","MAIN ST / THE HAWK","IRON SPAN / CREEK",
+        "A  POP OR ROLL","","GRAVEL / POP OR ROLL","CLEAN POP / SPEED UP",
         "START  RESUME","A  QUICK RETRY","BACK ON YOUR FEET","MAX?","BILLY'S CEMETERY",
         "PUSH / HOLD A  ROOTS","HOLD A  LONG OLLIE","THE WHEELS GO QUIET","VECNA / MAXINE.",
         "MISSED THE LIP","LANDED TOO SHORT","GET UNDER THE LINE","STAY TUCKED LONGER",

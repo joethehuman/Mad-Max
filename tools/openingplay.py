@@ -26,6 +26,8 @@ class RideLine:
             return {'right'}
         at, kind, width = ROUTE[mark]
         distance = at-x
+        if kind == 'clear':
+            return {'right'}
         if kind == 'low':
             return {'right','b'} if distance<=15 else {'right'}
         if kind in ('lip','rough') and not self.fast:

@@ -346,11 +346,11 @@ static void cues(void){
     if(rough_time){tip(ROUGH_LANDING);return;}
     if(mark<MARK_COUNT && world_x+105>=marks[mark].x){
         const Mark *m=&marks[mark];
-        if(m->kind==LOW)tip(4);
-        else if(m->kind==ROUGH)tip(10);
-        else if(m->kind==LIP)tip(8);
-        else tip(m->width>32?18:2);
-    }else if(world_x>=5968)tip(16);
+        if(m->kind==ROUGH){tip(10);return;}
+        if(m->kind==LIP){tip(8);return;}
+        if(m->kind==GAP){tip(m->width>32?18:2);return;}
+    }
+    if(world_x>=5968)tip(16);
     else tip(5+district());
 }
 static uint8_t ride_palette(void){

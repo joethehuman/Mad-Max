@@ -86,6 +86,8 @@ def fixtures():
     layer = Image.new('RGBA',SIZE)
     d = ImageDraw.Draw(layer)
     for x,kind,w in ROUTE:
+        if kind == 'clear':
+            continue
         # Stamp in local space and bend each column by the deck rise, just
         # as the original painter bent the timber and as the board follows it.
         tile=Image.new('RGBA',(w+12,66)); p=ImageDraw.Draw(tile)
@@ -126,19 +128,7 @@ def fixtures():
                        (right+1,50),(right,52),(left,53)],fill=INK)
             p.polygon([(left+2,50),(right-4,46),(right-2,46),(right-2,48),
                        (left+4,51)],fill=GOLD)
-        elif x<4050:
-            # Broad scallops, a light weighted hem and a rear support.
-            # The same dark suspension line sits at head height in each sector.
-            p.rectangle((right-3,10,right,36),fill=INK)
-            p.rectangle((right-2,14,right-1,32),fill=ROSE)
-            p.polygon([(left,11),(left+4,7),(right,7),(right,18),(right-4,20),
-                       (left+3,20),(left,18)],fill=INK)
-            p.polygon([(left+2,12),(left+5,9),(right-2,9),(right-2,16),
-                       (left+2,16)],fill=ROSE)
-            for j in range(left+5,right-5,12):
-                p.polygon([(j+2,9),(j+6,9),(j+4,16),(j,16)],fill=CREAM)
-            p.rectangle((left+2,17,right-2,18),fill=CREAM)
-        else:
+        elif kind=='low':
             # A low crossing limb. The hooked tip carries two strips of
             # trail tape around the wood, above a dark unbroken lower edge.
             p.polygon([(left,15),(left+4,12),(left+12,13),(right-11,8),
