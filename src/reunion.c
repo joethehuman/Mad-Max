@@ -99,7 +99,7 @@ void reunion_play(void) BANKED {
     SHOW_BKG;
     bedside_age = 0;
     room_noise = 1;
-    room_voice = TAPE_MUSIC_ROOM;
+    room_voice = TAPE_HOSPITAL;
     const uint8_t previous_volume = NR50_REG;
     NR50_REG = 0x33;
     __critical { add_VBL(bedside_audio); }
@@ -119,7 +119,7 @@ void reunion_play(void) BANKED {
     for (uint8_t step = 1; step <= REUNION_FADE_STEPS; ++step) {
         if (step == 8) {
             NR50_REG = 0x22;
-            room_voice = TAPE_MUSIC_ROCK;
+            room_voice = TAPE_HOSPITAL_FADE;
         }
         if (step == 15) NR50_REG = 0x11;
         if (step == 19) room_noise = 0;

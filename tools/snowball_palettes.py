@@ -25,14 +25,14 @@ DARK = (
     ramp('181327','202039','36253e','4c334a'),
     ramp('181327','202039','36253e','4c334a'),
     ramp('181327','202039','36253e','4c334a'),
-    ramp('180e20','3c1b35','74334f','b66a71'),
+    ramp('180e20','282038','d88868','f8c098'),
 )
 TITLE = ramp('120e20','502b49','dc8c79','ffe2ba')
 
 
 def gym_palette(x,y):
     # Each boundary is also a hardware tile boundary.
-    if 120<=x<144 and 48<=y<80:
+    if 96<=x<144 and 48<=y<88:
         return 7
     if 24<=y<48:
         return 4+x//56

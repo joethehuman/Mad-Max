@@ -49,15 +49,6 @@ def gym_layers(light):
     d.line((73, 56, 85, 56), fill=3)
     d.line([(74, 57), (77, 64), (81, 64), (84, 57)], fill=2)
     d.line([(77, 57), (81, 63), (82, 57)], fill=2)
-    # Open exit at rear right, with the second door leaf and push bar.
-    d.rectangle((120, 49, 143, 79), fill=0)
-    d.rectangle((121, 50, 142, 79), outline=2)
-    d.line((122, 51, 122, 78), fill=3)
-    d.polygon([(134, 53), (141, 51), (141, 79), (134, 77)], fill=1)
-    d.line((135, 66, 140, 65), fill=3)
-    d.rectangle((126, 44, 136, 47), fill=2)
-    for x in (127, 128, 130, 132, 134, 135):
-        d.point((x, 45), fill=3)
     # Narrow gaps between varnished planks follow the vanishing point.
     d.rectangle((0, 80, 159, 143), fill=1)
     for x in range(-128, 304, 12):
@@ -82,9 +73,20 @@ def gym_layers(light):
     d.arc((27, 87, 129, 131), 15, 165, fill=2)
     d.line((0, 108, 159, 108), fill=2)
 
+    # The open gym doors leave a quiet, tile-aligned opening behind Vecna.
+    # His held cast fits inside it without covering Max's hardware sprites.
+    d.rectangle((96,48,143,87),fill=0)
+    d.line([(98,87),(98,49),(142,49),(142,87)],fill=1,width=2)
+    d.line((100,51,100,85),fill=2)
+    d.polygon([(132,53),(140,51),(140,86),(132,82)],fill=1)
+    d.line((134,66,139,65),fill=2)
+    d.line((97,88,143,88),fill=0)
+    d.rectangle((121,44,134,47),fill=2)
+    d.line((124,45,131,45),fill=3)
+
     d = ImageDraw.Draw(paper)
     for x, y, size in ((18, 49, 6), (42, 57, 10), (59, 46, 5),
-                       (99, 54, 8), (111, 47, 5), (149, 54, 6)):
+                       (98, 38, 5), (149, 54, 6)):
         d.line((x, y-13, x, y-size), fill=2)
         for dx, dy in ((0, size), (size, 0), (size*2//3, size*2//3),
                        (size*2//3, -size*2//3)):

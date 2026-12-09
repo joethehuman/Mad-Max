@@ -102,11 +102,23 @@ def sheet():
             draw.line([(12,22),(17,22),(20,21)],fill=dark,width=2)
             draw.line([(14,21),(18,21),(20,20)],fill=rose,width=2)
             draw.line([(19,21),(22,20),(22,19)],fill=cream)
+        if i==3:
+            # Closed jacket hem above the tucked near knee.
+            draw.line((9,24,15,24),fill=dark)
+        if i==5:
+            # Two joined palms in profile, with open space between the wrists.
+            draw.rectangle((15,16,23,23),fill=(0,0,0,0))
+            draw.line([(14,18),(17,19),(20,19)],dark,width=3)
+            draw.line([(14,18),(18,19),(20,19)],rose)
+            draw.line([(20,19),(21,18),(21,17)],cream)
+            draw.line([(14,22),(17,22),(20,21)],dark,width=2)
+            draw.line([(14,21),(17,21),(19,20)],rose)
+            draw.line([(20,21),(22,20)],cream)
         image.paste(cel,(x,0))
     def lunger(d,p):
         # Low, four-footed coursing hound. Rest is flat; charge pulls the
         # haunches together before the jaw and leading leg stretch forward.
-        hx=[16,16,14,18,16][p]; y=[15,14,18,15,20][p]
+        hx=[15,15,14,16,15][p]; y=[15,14,18,15,20][p]
         d.polygon([(1,y+5),(4,y+3),(6,y+1),(11,y),(15,y+3),(17,y+8),
                    (14,y+10),(7,y+10),(3,y+8)],1)
         d.polygon([(3,y+5),(6,y+2),(11,y+1),(14,y+4),(10,y+5),(7,y+7)],2)
@@ -114,14 +126,17 @@ def sheet():
         for i,(k,to) in enumerate(((6,legs[0]),(8,legs[1]),(13,legs[2]),(15,legs[3]))):
             d.line([(k,y+6),(k+1,y+10),(to,30 if i&1 else 28)],fill=1,width=3)
             d.line([(k,y+7),(to,29 if i&1 else 27)],fill=2,width=1)
-            d.point((to+1,30 if i&1 else 28),3)
+            # A small flat paw gathers the diagonal shin into a planted foot.
+            toe=min(to+2,23)
+            d.line([(to,30 if i&1 else 28),(toe,30 if i&1 else 28)],1)
+            d.point((toe-1,29 if i&1 else 27),2)
         d.polygon([(hx-4,y+2),(hx-5,y-4),(hx-1,y-3),(hx+1,y-7),
                    (hx+4,y-5),(hx+4,y-2),(hx+7,y-3),(hx+6,y+1),
                    (hx+7,y+4),(hx+3,y+7),(hx,y+4),(hx-3,y+6)],2,outline=1)
         d.line([(hx-1,y),(hx+2,y-2),(hx+5,y-1),(hx+4,y+2),(hx+1,y+2)],fill=1,width=2)
-        d.point((hx,y),3);d.point((hx+4,y),3)
+        d.line([(hx,y),(hx+1,y-1)],3);d.point((hx+4,y),3)
         d.line([(hx-3,y-3),(hx-1,y-1)],fill=3)
-        d.line([(2,y+5),(0,y+1)],fill=2)
+        d.line([(1,y+2),(2,y+5),(4,y+6)],fill=2)
     def guard(d,p):
         # Oversized layered shoulder plate, dot eye under the brow, boots.
         crouch=[0,1,3,4,8][p];x=[0,0,-1,2,-2][p];y=crouch
@@ -137,8 +152,8 @@ def sheet():
         d.polygon([(9+x,4+y),(13+x,1+y),(18+x,2+y),(20+x,6+y),(17+x,10+y),
                    (11+x,9+y)],1)
         d.line([(11+x,4+y),(14+x,3+y),(18+x,4+y)],2,width=2)
-        d.point((17+x,6+y),3)
-        hand=[(19,21),(21,20),(17,12),(23,15),(20,29)][p]
+        d.line([(16+x,6+y),(17+x,6+y)],3)
+        hand=[(19,21),(21,20),(17,12),(21,15),(20,29)][p]
         d.line([(9+x,15+y),(12+x,18+y),hand],1,width=5)
         d.line([(10+x,14+y),(13+x,17+y),hand],2,width=3)
         d.line([(hand[0]-2,hand[1]),hand],3)
@@ -146,19 +161,55 @@ def sheet():
     for p in range(5):
         put(8+p,1,lambda d,p=p:lunger(d,p))
         put(17+p,2,lambda d,p=p:guard(d,p))
-    for i in range(22,28):
-        x,y=i%8*24,i//8*32
-        cel=old.crop((x,y,x+24,y+32))
-        d=ImageDraw.Draw(cel)
-        dark,red,bone=SPRITE_INKS[3]
-        # Vecna grips Max on his right; his other hand telegraphs the ripple.
-        d.line([(16,15),(19,11),(20,6)],dark,width=4)
-        d.line([(16,14),(18,12),(20,6)],red,width=2)
-        d.line([(19,7),(18,3)],red);d.line([(20,6),(21,2)],bone)
-        d.line([(21,7),(23,4)],red)
-        if i==26:
-            d.line([(4,22),(2,27),(0,28)],bone,width=2)
-        image.paste(cel,(x,y))
+    def vecna(d,pose):
+        # Reuse the skull, branching ribs and gripping hand in both gyms.
+        # The other arm sweeps toward Eleven. Keep its tell below the face.
+        def stamp(x,y,rows):
+            for row,line in enumerate(rows):
+                for col,c in enumerate(line):
+                    if c!=".":
+                        d.point((x+col,y+row), ".dvh".index(c))
+        low=pose in (1,4,5)
+        y=3 if low else 0
+        # Far leg carries the weight; the near knee angles toward the floor.
+        stamp(4,20,(
+            "....dddddddddd", "...dvvddvvvddd", "...dvvddvvvddd",
+            "...dvvdddvvddd", "..dvvdd.ddvvdd", "..dvvdd..dvvdd",
+            ".dvvdd...dvvdd", ".dvvdd...ddvdd", ".dvdd.....dvvdd",
+            ".dvdd.....dvvvd", "dvvdd.....ddvvvdd", "ddddd.....ddddddd"))
+        # The hand pinning Max: a bent wrist and three separated finger tips.
+        stamp(14,2,(
+            "......h...", "...v..h..v", "...v..v..v", "....v.v.v.",
+            "....dvvvv.", "....dvhv..", "....dvvv..", "...dvvd...",
+            "..dvvd....", ".dvvdd....", "dvvdd.....", "dvdd......",
+            "ddd......."))
+        stamp(6,9+y,(
+            "....ddd.....", "...dvvvddd..", "..dvhhvvvdd.", ".dvvvddvvvdd",
+            "dvvdd.vhvvvd", "dvdd.dvvddvd", ".dd..dvvddvd", "....ddvdvdd.",
+            "....dvvddvd.", "...ddvvddvd.", "...dvvdvvdd.", "..ddvdddvvdd",
+            "..dvdd.dvvdd"))
+        stamp(7,1+y,(
+            "...dddd..", "..dvvvvd.", ".dvvhhvvd",
+            ".dvvvvvvd", "dvvddvvvd", "dhddvhvdd", "dvvvddvd.",
+            ".dvddvvd.", "..dhvvd..", "...ddd..."))
+        if pose==3 or pose==2:
+            # Open heel of palm and extended forefinger, clearly aimed left.
+            stamp(0,10,("..h.......","..vh......","h..vv...dd",
+                        "vhvvvddvvd",".dvhvvvvd.","hvvvddddd.",
+                        ".ddd......"))
+        elif pose==1 or pose==4:
+            stamp(1,17,("......dvvd",".....dvvdd","....dvvdd.",
+                        "...dvvdd..","..dvvdd...",".dvvdd....",
+                        "hvvvd.....","v.vv......","..h......."))
+        elif pose==5:
+            stamp(2,15,("...h.....","h..vh....","vhvvvdd..",
+                        ".dvvhvvvd","..ddvvvvd","....dddd."))
+        else:
+            stamp(2,12,(".....dvvd","....dvvdd","...dvvdd.",
+                        "..dvvdd..","..dvdd...",".dvvdd...",
+                        "hvvvd....","v.vv.....","..h......"))
+    for i in range(6):
+        put(22+i,3,lambda d,i=i:vecna(d,i))
     def bar(d):
         d.rectangle((0,3,15,8),1)
         d.line([(1,3),(14,3)],3)

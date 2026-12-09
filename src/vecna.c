@@ -118,6 +118,23 @@ static void hud(void){
     if(h==last_hint)return;
     last_hint=h;line(0,names[vecna_room]);line(1,prompts[h]);
 }
+/* Holly's four-bar question leaves space around the walking and the objects.
+   A low reply enters beyond the sighting shelf. The boards have their own
+   close mechanical sounds and freeze the walking pulse. */
+static uint8_t journey_beat, journey_wait;
+static void journey_music(void){
+    static const uint16_t notes[]={1627,0,0,1547,0,0,1714,0,1673,0,0,0,1547,0,0,0};
+    if(journey_wait){--journey_wait;return;}
+    journey_wait=vecna_room==JOURNEY_HOUSE?20:25;
+    uint16_t f=notes[journey_beat];
+    if(f){
+        NR21_REG=0x80;NR22_REG=0x34;NR23_REG=f;NR24_REG=0x80|(f>>8);
+    }
+    if(vecna_progress&J_SIGHT && journey_beat==10){
+        NR10_REG=0;NR11_REG=0x80;NR12_REG=0x25;NR13_REG=(uint8_t)1205;NR14_REG=0x84;
+    }
+    journey_beat=(journey_beat+1)&15;
+}
 static void frame(uint8_t moving){
     uint8_t pose;
     scroll=camera_at(vecna_x);
@@ -232,7 +249,7 @@ static void descend(void){
     bottom();
 }
 uint8_t vecna_play(uint8_t resume) BANKED {
-    chapter_state=12;silence();
+    chapter_state=12;silence();journey_beat=journey_wait=0;
     const SaveGame *s=saves+active_slot;
     uint8_t room=resume?s->vecna_room:JOURNEY_SHELTER, port=resume?s->vecna_stop:JOURNEY_LEFT;
     vecna_progress=resume?s->vecna_progress:0;
@@ -260,6 +277,6 @@ uint8_t vecna_play(uint8_t resume) BANKED {
                 vecna_x+=right?1:-1;moving=1;
             }
         }
-        frame(moving);
+        journey_music();frame(moving);
     }
 }

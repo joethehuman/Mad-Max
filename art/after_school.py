@@ -85,7 +85,7 @@ def scenery():
 def fixtures():
     layer = Image.new('RGBA',SIZE)
     d = ImageDraw.Draw(layer)
-    for n,(x,kind,w) in enumerate(ROUTE):
+    for x,kind,w in ROUTE:
         # Stamp in local space and bend each column by the deck rise, just
         # as the original painter bent the timber and as the board follows it.
         tile=Image.new('RGBA',(w+12,66)); p=ImageDraw.Draw(tile)
@@ -108,28 +108,48 @@ def fixtures():
             for j in range(left+4,right-4,11):
                 p.line((j,56,j+3,54),fill=DEEP)
         elif kind=='rough':
-            p.polygon([(left,49),(left+4,45),(right-3,45),(right,49),(right-3,54),(left+4,55)],fill='#b2a893')
-            rng=random.Random(n)
-            for _ in range(w):
-                j=rng.randint(left+2,right-2); y=rng.randint(47,53)
-                p.line((j,y,j+1,y),fill=INK if j%3 else BRICK)
-                if j%4==0:p.point((j,y-1),fill=CREAM)
+            # A few irregular stone faces make a continuous patch in the
+            # road. Use the asphalt palette's own inks so it survives packing.
+            p.polygon([(left,50),(left+5,46),(right-5,46),(right,49),
+                       (right-1,52),(right-6,55),(left+5,55),(left,53)],fill='#b2a893')
+            for dx,y,size in ((2,51,4),(8,48,5),(11,54,4),(16,51,6),
+                              (21,47,3),(24,53,5),(30,49,5),(34,52,3)):
+                j=left+dx
+                if j+size>right-1:continue
+                p.polygon([(j,y),(j+1,y-2),(j+size-2,y-2),
+                           (j+size,y),(j+size-1,y+1),(j,y+1)],fill=INK)
+                if size>=5:p.line((j+1,y-1,j+size-2,y-1),fill=GOLD)
         elif kind=='lip':
-            p.polygon([(left-1,51),(left+3,46),(right-2,45),(right,48),(right+1,51),(left+2,53)],fill=INK)
-            p.line((left+2,48,right-2,46),fill=CREAM,width=2)
-            p.line((left+4,50,right-2,48),fill=ROSE)
+            # Torn asphalt rises as a wedge with one warm exposed face; the
+            # flat shadow at its foot keeps it visually attached to the road.
+            p.polygon([(left-1,51),(left+1,49),(right-4,44),(right-1,44),
+                       (right+1,50),(right,52),(left,53)],fill=INK)
+            p.polygon([(left+2,50),(right-4,46),(right-2,46),(right-2,48),
+                       (left+4,51)],fill=GOLD)
         elif x<4050:
-            p.rectangle((right-2,9,right,36),fill=INK)
-            p.line((right-1,11,right-1,31),fill=CREAM)
-            p.polygon([(left,9),(right,9),(right,17),(left+w//2,21),(left,17)],fill=INK)
-            for j in range(left+1,right-1,7):
-                end=min(right-1,j+6); bottom=16+(3 if left+w//4<j<right-w//4 else 1)
-                p.polygon([(j,10),(end,10),(end,bottom-1),(j+3,bottom+1),(j,bottom-1)],fill=CREAM if (j-left)//7%2 else ROSE)
+            # Broad scallops, a light weighted hem and a rear support.
+            # The same dark suspension line sits at head height in each sector.
+            p.rectangle((right-3,10,right,36),fill=INK)
+            p.rectangle((right-2,14,right-1,32),fill=ROSE)
+            p.polygon([(left,11),(left+4,7),(right,7),(right,18),(right-4,20),
+                       (left+3,20),(left,18)],fill=INK)
+            p.polygon([(left+2,12),(left+5,9),(right-2,9),(right-2,16),
+                       (left+2,16)],fill=ROSE)
+            for j in range(left+5,right-5,12):
+                p.polygon([(j+2,9),(j+6,9),(j+4,16),(j,16)],fill=CREAM)
+            p.rectangle((left+2,17,right-2,18),fill=CREAM)
         else:
-            p.polygon([(left,15),(left+8,13),(right-10,9),(right-6,5),(right-4,0),(right,1),(right,32),(right-6,33),(right-7,16),(left+12,19),(left+2,20)],fill=INK)
-            p.line([(left+2,16),(left+12,15),(right-7,11)],fill=ROSE,width=2)
-            p.line((left+1,16,left+2,19),fill=CREAM)
-            p.line([(left+w//2,14),(left+w//2-7,8),(left+w//2-11,8)],fill=INK,width=2)
+            # A low crossing limb. The hooked tip carries two strips of
+            # trail tape around the wood, above a dark unbroken lower edge.
+            p.polygon([(left,15),(left+4,12),(left+12,13),(right-11,8),
+                       (right-6,6),(right-3,0),(right,0),(right,34),(right-6,34),
+                       (right-7,16),(left+14,21),(left+4,21),(left,18)],fill=INK)
+            p.polygon([(left+1,15),(left+6,14),(left+12,15),(right-10,10),
+                       (right-6,9),(right-8,12),(left+14,18),(left+3,18)],fill=ROSE)
+            for j in (left+5,left+12):
+                p.polygon([(j,14),(j+3,14),(j+4,19),(j+1,19)],fill=CREAM)
+            p.polygon([(right-12,11),(right-17,8),(right-23,5),(right-18,5),
+                       (right-10,8)],fill=INK)
         for col in range(tile.width):
             at=x+col-left
             layer.alpha_composite(tile.crop((col,0,col+1,66)),(at,70-rise_at(at)))

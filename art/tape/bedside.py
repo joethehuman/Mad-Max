@@ -60,20 +60,13 @@ def room():
     a.box(DARK, 16, 30, 67, 33)
     a.line(TEAL, [(15, 55), (67, 55)])
     a.line(BLUE, [(10, 60), (71, 60), (75, 57)], 2)
-    # Wall protection strip and a simple bedside monitor.
+    # Keep the wall monitor in the same place as the reunion. In this
+    # closer shot the button, hand and headphone lead take the light.
     a.line(DARK, [(0, 76), (159, 75)], 2)
-    a.line(TEAL, [(0, 73), (159, 72)])
-    a.box(DARK, 125, 17, 152, 46)
-    a.box(NIGHT, 126, 18, 151, 39)
-    a.box(DARK, 128, 20, 149, 36)
-    a.line(TEAL, [(130, 29), (135, 29), (137, 24), (139, 32), (141, 28), (148, 28)])
-    a.box(GREEN, 147, 41, 149, 42)
-    a.line(NIGHT, [(143, 46), (143, 50), (137, 56), (137, 78)], 2)
-    a.line(TEAL, [(115, 25), (115, 58)], 2)
-    a.line(FOG, [(110, 25), (120, 25)])
-    a.box(TEAL, 109, 28, 116, 42)
-    a.box(FOG, 110, 28, 115, 37)
-    a.line(DARK, [(112, 42), (112, 51), (119, 57), (118, 67)])
+    a.box(DARK, 125, 19, 151, 43)
+    a.box(NIGHT, 128, 22, 148, 37)
+    a.line(BLUE, [(130, 31), (135, 31), (137, 27), (139, 33), (141, 30), (146, 30)])
+    a.line(DARK, [(142, 44), (142, 49), (136, 55), (136, 61)], 2)
     return a.image
 
 
@@ -153,8 +146,7 @@ def lucas():
     a.line(NIGHT, [(53, 55), (56, 56)])
     a.line(UMBER, [(55, 62), (57, 62)])
     a.line(DARK, [(37, 48), (43, 43), (52, 42), (56, 45)], 2)
-    for x, y in [(40, 46), (44, 45), (48, 43), (50, 46), (54, 45), (39, 51), (43, 50)]:
-        a.draw.point((x, y), fill=BLUE)
+    a.line(DARK, [(38, 51), (41, 48), (44, 48)], 2)
     return a.image
 
 
@@ -180,15 +172,15 @@ def deck(take, spinning):
         spokes = [((0, -2), (2, 1), (-2, 1)), ((1, -2), (2, 2), (-2, 0)),
                   ((2, -2), (1, 2), (-2, -1)), ((2, -1), (0, 2), (-1, -2))]
         for dx, dy in spokes[max(0, spinning)]:
-            a.line(LINEN, [(x, y), (x+dx, y+dy)])
-        a.draw.point((x, y), fill=WHITE)
+            a.line(TEAL, [(x, y), (x+dx, y+dy)])
+        a.draw.point((x, y), fill=FOG)
     a.line(BUTTON if spinning >= 0 else TEAL, [(80, 98), (80, 99)])
-    a.box(FOG, 52, 88, 55, 89)
-    a.box(FOG, 57, 88, 60, 89)
+    a.box(BLUE, 52, 89, 55, 90)
+    a.box(BLUE, 57, 89, 60, 90)
     top = 88 if take >= 2 else 86
     a.box(DARK, 65, top, 75, 91)
-    a.box(BUTTON, 65, top, 74, 89)
-    a.poly(UMBER, [(68, top), (68, top+2), (71, top+1)])
+    a.box(BUTTON, 64, top-1, 75, 89)
+    a.poly(NIGHT, [(68, top-1), (68, top+2), (71, top+1)])
     return a.image
 
 

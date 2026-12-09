@@ -14,6 +14,7 @@ enum {
 
 extern const uint16_t snow_bg_pal[], snow_tiles0_size, snow_tiles1_size;
 extern const uint8_t snow_tiles0[], snow_tiles1[], snow_vecna[];
+extern const uint8_t snow_cast_tiles[], snow_cast_attrs[];
 extern const uint8_t snow_gym_map[], snow_gym_attr[], snow_title_map[], snow_title_attr[];
 
 /* The replay uses the active plate to compare the exact LCD. */
@@ -109,22 +110,30 @@ static uint8_t light_at(uint16_t tick) {
     return 3;
 }
 
-/* The boss occupies 12 OBJ slots beyond Max’s complete native pose. Both
-   use the original OBJ palettes. No display or bank switch splits a pose. */
-static void stage_vecna(uint8_t travel, uint8_t cast) {
-    uint8_t tile = cast ? 76 : 64;
+/* As he walks in, Vecna uses the warm skin ramp already loaded for Max. */
+static void stage_vecna(uint8_t travel) {
     uint8_t left = 120 - travel;
-    uint8_t top = 50 + (travel >> 1);
+    uint8_t top = 48 + (travel >> 1);
     DISABLE_OAM_DMA;
     for (uint8_t row = 0; row < 4; ++row) {
         for (uint8_t col = 0; col < 3; ++col) {
-            OAM_item_t *piece = &shadow_OAM[24 + 3 * row + col];
-            piece->x = left + (2 - col) * 8 + 8;
+            uint8_t index = 3 * row + col;
+            OAM_item_t *piece = &shadow_OAM[24 + index];
+            piece->x = left + col * 8 + 8;
             piece->y = top + row * 8 + 16;
-            piece->tile = tile++;
-            piece->prop = S_FLIPX;
+            piece->tile = 64 + index;
+            piece->prop = 1;
         }
     }
+}
+
+static void hold_cast(void) {
+    DISABLE_OAM_DMA;
+    for (uint8_t i=24; i<36; ++i) shadow_OAM[i].y=0;
+    VBK_REG=1;
+    set_bkg_tiles(13,7,3,4,snow_cast_attrs);
+    VBK_REG=0;
+    set_bkg_tiles(13,7,3,4,snow_cast_tiles);
 }
 
 void snowball_film(uint8_t return_mode) BANKED {
@@ -136,7 +145,7 @@ void snowball_film(uint8_t return_mode) BANKED {
     SPRITES_8x8;
     font_load();
     upload_film();
-    set_sprite_data(64,24,snow_vecna);
+    set_sprite_data(64,12,snow_vecna);
     set_sprite_palette(0,8,pal);
     SHOW_BKG;
 
@@ -144,10 +153,11 @@ void snowball_film(uint8_t return_mode) BANKED {
     for (uint16_t tick=0; tick<TITLE_AT; ++tick) {
         uint8_t x=94, y=112, pose=(tick>>4)&3;
         mind_face=0;
-        if (tick >= DOORWAY) {
+        if (tick >= DOORWAY && tick < CAST) {
             uint16_t elapsed = tick - DOORWAY;
-            stage_vecna(elapsed < 60 ? (uint8_t)(elapsed >> 2) : 15, tick >= CAST);
+            stage_vecna(elapsed < 64 ? (uint8_t)(elapsed >> 2) : 16);
         }
+        if (tick == CAST) hold_cast();
         if (tick >= CAST) {
             uint8_t flight = tick < IMPACT ? (uint8_t)(tick-CAST) : 18;
             x -= flight * 4;

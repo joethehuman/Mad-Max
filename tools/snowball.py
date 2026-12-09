@@ -31,21 +31,33 @@ def background(image, stage, patterns):
 
 
 
-def vecna_cels():
-    # The same stand and cast as the next chapter. Use Max's existing rust
-    # palette (outline, highlight, shadow) with Vecna's mid/high inks swapped.
+def gym_cast(patterns):
+    # Both chapters use the same editable fighter atlas. During the pin,
+    # Max's recoil needs nine OBJs on one scanline. The held cast fills the
+    # twelve background cells of the dark doorway instead.
     tiles, poses, _ = sprites()
-    atlas = bytearray(2 * 12 * 16)
-    for cel, pose in enumerate((22, 25)):
+    atlas = bytearray(12*16)
+    patch_tiles, patch_attrs = [], []
+    for pose in (22,25):
+        grid = [bytes(16)]*12
         pieces = poses[pose]
         for i in range(1, len(pieces), 3):
             x, y, tile = pieces[i:i+3]
-            source = (tile - 64) * 16
-            target = (cel * 12 + (y // 8) * 3 + x // 8) * 16
-            for row in range(0, 16, 2):
-                low, high = tiles[source+row:source+row+2]
-                atlas[target+row:target+row+2] = bytes((low ^ high, high))
-    return atlas
+            source = (tile-64)*16
+            grid[(y//8)*3+x//8] = bytes(tiles[source:source+16])
+        if pose == 22:
+            # OBJ 1 uses dark, highlight, midtone in the approved Max palette.
+            for i, cell in enumerate(grid):
+                for row in range(0,16,2):
+                    low,high=cell[row:row+2]
+                    atlas[16*i+row:16*i+row+2]=bytes((low^high,high))
+        else:
+            for cell in grid:
+                index=patterns.setdefault(cell,len(patterns))
+                patch_tiles.append((index+128)&255 if index<256 else index-256+16)
+                patch_attrs.append(7 if index<256 else 15)
+    return (array('snow_vecna',atlas)+array('snow_cast_tiles',patch_tiles)
+            +array('snow_cast_attrs',patch_attrs))
 
 
 def compile_film():
@@ -65,6 +77,11 @@ def compile_film():
         maps.append(encoded)
         pixels.append(np.asarray(image)[:,:,:3] & 248)
 
+    # Transparent cast pixels take the same dark ink as the empty doorway.
+    door=pixels[3][56:88,104:128]
+    if not (door == (np.asarray(LIGHTING[3][7][0]) & 248)).all():
+        raise ValueError('The cast needs the dark doorway behind all twelve cells')
+    cast=gym_cast(patterns)
     # Font glyphs start at signed tile 208. The second BG bank starts at
     # signed tile 16, leaving room even when the font wraps past tile 255.
     if len(patterns)>368:
@@ -80,7 +97,7 @@ def compile_film():
         tiles.append(f'const uint16_t snow_tiles{bank}_size={size};\n')
     file(62,'snowball_tiles',''.join(tiles))
     palettes = [rgb555(rgb) for plate in (*LIGHTING,(TITLE,)) for ramp in plate for rgb in ramp]
-    file(61,'snowball_art',array('snow_bg_pal',palettes,'uint16_t') + array('snow_vecna',vecna_cels()))
+    file(61,'snowball_art',array('snow_bg_pal',palettes,'uint16_t') + cast)
     np.savez_compressed(BUILD/'snowball-lcd.npz',frames=np.stack(pixels))
     print(f'Snow Ball: {len(art)} lighting and title plates, {len(patterns)} BG tiles')
 

@@ -98,6 +98,7 @@ static uint8_t use_exit(uint8_t index,uint8_t edge){
     const MazeDoor *d=doors+index;
     if(!(edge&(d->kind==MZ_DROP?J_DOWN:J_UP)))return 0;
     if(d->kind==MZ_BLOCKED){
+        grit(0x54,0x53);
         speak(mind_room==MAZE_LOBBY?THOUGHT_JAM:THOUGHT_LOCKER);return 1;
     }
     uint8_t same_hall=0;

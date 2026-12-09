@@ -39,7 +39,7 @@ static int16_t edge_col;
 static const uint16_t inks[2][8][4]={
   { /* Twilight over the school: plum clouds, warm brick, cool shadow. */
     {RGB(10,6,14),RGB(16,9,17),RGB(24,14,17),RGB(30,22,21)},
-    {RGB(7,6,13),RGB(12,10,18),RGB(22,16,23),RGB(30,23,19)},
+    {RGB(7,6,13),RGB(11,9,16),RGB(17,13,20),RGB(22,16,21)},
     {RGB(6,4,12),RGB(14,4,12),RGB(24,6,13),RGB(30,16,16)},
     {RGB(5,5,11),RGB(10,10,16),RGB(17,17,22),RGB(30,27,21)},
     {RGB(5,5,11),RGB(6,15,19),RGB(13,23,25),RGB(25,31,28)},
@@ -49,7 +49,7 @@ static const uint16_t inks[2][8][4]={
   },{
     /* The cassette return has a hot vermilion sky and black basalt. */
     {RGB(14,3,6),RGB(21,4,8),RGB(29,9,8),RGB(31,20,13)},
-    {RGB(9,3,8),RGB(15,5,9),RGB(26,10,10),RGB(31,20,14)},
+    {RGB(9,3,8),RGB(14,5,9),RGB(21,9,11),RGB(25,12,12)},
     {RGB(7,3,9),RGB(17,2,7),RGB(29,6,9),RGB(31,18,12)},
     {RGB(6,3,8),RGB(13,6,10),RGB(23,12,13),RGB(31,24,19)},
     {RGB(6,3,8),RGB(7,14,18),RGB(14,23,23),RGB(27,31,27)},
@@ -90,6 +90,11 @@ static void enqueue(uint16_t col,uint8_t y,uint8_t tile,uint8_t attr){
     uint16_t addr=0x9800u+(col&31)+((uint16_t)y<<5);
     w->lo=addr;w->hi=addr>>8;w->tile=tile;w->attr=attr;
 }
+static uint8_t crumble_tile(uint8_t column,uint8_t age){
+    if(age>=24)return column&1?CRACK_OPEN_R:CRACK_OPEN_L;
+    if(age>=12)return column&1?CRACK_SPLIT_R:CRACK_SPLIT_L;
+    return column&1?CRACK_FINE_R:CRACK_FINE_L;
+}
 /* Both the initial fill and scrolling take their geometry from these spans. */
 static void paint_rock(uint8_t *p,const Rock *r,uint16_t col,uint8_t i){
     uint16_t x=col<<3;
@@ -98,8 +103,8 @@ static void paint_rock(uint8_t *p,const Rock *r,uint16_t col,uint8_t i){
     uint8_t tile=x==r->x?ROCK_L:x+8==r->x+r->width?ROCK_R:ROCK_TOP;
     uint8_t ink=3;
     if(r->kind==CRUMBLE){
-        tile=(col&1)?CRACK_A:CRACK_B;
-        ink=crack_time[i] && (crack_time[i]&4)?2:5;
+        tile=crumble_tile((x-r->x)>>3,crack_time[i]);
+        ink=5;
     }
     else if(r->kind==THRESHOLD){tile=PORTAL_FLOOR;ink=6;}
     p[2*y]=tile; p[2*y+1]=ink;
@@ -134,7 +139,6 @@ static void column(uint16_t col,uint8_t queued){
     int16_t door=(int16_t)col-(int16_t)(course->rocks[course->count-1].x>>3)+2;
     if(finale)storm_last_column(col,s,(door>=0 && door<11)?door:255,p);
     else storm_first_column(col,s,(door>=0 && door<11)?door:255,p);
-    if(((col+(col>>3))&7)==2){p[32]=SHARD;p[33]=7;}
     rock_overlay(p,col);
     for(uint8_t y=0;y<18;++y){
         if((int16_t)col<=edge_col && y<10){
@@ -172,12 +176,12 @@ static void animated(uint8_t i){
     if(r->kind==MOVER){moving_strip(r);return;}
     if(r->kind!=CRUMBLE || !crack_time[i])return;
     uint8_t t=crack_time[i];
-    if(t!=37 && (t>36 || (t&3)))return;
+    if(t!=12 && t!=24 && t!=37)return;
     uint8_t width=r->width>>3;
     for(uint8_t j=0;j<width;++j){
         uint16_t col=(r->x>>3)+j;
-        if(visible(col))enqueue(col,r->y>>3,t==37?VOID_TILE:(col&1)?CRACK_A:CRACK_B,
-                                t==37?3:(t&4)?2:5);
+        if(visible(col))enqueue(col,r->y>>3,t==37?VOID_TILE:crumble_tile(j,t),
+                                t==37?3:5);
     }
 }
 static void render(void){
@@ -240,15 +244,21 @@ static void restart(uint8_t coda){
     SHOW_BKG;DISPLAY_ON;
     render();SHOW_SPRITES;
 }
+/* Keep footsteps and the warning distinct even when they share a frame. */
+static uint8_t noise_hold;
+static void run_noise(uint8_t tone,uint8_t volume){
+    grit(tone,volume);
+    noise_hold=8;
+}
 static void miss(uint8_t why){
     run_state=RETRY;run_fail=why;age=0;
     caption(why==FALL?"FELL / A RETRY":"STORM / A RETRY");
-    grit(0x67,0xa4);
+    silence();run_noise(0x67,0x94);
 }
 static void finish(void){
     save_track_clear(finale?FINAL_RUN_TRACK:FIRST_RUN_TRACK);
     run_state=CLEAR;run_fail=0;age=0;clear_walk=0;
-    vx=0;silence();chime(1);
+    vx=0;run_noise(0x34,0x52);
     caption(finale?"LUCAS / MAX?":"THE LIGHT IS HERE");
 }
 static uint8_t overlaps(const Rock *r){
@@ -288,7 +298,7 @@ static void motion(uint8_t keys,uint8_t newly){
     }
     if(newly&J_A)pressed_age=6;
     if(pressed_age && (run_support!=NONE || coyote)){
-        vy=-48;run_support=NONE;coyote=0;pressed_age=0;air=0;grit(0x32,0x41);
+        vy=-48;run_support=NONE;coyote=0;pressed_age=0;air=0;run_noise(0x22,0x52);
     }
     if(pressed_age)--pressed_age;
     if(coyote)--coyote;
@@ -304,8 +314,8 @@ static void motion(uint8_t keys,uint8_t newly){
             if(found!=NONE){
                 run_support=found;foot_y=hit;vy=0;air=0;
                 const Rock *r=rock(found);
-                if(r->kind==CRUMBLE && !crack_time[found]){crack_time[found]=1;grit(0x43,0x48);}
-                else grit(0x32,0x21);
+                if(r->kind==CRUMBLE && !crack_time[found]){crack_time[found]=1;run_noise(0x55,0x73);}
+                else run_noise(0x44,0x52);
                 if(r->kind==THRESHOLD){finish();return;}
                 if(found<EXTRA){
                     run_step=found;
@@ -335,19 +345,21 @@ static void motion(uint8_t keys,uint8_t newly){
     else if(run_gap<=7*16)miss(OVERTAKEN);
 }
 static void score(void){
-    if(finale){tape_music_tick(run_state==CLEAR || sector==4?TAPE_MUSIC_NEAR:TAPE_MUSIC_STORM);return;}
-    static const uint16_t tones[]={1547,1602,1694,1650,1493,1574,1750,1732};
-    uint16_t t=tones[(run_elapsed>>4)&7];
-    if(!(age&15)){
-        NR10_REG=0;NR11_REG=0x80;NR12_REG=sector>=3?0x63:0x43;NR13_REG=t;NR14_REG=0x80|(t>>8);
-    }
-    if(run_state==CHASING && !(age&(run_gap<40*16?15:31)))grit(0x65,run_gap<40*16?0x64:0x32);
+    if(run_state==RETRY)return;
+    uint8_t voice;
+    if(run_state==CLEAR)voice=finale?TAPE_FINAL_GATE:TAPE_FALSE_LIGHT;
+    else if(finale)voice=sector>=3?TAPE_FINAL_LIFT:sector>=1?TAPE_FINAL_ANSWER:TAPE_FINAL;
+    else voice=sector>=3?TAPE_FIRST_REACH:sector>=1?TAPE_FIRST_ANSWER:TAPE_FIRST;
+    tape_music_tick(voice);
+    if(noise_hold)--noise_hold;
+    else if(run_state==CHASING && run_gap<40*16 && !(age&31))grit(0x65,0x53);
 }
 static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
     course=selected;finale=selected==&last;
-    if(finale && !tape)tape_music_begin();else if(!finale)silence();
     run_state=SNOW_BALL;
     if(recap==1)piggy_release_recap();
+    if(!tape)tape_music_begin();
+    noise_hold=0;
     checkpoint=0;
     if(course_assist && campaign_resume && !dev_mode && recap!=2){
         uint8_t n=course_get_anchor(finale?FINAL_RUN_TRACK:FIRST_RUN_TRACK);
@@ -359,7 +371,7 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
         uint8_t keys=joypad(),newly=keys&~previous;previous=keys;
         if(run_state==RUN_PAUSE){
             if(newly&J_B){
-                run_state=OUTSIDE;if(finale)tape_music_end();else silence();
+                run_state=OUTSIDE;tape_music_end();
                 return FIRST_RUN_EXIT;
             }
             if(newly&J_START){run_state=CHASING;status();}
@@ -373,7 +385,7 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
             motion(keys,newly);
         }else if(run_state==RETRY){
             if(age>=30 || (age>=6 && (newly&J_A))){
-                restart(0);previous=joypad();continue;
+                tape_music_begin();noise_hold=0;restart(0);previous=joypad();continue;
             }
         }else if(run_state==CLEAR){
             ++run_phase;
@@ -382,7 +394,7 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
                 if(clear_walk==20){age=0;caption(finale?"MAX / LUCAS?":"MAX / I MADE IT");}
             }
             if(clear_walk==20 && (age>=72 || (age>28 && (newly&(J_A|J_START))))){
-                run_state=STORY;if(!finale)silence();return FIRST_RUN_OPENING_REACHED;
+                run_state=STORY;if(!finale)tape_music_end();return FIRST_RUN_OPENING_REACHED;
             }
         }
         score();render();

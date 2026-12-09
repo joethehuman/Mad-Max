@@ -26,6 +26,8 @@ void music(uint8_t area){
     uint8_t n=hooks[(phrase&3)==3&&area!=2?3:area][beat];
     if(n)high(n,area==2?0x32:0x53);
     if(!(beat&3))low((area==2?1:2)+((beat>>2)+(phrase&1))%4,area==2?0x53:0x42);
-    if(area!=2 && (beat&3)==2)grit(0x33,0x21);
+    /* Keep gravel, wheel contact and jumps on their own noise channel.
+       A soft offbeat pickup in Hawkins supplies the rhythmic connection. */
+    else if(!area && beat==14)low(2,0x21);
     beat=(beat+1)&15;if(!beat)++phrase;
 }

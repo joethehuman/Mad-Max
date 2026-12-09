@@ -9,6 +9,7 @@ volatile uint8_t holly_board;
 static uint8_t previous_keys, repeat_key, repeat_delay;
 
 static void open_board(void) {
+    silence();
     vsync();
     blanks();
     DISPLAY_OFF;
@@ -113,7 +114,7 @@ uint8_t holly_clock(void) BANKED {
         }
         if (edge & J_A) {
             if (test_lock(wheel)) break;
-            mind_sound(8);
+            grit(0x56, 0x52);
         }
         uint8_t move = direction(keys, edge, 9);
         if (!move) continue;
@@ -121,6 +122,7 @@ uint8_t holly_clock(void) BANKED {
         if (move == J_RIGHT) selected = selected == 2 ? 0 : selected + 1;
         if (move == J_UP) wheel[selected] = (wheel[selected] + 1) & 3;
         if (move == J_DOWN) wheel[selected] = (wheel[selected] + 3) & 3;
+        if (move == J_UP || move == J_DOWN) grit(0x17, 0x51);
         clock_wheels(wheel, selected);
     }
     mind_sound(3);
@@ -204,9 +206,10 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
         if (edge & J_A) {
             angle = (angle + 1) & 3;
             turn_cap(angle);
-            mind_sound(8);
+            grit(0x19, 0x42);
         }
         if (old_zoom != zoom) {
+            grit(0x32, 0x32);
             DISPLAY_OFF;
             view(zoom, 1, pan);
             scope_controls(zoom);
@@ -270,6 +273,7 @@ static void undo_push(void) {
     draw_cell(old_stone);
     draw_cell(stones[stone]);
     draw_cell(player_cell);
+    grit(0x23, 0x42);
     line(2, "LAST PUSH UNDONE");
 }
 static void stone_step(uint8_t dir) {
@@ -281,10 +285,11 @@ static void stone_step(uint8_t dir) {
         uint8_t dest = next + step;
         if (stone_at(dest) < 3) {
             line(2, "TWO ROCKS TOGETHER");
-            mind_sound(8);
+            grit(0x64, 0x61);
             return;
         }
         if (!free_floor(dest)) {
+            grit(0x64, 0x61);
             line(2, "ROCK AGAINST WALL");
             return;
         }
@@ -293,7 +298,7 @@ static void stone_step(uint8_t dir) {
         if (count < UNDO_COUNT) ++count;
         stones[stone] = dest;
         draw_cell(dest);
-        mind_sound(8);
+        grit(0x46, 0x63);
         line(2, "B  UNDO LAST PUSH");
     }
     player_cell = next;

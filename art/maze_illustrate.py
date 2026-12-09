@@ -140,7 +140,9 @@ def paint(r):
     w=info.width; school=r>=m.LOBBY
     if r==m.GRAVE:
         d.rectangle((0,0,w,99),fill=1);d.ellipse((37,14,59,36),fill=19);d.ellipse((44,11,63,29),fill=1)
-        for i in range(6):d.line((31+i*32,18+(i*17)%23,36+i*32,18+(i*17)%23),fill=2)
+        # Two banks of cloud let the crescent and the bare trees carry the sky.
+        for x,y in ((73,24),(164,18)):
+            d.polygon([(x,y+2),(x+5,y),(x+15,y),(x+19,y+1),(x+29,y+2)],fill=2)
         d.polygon([(0,73),(24,54),(41,60),(65,47),(93,62),(144,44),(178,60),(226,46),(248,58),(248,111),(0,111)],fill=5)
         # Bare branches frame the cemetery. Parallel banks of mist leave the path clear.
         d.polygon([(0,66),(22,60),(50,66),(86,62),(116,68),(154,58),(182,67),(220,60),(247,66),(247,79),(0,79)],fill=6)
@@ -167,7 +169,10 @@ def paint(r):
         for xx in (5,84,158):d.line((xx,16,xx+5,13,xx+13,13,xx+18,16,xx+29,16),fill=19)
         d.rectangle((0,49,w,97),fill=9);d.rectangle((0,46,w,50),fill=10)
         for x in range(9,w,28):window(d,x,57,14,16)
-        flag(d,124,18);stars(d,170,57);door(d,192,97,'door',True)
+        flag(d,124,18);stars(d,170,57)
+        # The distant school has a broad transom; only real exits get jambs.
+        d.rectangle((183,77,201,84),fill=5,outline=4)
+        d.line((192,78,192,83),fill=4)
         for x in range(0,192,8):d.line((x,98,x,82),fill=4)
         d.line((0,85,192,85),fill=4);d.line((0,91,192,91),fill=5)
         if r==m.WALK:
@@ -177,16 +182,14 @@ def paint(r):
         d.rectangle((0,0,w,116),fill=2 if school else 1)
         d.rectangle((0,6,w,10),fill=6 if school else 9);d.line((0,11,w,11),fill=7 if school else 10)
         if school:
-            for yy in (29,39,49,59,69):
-                d.line((0,yy,w,yy),fill=1)
-                for x in range(11 if yy%20==9 else 0,w,23):d.line((x,yy-9,x,yy),fill=1)
+            # A single paint line runs through the wing above the display boards.
+            d.line((0,26,w,26),fill=5)
             d.rectangle((0,74,w,113),fill=5);d.line((0,75,w,75),fill=7);d.line((0,78,w,78),fill=4)
         else:
-            for x in range(0,w,12):
-                d.line((x,12,x,74),fill=2)
-                for yy in (19,41,63):d.line((x-2,yy,x,yy-3,x+2,yy,x,yy+3,x-2,yy),fill=2)
+            for x in range(12,w,32):
+                d.line((x,12,x,73),fill=2)
             d.rectangle((0,79,w,115),fill=9);d.line((0,78,w,78),fill=14)
-            for x in range(3,w,22):d.rectangle((x,84,x+16,107),outline=8)
+            d.line((0,98,w,98),fill=8)
         if school:
             for x in (38,145,205):
                 d.rectangle((x,15,x+21,18),fill=5);d.line((x+2,17,x+19,17),fill=19)
@@ -295,35 +298,66 @@ def paint(r):
 def paint_hall(r):
     im=Image.new('P',(256,128),1);im.putpalette(packed_palette(r)+bytes(768-84))
     d=ImageDraw.Draw(im)
-    for x in range(0,160,12):
-        d.line((x,5,x,111),fill=2)
-        for yy in (16,54,91):d.line((x-2,yy,x,yy-3,x+2,yy,x,yy+3,x-2,yy),fill=2)
-    for x in range(0,160,40):d.line((x,3,x+22,23,x+39,3),fill=9,width=3)
-    # Back plank remains walkable at both drop positions.
-    d.rectangle((0,45,159,48),fill=9);d.line((0,45,159,45),fill=14)
-    for x in (48,116):door(d,x,45,'drop')
+    # The open center is a sightline from both galleries to the clock.
+    d.rectangle((0,0,159,7),fill=8)
+    for x in (3,52,104,153):
+        d.polygon([(x,6),(x+5,6),(x+5,19),(x+2,23),(x,23)],fill=9)
+    for y in (28,90):
+        d.line((0,y,159,y),fill=9)
+    for left,right in ((0,68),(100,159)):
+        d.rectangle((left,75,right,79),fill=9)
+        d.line((left,75,right,75),fill=14)
+        d.line((left,80,right,80),fill=8)
+    d.rectangle((0,45,159,48),fill=9)
+    d.line((0,45,159,45),fill=14)
     door(d,17,45)
-    for a,b in ((0,68),(99,159)):
-        d.rectangle((a,75,b,80),fill=9);d.line((a,75,b,75),fill=14)
-    for x,xx in ((65,68),(100,104)):
-        d.line((x,65,x,74),fill=14);d.line((x,65,xx,65),fill=14)
-    d.rectangle((0,113,159,127),fill=9);d.line((0,113,159,113),fill=14);d.line((0,118,159,118),fill=10)
-    clock(d,84,64)
+    for x in (48,116):
+        door(d,x,45,'drop')
+    # Low turned balusters end cleanly on either side of the missing rail.
+    for left,right in ((2,67),(101,157)):
+        d.line((left,67,right,67),fill=10,width=2)
+        for x in range(left+2,right,8):
+            d.rectangle((x,68,x+1,74),fill=9)
+        x=right if left==2 else left
+        d.rectangle((x-1,64,x+1,74),fill=14)
+        d.rectangle((x-2,63,x+2,64),fill=10)
+    d.rectangle((0,113,159,127),fill=9)
+    d.line((0,113,159,113),fill=14)
+    d.line((0,119,159,119),fill=10)
     for scene in (m.FOYER,m.WEST,m.EAST):
         for x,to,arr,style,label in m.rooms[scene].doors:
             door(d,x,m.rooms[scene].floor,style,scene==m.EAST)
-    # The exit is the only frosted, diamond-mesh door in the house.
+    # Three distinct silhouettes identify the west-side routes at a glance.
+    # The back stair is recessed, the library has paired wooden panels,
+    # and the nursery keeps a warm half-moon window.
+    d.rectangle((5,46,19,72),fill=8)
+    for j in range(3):
+        d.line((7+j*2,69-j*3,16,69-j*3),fill=10)
+    d.rectangle((30,46,42,69),fill=9)
+    d.rectangle((31,49,35,64),outline=10)
+    d.rectangle((37,49,41,64),outline=10)
+    d.rectangle((53,46,68,68),fill=9)
+    d.pieslice((55,47,66,58),180,360,fill=14)
+    d.line((55,53,66,53),fill=8)
+    d.rectangle((64,60,66,61),fill=15)
+    # A tall walnut case with a moon dial, glazed pendulum, and stepped foot.
+    d.rectangle((78,65,90,110),fill=8)
+    d.polygon([(74,65),(76,61),(80,60),(84,55),(88,60),(92,61),(94,65)],fill=10)
+    d.line((75,65,93,65),fill=14)
+    d.rectangle((76,66,92,81),fill=9,outline=10)
+    d.ellipse((78,67,90,79),fill=15,outline=14)
+    d.line((84,69,84,73,88,75),fill=8)
+    d.rectangle((78,81,90,108),fill=10)
+    d.rectangle((80,83,88,104),fill=8)
+    d.line((84,84,84,98),fill=14)
+    d.ellipse((81,97,87,103),fill=14)
+    d.line((82,98,85,98),fill=15)
+    d.rectangle((76,106,92,109),fill=9)
+    d.rectangle((74,110,94,112),fill=10)
+    # Wired glass distinguishes the east door at every level.
     d.rectangle((136,48,147,60),fill=18,outline=15)
-    for yy in (49,54,59):
-        d.line((137,yy,140,yy+2,143,yy,146,yy+2),fill=19)
-    for x in (5,157):
-        d.line((x,80,x,111),fill=14);d.line((x+1,81,x+1,111),fill=10)
-    for x in (1,109):
-        d.line((x,81,x+9,91,x+18,81),fill=10,width=2)
-    for x in (13,36,61):
-        d.point((x,51),fill=15)
-    d.arc((77,66,91,82),0,359,fill=15)
-    d.line((84,75,84,69),fill=8);d.line((84,75,88,78),fill=8)
+    d.line((138,54,141,51,144,54,141,57,138,54),fill=19)
+    d.rectangle((136,66,148,67),fill=15)
     return im
 def write_master(path, images):
     def chunk(t,b):return struct.pack('<IH',len(b)+6,t)+b

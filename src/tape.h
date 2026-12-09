@@ -2,7 +2,14 @@
 #define MAD_MAX_TAPE_H
 #include "game.h"
 
-enum { TAPE_MUSIC_ROOM, TAPE_MUSIC_ROCK, TAPE_MUSIC_OPENING, TAPE_MUSIC_STORM, TAPE_MUSIC_NEAR };
+/* Environments select the orchestration and the next bar. ROOM through
+   FINAL share transport time across the hospital/cave/course cut. */
+enum {
+    TAPE_MUSIC_ROOM, TAPE_MUSIC_ROCK, TAPE_MUSIC_OPENING,
+    TAPE_FIRST, TAPE_FIRST_ANSWER, TAPE_FIRST_REACH, TAPE_FALSE_LIGHT,
+    TAPE_FINAL, TAPE_FINAL_ANSWER, TAPE_FINAL_LIFT, TAPE_FINAL_GATE,
+    TAPE_HOSPITAL, TAPE_HOSPITAL_FADE
+};
 
 typedef struct {
     uint16_t count;

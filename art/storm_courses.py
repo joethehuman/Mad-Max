@@ -86,21 +86,21 @@ def scene(theme):
            (98,43),(109,45),(124,54),(139,52),(154,57),(173,48),
            (180,46),(193,51),(204,49),(227,58),(245,52),(255,56)]
     d.polygon(ridge+[(255,80),(0,80)],fill=0)
-    for a,b in [(2,3),(6,8),(13,14),(17,18)]:d.line(ridge[a:b+1],fill=2)
+    # Leave the far crest in silhouette; a bright contour reads as a landing.
     if theme in (2,4,6):
         d.line([(158,0),(147,14),(153,12),(138,29),(145,16),(141,17)],fill=3)
     if theme==0:  # school gable, sash windows, chainlink diamond fence
-        d.rectangle((12,53,109,79),fill=0); d.line((57,52,109,52),fill=2)
+        d.rectangle((12,53,109,79),fill=0); d.line((57,52,109,52),fill=1)
         d.rectangle((135,50,137,78),fill=2);d.polygon([(138,51),(151,51),(147,54),(150,55),(138,55)],fill=2)
-        d.polygon([(8,54),(33,39),(57,53)],fill=2);d.line([(11,52),(33,40),(52,51)],fill=3)
+        d.polygon([(8,54),(33,39),(57,53)],fill=2);d.line([(11,52),(33,40),(52,51)],fill=2)
         for x in (19,35,51,69,85):
             for y in (57,67): d.rectangle((x,y,x+7,y+4),fill=2);d.line((x+3,y,x+3,y+4),fill=1)
         for x in range(120,249,8):
             d.line((x,66,x+7,73),fill=1);d.line((x,73,x+7,66),fill=1)
-        d.line((120,65,250,65),fill=2)
+        d.line((120,65,250,65),fill=1)
     elif theme==1:  # leaning water tower and staggered rooftop chimney stacks
         for x,w,y in [(0,26,62),(32,53,58),(92,43,66),(173,78,59)]:
-            d.rectangle((x,y,x+w,79),fill=1);d.line((x,y,x+w,y),fill=2)
+            d.rectangle((x,y,x+w,79),fill=1);d.line((x,y,x+w,y),fill=1)
             d.rectangle((x+8,y-9,x+14,y),fill=1)
             for q in range(x+5,x+w-4,12): d.rectangle((q,y+6,q+3,y+8),fill=2)
         d.polygon([(136,43),(146,36),(157,42),(156,53),(137,53)],fill=2)
@@ -112,7 +112,7 @@ def scene(theme):
               (144,43),(151,47),(157,57),(175,65),(187,61),(202,63),
               (211,55),(220,57),(225,68),(239,65),(255,72)]
         d.polygon(near+[(255,79),(0,79)],fill=1)
-        for a,b in [(1,5),(9,13),(17,19)]:d.line(near[a:b],fill=2)
+        # Two short lit planes describe the basalt without tracing its whole rim.
         d.polygon([(34,57),(45,58),(39,64),(41,61),(29,66)],fill=2)
         d.polygon([(144,47),(149,50),(142,53),(136,63),(138,54)],fill=2)
         if theme==3:
@@ -159,13 +159,23 @@ def make_art(final):
         'ROCK_R':['33333330','32222220','22222100','22111100','21211000','11111000','11210000','11100000'],
         'ROCK_LEFT_FACE':['00122111','00012211','00012111','00001112','00000121','00000011','00000001','00000000'],
         'ROCK_RIGHT_FACE':['11111200','11121100','12111000','11111000','01110000','11100000','01000000','00000000'],
-        'SHARD':['00000000','00000000','00020000','00210000','00010000','00000000','00000000','00000000'],
-        'CRACK_A':['33333313','22222122','22221222','22211222','12221122','11112111','01111210','00100000'],
-        'CRACK_B':['33313333','22122222','22212222','22111212','21221111','12111110','01101100','00000100'],
         'PORTAL_FLOOR':['33333333','23233323','22222222','22211222','12111121','11110111','01100110','00100100'],
         'STORM_EDGE':['11100000','12110000','11211000','11121000','11210000','12100000','11000000','11000000'],
         'STORM_BODY':['12111111','11211121','11121211','11112111','11121111','11211112','12111121','11111211']
         }.items():named(k,rows)
+    # Sixteen-pixel shale plates. Follow the same cut from the surface to
+    # the underside, opening it in place while both shoulders keep their shape.
+    stages = (
+        ('FINE', ('3333333313333333','2222222122222222','1222222122222211','1112222212222111',
+                  '0111122211111110','0011112112111100','0001100111110000','0000000011000000')),
+        ('SPLIT',('3333333003333333','2222220022222222','1222220022222211','1112222002222111',
+                  '0111122001111110','0011110002111100','0001100001110000','0000000001000000')),
+        ('OPEN', ('3333330000333333','2222200000222222','1222200000222211','1112220000022111',
+                  '0111120000011110','0011100000211100','0001100000110000','0000000000100000')),
+    )
+    for stage,rows in stages:
+        for off,side in ((0,'L'),(8,'R')):
+            named('CRACK_'+stage+'_'+side,[row[off:off+8] for row in rows])
     # One continuous piece of stratified rock across eight columns. Veins
     # cross cell boundaries and the underside tapers at irregular intervals.
     cliff=Image.new('L',(64,32));d=ImageDraw.Draw(cliff)
@@ -177,12 +187,10 @@ def make_art(final):
     d.polygon([(2,6),(13,4),(18,7),(14,9),(8,9)],fill=2)
     d.polygon([(22,7),(31,8),(36,11),(30,10),(27,12),(24,11)],fill=2)
     d.line([(37,8),(43,6),(49,7),(53,5),(59,5)],fill=2)
-    d.line([(1,13),(5,13),(9,11),(15,12),(21,9)],fill=0)
-    d.line([(25,17),(29,14),(34,15),(40,11),(45,12)],fill=0)
+    d.polygon([(0,14),(7,12),(13,12),(17,10),(23,9),(18,12),(10,14),(0,16)],fill=0)
+    d.polygon([(25,17),(30,14),(34,14),(40,11),(45,11),(39,13),(34,16),(29,16)],fill=0)
     d.line([(43,17),(48,15),(53,15),(59,10),(63,11)],fill=0)
-    d.line([(7,17),(9,14),(12,14)],fill=2)
-    d.line([(34,21),(36,18),(39,17)],fill=2)
-    d.line([(50,17),(53,17),(55,15)],fill=2)
+
     facets=[add(cliff.crop((x,y,x+8,y+8))) for y in range(0,32,8) for x in range(0,64,8)]
     # All seven positions of a sub-tile mover share a continuous outline.
     moving=[]

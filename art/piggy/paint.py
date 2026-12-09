@@ -58,7 +58,13 @@ ROOMS = [
 ]
 
 def palette(which):
-    return [tuple(bytes.fromhex(ink[1:]))+(255,) for entry in PALETTES[which] for ink in entry.split()]
+    colors = [tuple(bytes.fromhex(ink[1:]))+(255,) for entry in PALETTES[which] for ink in entry.split()]
+    # Tile-local ink changes at signs, wood and windows share the plaster
+    # color visible around their contours; a blank wall stays continuous.
+    if which in ('hall','class','west'):
+        for i in range(5,len(colors),4):
+            colors[i]=colors[1]
+    return colors
 
 def chunk(kind, data):
     return struct.pack('<IH', len(data)+6, kind)+data
@@ -143,8 +149,14 @@ def corridor(s,kind):
     for x in range(0,w,40):
         s.line([(x,15),(x+12,1)],1)
         s.line([(x,16),(x+38,16)],2)
-    # Upper beams, glazed cinder blocks, glazed floor with room for feet.
-    for y in (22,39,55,71,87,103):
+    # Broad plaster fields frame the oncoming figures in the combat wings.
+    # Keep the tiled construction of the older rooms used outside this course.
+    combat = kind in ('hall','class','gym')
+    if combat:
+        s.line([(0,23),(w-1,23)],0)
+        s.rect((0,87,w-1,88),2)
+        s.line([(0,89),(w-1,89)],0)
+    for y in (() if combat else (22,39,55,71,87,103)):
         s.line([(0,y),(w-1,y)],0)
         for x in range(0 if y&8 else 12,w,24):
             s.line([(x,y+1),(x,y+15)],0)
@@ -166,7 +178,10 @@ def corridor(s,kind):
         s.rect((x,16,x+31,18),2)
         s.line([(x+3,17),(x+28,17)],3)
     if kind in ('hall','lockers','west','gym'):
-        for x in range(48,w-49,72):
+        # Leave the chalkboards, trophy cabinets and exit signs a clear bay.
+        bays = {'hall': (184,290,566,700,830),
+                'gym': (48,360,578,696,967,1208,1380)}
+        for x in bays.get(kind,range(48,w-49,72)):
             s.zone(x,48,32,64,1)
             s.rect((x,48,x+30,111),0)
             for off in (1,11,21):
@@ -178,7 +193,7 @@ def corridor(s,kind):
                 s.line([(left+2,76),(left+4,76)],3)
             s.line([(x,108),(x+29,108)],1)
     if kind=='class':
-        for x in range(48,1140,120):
+        for x in (48,248,448,860,984):
             s.zone(x,40,64,32,2)
             s.rect((x,40,x+63,69),0)
             s.rect((x+2,42,x+61,66),1)
@@ -191,7 +206,7 @@ def corridor(s,kind):
             gym_window(s,x,32,72)
             s.zone(x,80,64,8,2)
             s.sign('SCIENCE',x+32,81,2)
-        for x in range(88,w-39,72):
+        for x in range(88,w-39,144):
             s.zone(x,88,32,24,1)
             s.poly([(x,93),(x+11,87),(x+31,87),(x+29,94),(x+3,98)],2)
             s.line([(x+2,94),(x+30,89)],3)
@@ -313,7 +328,7 @@ def corridor(s,kind):
             s.sign('GYM BELOW',x,68)
     s.layer('Creeping roots')
     if kind in ('hall','class','west','lockers','catwalk','gym'):
-        for x in range(112,w-62,144):
+        for x in range(112,w-62,464 if combat else 144):
             s.zone(x-8,0,48,40,4)
             s.poly([(x-6,0),(x+26,0),(x+17,8),(x+14,14),
                     (x+10,15),(x+15,10),(x+9,7),(x+5,10),(x+1,31),(x-2,18),(x,11)],0)

@@ -71,21 +71,27 @@ def panel():
     return img,d
 def symbol(d,x,y,s,ink=3,ground=0):
     if s==0:
-        d.ellipse((x+2,y+1,x+13,y+13),fill=ink);d.ellipse((x+7,y-1,x+16,y+9),fill=ground)
+        d.ellipse((x+2,y+1,x+13,y+14),fill=ink)
+        d.ellipse((x+7,y-1,x+17,y+10),fill=ground)
     elif s==1:
         d.polygon([(x+7,y),(x+9,y+5),(x+15,y+5),(x+11,y+9),(x+12,y+14),(x+7,y+11),(x+2,y+14),(x+4,y+9),(x,y+5),(x+6,y+5)],fill=ink)
     elif s==2:
-        d.ellipse((x+4,y+2,x+11,y+10),fill=ink);d.rectangle((x+4,y+7,x+11,y+10),fill=ink)
-        d.polygon([(x+4,y+8),(x+2,y+12),(x+13,y+12),(x+11,y+8)],fill=ink);d.line((x+6,y+14,x+9,y+14),fill=ink);d.point((x+7,y+1),fill=ink)
+        d.rectangle((x+7,y+1,x+8,y+3),fill=ink)
+        d.ellipse((x+4,y+3,x+11,y+11),fill=ink)
+        d.polygon([(x+4,y+7),(x+11,y+7),(x+12,y+10),(x+14,y+12),(x+1,y+12),(x+3,y+10)],fill=ink)
+        d.rectangle((x+6,y+13,x+9,y+14),fill=ink)
     else:
-        d.ellipse((x+1,y+1,x+8,y+8),outline=ink,width=2)
-        d.line((x+7,y+7,x+13,y+13),fill=ink,width=3);d.line((x+10,y+10,x+13,y+7),fill=ink,width=2)
+        d.ellipse((x+1,y+1,x+9,y+9),fill=ink)
+        d.ellipse((x+3,y+3,x+6,y+6),fill=ground)
+        d.line((x+8,y+8,x+14,y+14),fill=ink,width=3)
+        d.line((x+10,y+10,x+12,y+8),fill=ink,width=2)
+        d.line((x+12,y+12,x+14,y+10),fill=ink,width=2)
 atlas=Atlas()
 clock,d=panel()
 centered(d,"HENRY'S CLOCK",4,3)
 d.rectangle((4,18,155,64),fill=2,outline=0)
-for x in (62,98): d.line((x,20,x,62),fill=1)
-lettering(d,"OLD TRIES",9,20,0);lettering(d,"EXACT",66,20,0);lettering(d,"ELSEWHERE",100,20,0)
+for x in (61,97): d.line((x,18,x,64),fill=1)
+lettering(d,"TRIES",17,20,0);lettering(d,"EXACT",66,20,0);lettering(d,"ELSEWHERE",100,20,0)
 for idx,(seq,n) in enumerate([((0,1,2),3),((1,2,3),2)]):
     y=31+idx*16
     for j,s in enumerate(seq):symbol(d,8+j*17,y,s,0,2)
@@ -131,11 +137,11 @@ def rock_cell(name):
         p.line([(0,2+variant),(6,1),(10,3)],fill=2)
         p.polygon([(9,8),(15,4),(15,12),(13,14),(6,15)],fill=1)
     else:
-        p.rectangle((0,0,15,15),fill=2);p.line([(0,0),(15,0)],fill=1);p.point((3,11),1);p.point((12,4),3)
+        p.rectangle((0,0,15,15),fill=2);p.line((0,15,15,15),fill=1)
     if name=="boulder":
         pts=[(1,6),(4,2),(10,1),(14,5),(15,11),(11,14),(4,14),(1,11)]
         p.polygon(pts,fill=1,outline=0);p.polygon([(3,7),(6,3),(10,3),(12,6),(8,9)],fill=3)
-        p.line([(4,10),(7,12),(10,11)],fill=0);p.point((11,8),fill=3)
+        p.line([(3,10),(6,12),(10,12),(13,9)],fill=0)
     if name in ("cap","hole"):
         p.ellipse((0,0,15,15),fill=3,outline=0);p.ellipse((2,2,13,13),fill=0,outline=1)
         p.line((4,5,4,12),fill=2);p.line((9,5,9,10),fill=2);p.line((4,6,9,6),fill=2);p.line((4,9,9,9),fill=2)
@@ -143,9 +149,10 @@ def rock_cell(name):
             p.polygon([(0,7),(3,3),(13,3),(15,6),(14,12),(2,13),(0,11)],fill=1,outline=0)
             p.line([(2,7),(4,5),(12,5)],fill=3);p.line([(4,10),(13,9)],fill=2)
     if name=="player":
-        p.ellipse((2,0,12,10),fill=3,outline=0,width=2)
-        p.polygon([(3,7),(11,7),(7,14)],fill=0);p.polygon([(5,7),(9,7),(7,10)],fill=3)
-        p.rectangle((6,3,8,5),fill=0)
+        # A map pin with an open center and a single continuous outline.
+        p.polygon([(2,3),(5,0),(10,0),(13,3),(13,7),(8,14),(7,14),(2,7)],fill=0)
+        p.polygon([(4,4),(6,2),(9,2),(11,4),(11,7),(8,11),(7,11),(4,7)],fill=3)
+        p.rectangle((6,4,9,7),fill=0)
     return im
 for name,palette in [('wall0',4),('wall1',4),('floor',4),('boulder',5),('cap',6),('hole',6),('player',6)]:
     atlas.item("rock_"+name,rock_cell(name),lambda x,y:palette)
@@ -169,10 +176,11 @@ def scope_view(zoom,pan,obscured=False,closeup=False):
         p.polygon([point(x,y) for x,y in points]+[(255,143),(-98,143)],fill=col)
     land([(-130,23),(-58,6),(-38,10),(-18,-2),(-11,4),(0,2),(20,3),(35,0),(48,6),(78,-3),(110,3)],2)
     land([(-130,25),(-28,12),(-16,9),(-9,1),(-5,-5),(0,0),(5,-5),(10,5),(18,9),(27,10),(46,3),(120,14)],1)
-    p.line([point(-10,3),point(-5,-5),point(0,0),point(5,-5),point(6,-3)],fill=3)
+    # One lighter face stops below the notch so both peaks keep their dark contour.
+    p.polygon([point(-5,-4),point(-7,3),point(-11,6)],fill=2)
     # Narrow stone needle and its footing sit down and right of the fork.
-    p.polygon([point(8,17),point(12,9),point(15,17)],fill=0)
-    p.line([point(12,9),point(13,15)],fill=3)
+    p.polygon([point(8,18),point(10,15),point(12,8),point(13,10),point(13,14),point(16,18)],fill=0)
+    p.polygon([point(12,10),point(12,15),point(10,17)],fill=3)
     land([(-120,37),(-26,21),(-18,14),(-11,15),(-7,20),(3,25),(9,19),(22,14),(30,19),(120,24)],2)
     # White shelf and cave. At middle zoom it sits in the third port.
     p.polygon([point(-22,18),point(-19,14),point(-13,13),point(-9,15),point(-12,17)],fill=3)
@@ -214,7 +222,7 @@ for zoom in range(1,4):
 
 def reticle(size,radius,needle=False):
     im=Image.new('L',(size,size));q=ImageDraw.Draw(im);m=size//2
-    q.ellipse((m-radius,m-radius,m+radius-1,m+radius-1),outline=1,width=3)
+    q.ellipse((m-radius,m-radius,m+radius-1,m+radius-1),outline=1,width=2)
     q.ellipse((m-radius+1,m-radius+1,m+radius-2,m+radius-2),outline=3)
     if needle:q.line((m-1,m-radius,m+1,m-radius),fill=2)
     return im
