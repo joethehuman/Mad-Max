@@ -36,4 +36,6 @@ mkdir -p build/gen
 "$py" -B tools/reunionart.py
 "$py" -B art/puzzle_cells.py
 "$py" -B art/puzzle_murals.py
+"$py" -B art/holly_boards.py
+"$py" -B art/maze_rooms.py
 ./link.sh

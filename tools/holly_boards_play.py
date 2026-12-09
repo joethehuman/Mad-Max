@@ -1,0 +1,96 @@
+"""Controller probes for the clock, optical sighting and cave floor in Chapter 5."""
+GLYPHS = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-:.'!+>#*?"
+
+
+def caption(run, row):
+    tiles = run.g.memory[0, 0x9C00 + row*32:0x9C00 + row*32 + 20]
+    return "".join(GLYPHS[t - 208] if 208 <= t < 208+len(GLYPHS) else "?" for t in tiles).rstrip()
+
+
+def ready(run, board):
+    for _ in range(240):
+        if run.byte("holly_board") == board:
+            run.step(5)
+            return
+        run.step(1)
+    raise AssertionError(("puzzle did not open", board, run.byte("holly_board")))
+
+
+def finish(run, board):
+    for _ in range(240):
+        if run.byte("holly_board") != board:
+            return
+        run.step(1)
+    raise AssertionError(("puzzle did not close", board, caption(run, 2)))
+
+
+def clock(run, capture=lambda label: None):
+    ready(run, 1)
+    capture("clock-drawer")
+    run.press("select")
+    assert caption(run, 0) == "EXACT: RIGHT SLOT"
+    assert caption(run, 2) == "ICON IN WRONG SLOT"
+    run.press("select")
+    run.press("a")  # Moon / moon / moon, only the middle copy counts.
+    assert caption(run, 2) == "1 EXACT  0 ELSEWHERE", caption(run, 2)
+    for key in ("up", "right", "up", "up"):  # Star / bell / moon.
+        run.press(key)
+    run.press("a")
+    assert caption(run, 2) == "0 EXACT  3 ELSEWHERE", caption(run, 2)
+    capture("clock-wrong-guess")
+    for key in ("down", "down", "left", "up", "right", "right", "up"):
+        run.press(key)
+    run.press("a")
+    capture("clock-telescope")
+    finish(run, 1)
+
+
+def scope(run, aligned=True, capture=lambda label: None):
+    ready(run, 2)
+    if not aligned:
+        assert "BRANCHES" in caption(run, 0)
+        capture("telescope-branches")
+        run.press("b")
+        finish(run, 2)
+        return
+    for _ in range(4):
+        run.press("right")
+    capture("telescope-1x")
+    run.press("up")
+    assert caption(run, 0).endswith("2X"), caption(run, 0)
+    run.step(36)
+    assert run.byte("holly_board") == 2  # Right zoom, wrong cap orientation.
+    capture("telescope-cap")
+    run.press("up")
+    assert caption(run, 0).endswith("3X"), caption(run, 0)
+    run.press("a")
+    run.step(36)
+    assert run.byte("holly_board") == 2  # Right cap, wrong zoom.
+    run.press("down")
+    run.step(32)
+    assert "WHITE ROCK" in caption(run, 2), caption(run, 2)
+    capture("telescope-matched")
+    run.step(38)
+    capture("telescope-cave")
+    finish(run, 2)
+
+
+def rocks(run, capture=lambda label: None):
+    ready(run, 3)
+    capture("cave-board")
+    # Try to drive the cap into the rock directly beneath it.
+    for key in ("down", "right", "down", "down"):
+        run.press(key)
+    assert caption(run, 2) == "TWO ROCKS TOGETHER", caption(run, 2)
+    for key in ("up", "left", "left"):
+        run.press(key)
+    run.press("b")
+    assert caption(run, 2) == "LAST PUSH UNDONE", caption(run, 2)
+    # Now back at the first pushing position. Clear the left shaft and reach B.
+    path = "LLU LDDD RRDRRU".replace(" ", "")
+    key_for = {"L":"left", "R":"right", "U":"up", "D":"down"}
+    for key in path:
+        run.press(key_for[key])
+    assert caption(run, 0) == "THE SHAFT IS OPEN", caption(run, 0)
+    capture("cave-uncovered")
+    finish(run, 3)

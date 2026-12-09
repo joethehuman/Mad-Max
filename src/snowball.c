@@ -2,16 +2,18 @@
 #include "snowball.h"
 #include "mind.h"
 enum {
-    WALK_END = 80,
-    LIGHTS_OUT = 192,
-    VECNA_LINE = 318,
-    TITLE_AT = 507,
+    LIGHTS_OUT = 42,
+    DOORWAY = 88,
+    VECNA_LINE = 115,
+    CAST = 151,
+    IMPACT = CAST + 18,
+    TITLE_AT = 262,
     TITLE_HOLD = 72,
     TITLE_LIGHT = 4
 };
 
 extern const uint16_t snow_bg_pal[], snow_tiles0_size, snow_tiles1_size;
-extern const uint8_t snow_tiles0[], snow_tiles1[];
+extern const uint8_t snow_tiles0[], snow_tiles1[], snow_vecna[];
 extern const uint8_t snow_gym_map[], snow_gym_attr[], snow_title_map[], snow_title_attr[];
 
 /* The replay uses the active plate to compare the exact LCD. */
@@ -86,7 +88,8 @@ static void film_audio(uint16_t tick) {
     case 92: pulse(1,1793,0x33); pulse(2,1113,0x32); break;
     case 111: pulse(1,1665,0x32); break;
     case 128: pulse(1,1617,0x42); break;
-    case 151: pulse(1,1743,0x32); break;
+    case CAST: pulse(1,733,0x83); break;
+    case IMPACT: grit(0x46,0x94); break;
     case 174: pulse(2,1181,0x32); break;
     case LIGHTS_OUT: case LIGHTS_OUT+25: case LIGHTS_OUT+51:
         grit(0x24,0x64); break;
@@ -106,6 +109,24 @@ static uint8_t light_at(uint16_t tick) {
     return 3;
 }
 
+/* The boss occupies 12 OBJ slots beyond Max’s complete native pose. Both
+   use the original OBJ palettes. No display or bank switch splits a pose. */
+static void stage_vecna(uint8_t travel, uint8_t cast) {
+    uint8_t tile = cast ? 76 : 64;
+    uint8_t left = 120 - travel;
+    uint8_t top = 50 + (travel >> 1);
+    DISABLE_OAM_DMA;
+    for (uint8_t row = 0; row < 4; ++row) {
+        for (uint8_t col = 0; col < 3; ++col) {
+            OAM_item_t *piece = &shadow_OAM[24 + 3 * row + col];
+            piece->x = left + (2 - col) * 8 + 8;
+            piece->y = top + row * 8 + 16;
+            piece->tile = tile++;
+            piece->prop = S_FLIPX;
+        }
+    }
+}
+
 void snowball_film(uint8_t return_mode) BANKED {
     static const uint16_t black[32]={0};
     vsync();
@@ -115,20 +136,30 @@ void snowball_film(uint8_t return_mode) BANKED {
     SPRITES_8x8;
     font_load();
     upload_film();
+    set_sprite_data(64,24,snow_vecna);
     set_sprite_palette(0,8,pal);
     SHOW_BKG;
 
     uint8_t light=255;
     for (uint16_t tick=0; tick<TITLE_AT; ++tick) {
-        uint8_t travel=tick<WALK_END?tick:WALK_END;
-        uint8_t pose=tick<WALK_END?4+((tick>>3)&7):((tick>>4)&3);
-        mind_face=tick<VECNA_LINE;
+        uint8_t x=94, y=112, pose=(tick>>4)&3;
+        mind_face=0;
+        if (tick >= DOORWAY) {
+            uint16_t elapsed = tick - DOORWAY;
+            stage_vecna(elapsed < 60 ? (uint8_t)(elapsed >> 2) : 15, tick >= CAST);
+        }
+        if (tick >= CAST) {
+            uint8_t flight = tick < IMPACT ? (uint8_t)(tick-CAST) : 18;
+            x -= flight * 4;
+            y -= flight * 2;
+            pose = tick < IMPACT ? 40 : 37;  /* Recoil, then brace against the brickwork. */
+        }
         if (tick==VECNA_LINE) caption_tiles();
         if (tick==TITLE_AT-42) {
             HIDE_WIN;
             if (!return_mode) title_rows(2);
         }
-        draw_max(pose,136-(travel>>1),88+(travel>>2),0);
+        draw_max(pose,x,y,0);
         uint8_t next=light_at(tick);
         if (light!=next) {
             light=next;

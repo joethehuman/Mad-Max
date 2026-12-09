@@ -121,3 +121,5 @@ if __name__ == "__main__":
     registry+=array("vecna_live_banks",live_banks)
     (GEN/"vecna_plates.c").write_text(registry)
     print("Packed ten Vecna plates and Holly's actor cels.")
+    from pack_journey import pack
+    pack()

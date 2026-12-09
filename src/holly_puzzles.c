@@ -1,0 +1,332 @@
+#pragma bank 228
+#include "holly_puzzles.h"
+#include "holly_board_art.h"
+#include "mind.h"
+#include "campaign.h"
+#include "holly_reticle.h"
+
+volatile uint8_t holly_board;
+static uint8_t previous_keys, repeat_key, repeat_delay;
+
+static void open_board(void) {
+    vsync();
+    blanks();
+    DISPLAY_OFF;
+    flags();
+    SPRITES_8x8;
+    mind_map_count = 0;
+    font_load();
+    move_win(7, 120);
+    SHOW_BKG;
+    SHOW_WIN;
+    previous_keys = joypad();
+    repeat_key = 0;
+    repeat_delay = 0;
+}
+static uint8_t leave_board(uint8_t solved) {
+    holly_board = HOLLY_BOARD_NONE;
+    vsync();
+    HIDE_SPRITES;
+    return solved;
+}
+static uint8_t pressed(uint8_t keys) {
+    uint8_t edges = keys & ~previous_keys;
+    previous_keys = keys;
+    return edges;
+}
+/* An entrance button held over the cut never repeats until a new edge. */
+static uint8_t direction(uint8_t held, uint8_t edges, uint8_t interval) {
+    const uint8_t pad = J_RIGHT | J_LEFT | J_UP | J_DOWN;
+    uint8_t key = edges & pad;
+    if (key) {
+        repeat_key = key & (uint8_t)(-key);
+        repeat_delay = 18;
+        return repeat_key;
+    }
+    if (!(held & repeat_key)) {
+        repeat_key = 0;
+    } else if (!--repeat_delay) {
+        repeat_delay = interval;
+        return repeat_key;
+    }
+    return 0;
+}
+static void win_hold(void) {
+    uint8_t previous = joypad();
+    for (uint8_t n = 0; n != 80; ++n) {
+        vsync();
+        uint8_t keys = joypad();
+        if (n > 12 && (keys & ~previous & J_A)) break;
+        previous = keys;
+    }
+}
+static void clock_wheels(const uint8_t *wheel, uint8_t selected) {
+    for (uint8_t i = 0; i != 3; ++i) holly_dial(i, wheel[i], i == selected);
+}
+static uint8_t test_lock(const uint8_t *wheel) {
+    static const uint8_t combination[] = {2, 0, 1};
+    uint8_t exact = 0, symbols = 0, present = 0;
+    for (uint8_t i = 0; i != 3; ++i) {
+        if (wheel[i] == combination[i]) ++exact;
+        present |= 1u << wheel[i];
+    }
+    /* A repeated symbol can match only one tumbler of this combination. */
+    for (uint8_t i = 0; i != 3; ++i) if (present & (1u << i)) ++symbols;
+    char result[] = "0 EXACT  0 ELSEWHERE";
+    result[0] += exact;
+    result[9] += symbols - exact;
+    line(2, result);
+    return exact == 3;
+}
+uint8_t holly_clock(void) BANKED {
+    uint8_t selected = 0, help = 0, wheel[3] = {0, 0, 0};
+    open_board();
+    holly_lid_load();
+    clock_wheels(wheel, selected);
+    line(0, "L/R PICK  U/D TURN");
+    line(1, "A PULL  B BACK");
+    line(2, "SELECT: CLUE KEY");
+    DISPLAY_ON;
+    holly_board = HOLLY_BOARD_CLOCK;
+    for (;;) {
+        vsync();
+        uint8_t keys = joypad(), edge = pressed(keys);
+        if (edge & J_SELECT) {
+            help = !help;
+            if (help) {
+                line(0, "EXACT: RIGHT SLOT");
+                line(1, "ELSEWHERE: RIGHT");
+                line(2, "ICON IN WRONG SLOT");
+            } else {
+                line(0, "L/R PICK  U/D TURN");
+                line(1, "A PULL  B BACK");
+                line(2, "SELECT: CLUE KEY");
+            }
+            continue;
+        }
+        if (edge & J_B) return leave_board(0);
+        if (help && edge) {
+            help = 0;
+            line(0, "L/R PICK  U/D TURN");
+            line(1, "A PULL  B BACK");
+            line(2, "SELECT: CLUE KEY");
+        }
+        if (edge & J_A) {
+            if (test_lock(wheel)) break;
+            mind_sound(8);
+        }
+        uint8_t move = direction(keys, edge, 9);
+        if (!move) continue;
+        if (move == J_LEFT) selected = selected ? selected - 1 : 2;
+        if (move == J_RIGHT) selected = selected == 2 ? 0 : selected + 1;
+        if (move == J_UP) wheel[selected] = (wheel[selected] + 1) & 3;
+        if (move == J_DOWN) wheel[selected] = (wheel[selected] + 3) & 3;
+        clock_wheels(wheel, selected);
+    }
+    mind_sound(3);
+    line(0, "THE DRAWER SLIDES");
+    line(1, "A BRASS TELESCOPE!");
+    line(2, "CASE: FORKED PINE");
+    for (uint8_t y = 0; y != 15; ++y) {
+        holly_drawer_row(y);
+        vsync();
+    }
+    win_hold();
+    return leave_board(1);
+}
+
+static uint8_t ring(uint8_t oam, const uint8_t *parts, uint8_t n,
+                    uint8_t x, uint8_t y, uint8_t palette) {
+    while (n--) {
+        move_sprite(oam, x + parts[0] + 8, y + parts[1] + 16);
+        set_sprite_tile(oam, parts[2]);
+        parts += 3;
+        set_sprite_prop(oam++, palette);
+    }
+    return oam;
+}
+static void turn_cap(uint8_t angle) {
+    static const int8_t needle_x[] = {18, 24, -18, -24};
+    static const int8_t needle_y[] = {-24, 18, 24, -18};
+    static const int8_t port_x[] = {32, -32, -32, 32};
+    static const int8_t port_y[] = {32, 32, -32, -32};
+    uint8_t oam;
+    DISABLE_OAM_DMA;
+    oam = ring(0, fork_parts, FORK_PARTS, 74 - 16, 48 - 16, 0);
+    oam = ring(oam, needle_parts, NEEDLE_PARTS, 74 + needle_x[angle] - 8, 48 + needle_y[angle] - 8, 0);
+    ring(oam, port_parts, PORT_PARTS, 74 + port_x[angle] - 8, 48 + port_y[angle] - 8, 1);
+    ENABLE_OAM_DMA;
+}
+static void view(uint8_t zoom, uint8_t load, uint8_t pan) {
+    if (zoom == 0) holly_zoom_one(load, pan);
+    else if (zoom == 1) holly_zoom_two(load, pan);
+    else holly_zoom_three(load, pan);
+}
+static void scope_controls(uint8_t zoom) {
+    char text[] = "L/R AIM  U/D ZOOM 1X";
+    text[18] += zoom;
+    line(0, text);
+    line(1, "A TURN CAP   B LOWER");
+    line(2, "BIG FORK / SMALL PIN");
+}
+uint8_t holly_scope(uint8_t aligned) BANKED {
+    static const uint16_t reticle_colors[] = {
+        RGB(0,0,0), RGB(3,4,6), RGB(21,16,10), RGB(31,28,16),
+        RGB(0,0,0), RGB(3,4,6), RGB(17,12,10), RGB(31,18,10)
+    };
+    uint8_t pan = 10, zoom = 0, angle = 0, steady = 0;
+    open_board();
+    set_bkg_palette(0, 8, scope_colors);
+    set_sprite_palette(0, 2, reticle_colors);
+    set_sprite_data(0, sizeof(sight_patterns)/16u, sight_patterns);
+    view(zoom, 1, aligned ? pan : 13);
+    turn_cap(angle);
+    if (aligned) scope_controls(zoom);
+    else {
+        line(0, "BRANCHES IN THE WAY");
+        line(1, "B  LOWER THE GLASS");
+        line(2, "WALK ALONG THE SHELF");
+    }
+    SHOW_SPRITES;
+    DISPLAY_ON;
+    holly_board = HOLLY_BOARD_SCOPE;
+    for (;;) {
+        vsync();
+        uint8_t keys = joypad(), edge = pressed(keys);
+        if (edge & J_B) return leave_board(0);
+        if (!aligned) continue;
+        uint8_t move = direction(keys, edge, 6);
+        uint8_t old_zoom = zoom, old_pan = pan;
+        if (move == J_RIGHT && pan > 0) --pan;
+        if (move == J_LEFT && pan < 12) ++pan;
+        if (move == J_UP && zoom < 2) ++zoom;
+        if (move == J_DOWN && zoom > 0) --zoom;
+        if (edge & J_A) {
+            angle = (angle + 1) & 3;
+            turn_cap(angle);
+            mind_sound(8);
+        }
+        if (old_zoom != zoom) {
+            DISPLAY_OFF;
+            view(zoom, 1, pan);
+            scope_controls(zoom);
+            DISPLAY_ON;
+        } else if (old_pan != pan) {
+            view(zoom, 0, pan);
+        }
+        if (zoom == 1 && angle == 1 && pan >= 5 && pan <= 7 && !(keys & (J_LEFT|J_RIGHT|J_UP|J_DOWN|J_A))) {
+            if (++steady == 24) break;
+        } else steady = 0;
+    }
+    mind_sound(3);
+    view(1, 0, 6);
+    line(0, "THROUGH THE LAST EYE");
+    line(1, "A CAVE UNDER THE");
+    line(2, "WHITE ROCK SHELF!");
+    for (uint8_t t = 0; t != 30; ++t) vsync();
+    HIDE_SPRITES;
+    view(1, 0, 13);
+    win_hold();
+    return leave_board(1);
+}
+
+/* Bits are open floor squares on the eight by seven cave diagram. */
+static const uint8_t cave_floor[] = {0x00, 0x16, 0x3e, 0x32, 0x6e, 0x7a, 0x00};
+enum { CAP_START = 37, UNDO_COUNT = 64 };
+static const int8_t delta[] = {-1,1,-8,8};
+static uint8_t player_cell, stones[3], history[UNDO_COUNT], head, count;
+
+static uint8_t free_floor(uint8_t cell) {
+    return cell < 56 && (cave_floor[cell >> 3] & (1u << (cell & 7)));
+}
+static uint8_t stone_at(uint8_t cell) {
+    for (uint8_t n = 0; n != 3; ++n) if (stones[n] == cell) return n;
+    return 3;
+}
+static void draw_cell(uint8_t cell) {
+    uint8_t tile;
+    if (!free_floor(cell)) tile = STONE_WALL + ((cell ^ (cell >> 3)) & 1);
+    else if (stone_at(cell) == 2) tile = STONE_CAP;
+    else if (stone_at(cell) < 2) tile = STONE_BOULDER;
+    else if (cell == CAP_START) tile = STONE_HOLE;
+    else if (player_cell == cell) tile = STONE_PLAYER;
+    else tile = STONE_FLOOR;
+    holly_stone_draw(cell, tile);
+}
+static void undo_push(void) {
+    if (!count) {
+        line(2, "NO PUSH TO UNDO");
+        return;
+    }
+    uint8_t prev = player_cell;
+    head = (head - 1) & (UNDO_COUNT - 1);
+    --count;
+    uint8_t record = history[head], stone = record >> 2;
+    int8_t step = delta[record & 3];
+    uint8_t old_stone = stones[stone];
+    stones[stone] -= step;
+    player_cell = stones[stone] - step;
+    draw_cell(prev);
+    draw_cell(old_stone);
+    draw_cell(stones[stone]);
+    draw_cell(player_cell);
+    line(2, "LAST PUSH UNDONE");
+}
+static void stone_step(uint8_t dir) {
+    int8_t step = delta[dir];
+    uint8_t old = player_cell, next = old + step;
+    if (!free_floor(next)) return;
+    uint8_t stone = stone_at(next);
+    if (stone < 3) {
+        uint8_t dest = next + step;
+        if (stone_at(dest) < 3) {
+            line(2, "TWO ROCKS TOGETHER");
+            mind_sound(8);
+            return;
+        }
+        if (!free_floor(dest)) {
+            line(2, "ROCK AGAINST WALL");
+            return;
+        }
+        history[head] = (stone << 2) | dir;
+        head = (head + 1) & (UNDO_COUNT - 1);
+        if (count < UNDO_COUNT) ++count;
+        stones[stone] = dest;
+        draw_cell(dest);
+        mind_sound(8);
+        line(2, "B  UNDO LAST PUSH");
+    }
+    player_cell = next;
+    draw_cell(old);
+    draw_cell(next);
+}
+uint8_t holly_rocks(void) BANKED {
+    player_cell = 12; stones[0] = 19; stones[1] = 45; stones[2] = CAP_START;
+    head = count = 0;
+    open_board();
+    holly_stones_load();
+    for (uint8_t cell = 0; cell != 56; ++cell) draw_cell(cell);
+    line(0, "D-PAD  WALK / PUSH");
+    line(1, "B UNDO   START BACK");
+    line(2, "UNCOVER THE SHAFT");
+    DISPLAY_ON;
+    holly_board = HOLLY_BOARD_ROCKS;
+    while (stones[2] == CAP_START) {
+        vsync();
+        uint8_t keys = joypad(), edge = pressed(keys);
+        if (edge & J_START) return leave_board(0);
+        if (edge & J_B) { undo_push(); continue; }
+        switch (direction(keys, edge, 11)) {
+            case J_LEFT: stone_step(0); break;
+            case J_RIGHT: stone_step(1); break;
+            case J_UP: stone_step(2); break;
+            case J_DOWN: stone_step(3); break;
+        }
+    }
+    mind_sound(3);
+    line(0, "THE SHAFT IS OPEN");
+    line(1, "A LADDER DROPS AWAY");
+    line(2, "BELOW THE STONE.");
+    win_hold();
+    return leave_board(1);
+}

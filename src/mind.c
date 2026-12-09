@@ -1,129 +1,159 @@
 #pragma bank 56
-#include "mind_boards.h"
+#include "mind_maze.h"
 #include "campaign.h"
 #include "snowball.h"
+#include "maze_layout.h"
 
 uint8_t mind_room,mind_face,mind_y,mind_step;
 uint16_t mind_flags,mind_x,mind_mask;
-static uint8_t last_keys,hud_mode,walk,stair,stair_goal,reach,notice_time;
-static const char *const names[]={"CEMETERY","DANCE FOYER","TICKET HALL","TROPHY GALLERY","ART STUDIO","PHOTO BOOTH","BACKSTAGE","SNOW BALL GYM"};
-static uint8_t previous_room(void){
-    switch(mind_room){
-        case FOYER:return GRAVE;
-        case TICKETS:return FOYER;
-        case TROPHIES:case ART_ROOM:return TICKETS;
-        case PHOTOS:return (mind_flags&1)?ART_ROOM:TROPHIES;
-        case BACKSTAGE:return PHOTOS;
-        default:return BACKSTAGE;
+static uint8_t last_keys,walk_phase,room_view,prompt_id,thought_frames;
+enum { OUT_OF_TRANCE=1, REMEMBER_DANCE=2, THOUGHT_GRAVE=1, THOUGHT_DANCE, THOUGHT_JAM, THOUGHT_LOCKER };
+static uint8_t thought;
+
+static uint8_t floor_at(const MazeRoom *r,uint8_t x){
+    if(x<=r->stair_start)return r->floor;
+    uint8_t climbed=((x-r->stair_start)>>2)<<1;
+    return r->floor-(climbed<r->rise?climbed:r->rise);
+}
+static uint8_t camera_at(const MazeRoom *r,uint8_t x){
+    if(x<=80)return 0;
+    uint8_t scroll=x-80,limit=r->width-160;
+    return scroll<limit?scroll:limit;
+}
+static void actor(uint8_t pose){
+    draw_max(pose,(uint8_t)mind_x-room_view,mind_y,room_view);
+}
+static uint8_t nearby(void){
+    const MazeRoom *r=rooms+mind_room;
+    for(uint8_t i=r->first_door;i<r->first_door+r->count;++i){
+        uint8_t x=doors[i].x;
+        if(mind_x+7>=x && mind_x<=x+7)return i;
+    }
+    return 255;
+}
+static void command(const char *key,const char *name){
+    char text[21];uint8_t i=0;
+    while(*key && i<20)text[i++]=*key++;
+    while(*name && i<20)text[i++]=*name++;
+    text[i]=0;line(1,text);
+}
+static void hud(uint8_t at,uint8_t force){
+    if(!force && prompt_id==at)return;
+    prompt_id=at;line(0,rooms[mind_room].name);
+    if(thought_frames){
+        switch(thought){
+            case THOUGHT_GRAVE:line(0,"HE'S STILL HERE.");line(1,"I NEED A WAY OUT.");break;
+            case THOUGHT_DANCE:line(0,"THE SNOW BALL...");line(1,"LUCAS WAS HERE.");break;
+            case THOUGHT_JAM:line(0,"I CAN SEE THE STARS.");line(1,"BLEACHERS BLOCK IT.");break;
+            default:line(0,"NO HANDLE HERE.");line(1,"A PUSH BAR INSIDE.");break;
+        }
+    }else if(at!=255){
+        const MazeDoor *d=doors+at;
+        if(d->kind==MZ_BLOCKED)line(1,d->label);
+        else command(d->kind==MZ_DROP?"DOWN ":"UP ",d->label);
+    }else if(mind_room==MAZE_PARLOR && mind_x>71 && mind_x<154)line(1,"KITCHEN STAIRS BELOW");
+    else if(mind_room==MAZE_DANCE)line(1,"THE LAST DANCE");
+    else line(1,"");
+}
+static void speak(uint8_t kind){
+    thought=kind;thought_frames=95;hud(nearby(),1);
+}
+static void upload(uint8_t group,uint8_t plate){
+    switch(group){
+        case 0:maze_plate_0(plate);break;case 1:maze_plate_1(plate);break;
+        case 2:maze_plate_2(plate);break;case 3:maze_plate_3(plate);break;
+        case 4:maze_plate_4(plate);break;case 5:maze_plate_5(plate);break;
+        case 6:maze_plate_6(plate);break;default:maze_plate_7(plate);break;
     }
 }
-static uint8_t at_stairs(void){return mind_room>FOYER&&mind_x>=18&&mind_x<=34;}
-static const char *goal(void){
-    uint8_t lit=school_latches[mind_room-1];
-    if(mind_room==TICKETS){
-        if((lit&5)==5)return "EITHER EXIT IS OPEN";
-        if(lit&1)return "UPPER EXIT OPEN   >";
-        if(lit&4)return "LOWER EXIT OPEN   >";
-        return "ONE RING PER EXIT";
-    }
-    if(lit&4)return "EXIT SHUTTER OPEN >";
-    if(mind_room>TICKETS && !(lit&1))return "SQUARE OPENS BARS";
-    if(mind_room>=BACKSTAGE && !(lit&2))return "DIAMOND OPENS BARS";
-    return "LIGHT THE EXIT RING";
+static void save_room(void){
+    if(!dev_mode && saves[active_slot].cleared==1)save_mind(mind_room,mind_x,mind_y);
 }
-enum { WALKING, IN_GRAVE, ON_STAIRS, AT_STAND, AT_EXIT, AT_BARS, CAUGHT_LIGHT };
-static void hud(uint8_t force){
-    uint8_t next=WALKING;
-    if(!mind_room)next=IN_GRAVE;
-    else if(notice_time)next=CAUGHT_LIGHT;
-    else if(stair||at_stairs())next=ON_STAIRS;
-    else if(school_stand()!=255)next=AT_STAND;
-    else if(mind_x>129 && school_exit())next=AT_EXIT;
-    else if(school_blocked((uint8_t)mind_x+1,mind_y))next=AT_BARS;
-    if(!force && next==hud_mode)return;
-    hud_mode=next;
-    line(0,names[mind_room]);
-    switch(next){
-        case IN_GRAVE:line(0,"LUCAS. THE SNOW BALL");line(1,"I CAN HIDE THERE.");break;
-        case ON_STAIRS:line(1,"UP / DOWN  CLIMB");break;
-        case AT_STAND:line(0,goal());line(1,"A  TURN MIRROR");break;
-        case AT_EXIT:line(1,mind_room==TICKETS?(mind_y==56?"TROPHY GALLERY    >":"ART STUDIO        >"):"DOOR OPEN         >");break;
-        case AT_BARS:line(0,"BARS SHUT");line(1,goal());break;
-        case CAUGHT_LIGHT:line(0,"TARGET STAYS LIT");line(1,goal());break;
-        default:line(1,goal());break;
-    }
+static void enter(uint8_t room,uint8_t x,uint8_t fresh){
+    static const uint16_t hud_ink[]={RGB(3,4,7),RGB(9,12,15),RGB(18,22,23),RGB(29,29,25)};
+    const MazeRoom *r=rooms+room;
+    mind_room=room;mind_x=x<r->left?r->left:x>r->right?r->right:x;
+    mind_y=floor_at(r,(uint8_t)mind_x);room_view=camera_at(r,(uint8_t)mind_x);
+    walk_phase=thought_frames=0;
+    if(fresh){
+        vsync();DISPLAY_OFF;blanks();flags();SPRITES_8x8;
+        mind_map_count=0;mind_mask=0;
+        upload(r->group,r->plate);font_load();move_win(7,128);set_sprite_palette(0,8,pal);
+        set_bkg_palette(7,1,hud_ink);
+        SCX_REG=room_view;hud(nearby(),1);SHOW_BKG;SHOW_WIN;DISPLAY_ON;
+        actor(0);SHOW_SPRITES;
+    }else{hud(nearby(),1);actor(0);}
+    save_room();last_keys=joypad();
 }
-static void enter(uint8_t r,uint8_t x,uint8_t y){
-    if(r==TROPHIES)mind_flags&=(uint16_t)~1u;
-    if(r==ART_ROOM)mind_flags|=1;
-    /* Older tapes may resume on the Foyer's former upstairs walkway. */
-    mind_room=r;mind_x=x;mind_y=r==FOYER?104:y;stair=walk=reach=notice_time=0;
-    school_load();
-    while(mind_x>8 && school_blocked((uint8_t)mind_x,mind_y))--mind_x;
-    hud(1);draw_max(0,mind_x,mind_y,0);puzzle_show(0);school_save();
-    last_keys=joypad();
-}
-static uint8_t pause(void){
+static uint8_t pause_maze(void){
     line(0,"START  RESUME");line(1,"B  BACK TO TITLE");
     for(;;){
-        vsync();uint8_t key=joypad(),edge=key&~last_keys;last_keys=key;
-        if(edge&J_B)return 1;
-        if(edge&J_START){hud(1);return 0;}
+        vsync();uint8_t k=joypad(),edge=k&~last_keys;last_keys=k;
+        if(edge&J_B){save_room();return 1;}
+        if(edge&J_START){hud(nearby(),1);return 0;}
     }
 }
+static uint8_t use_exit(uint8_t index,uint8_t edge){
+    if(index==255)return 0;
+    const MazeDoor *d=doors+index;
+    if(!(edge&(d->kind==MZ_DROP?J_DOWN:J_UP)))return 0;
+    if(d->kind==MZ_BLOCKED){
+        speak(mind_room==MAZE_LOBBY?THOUGHT_JAM:THOUGHT_LOCKER);return 1;
+    }
+    uint8_t same_hall=0;
+    if(d->kind==MZ_DROP){
+        uint8_t landing=mind_room==MAZE_RAFTERS?rooms[d->destination].floor:mind_y+9;
+        same_hall=(mind_room==MAZE_RAFTERS);
+        for(uint8_t speed=0;mind_y<landing;){
+            if(speed<7)++speed;
+            mind_y+=1+(speed>>1);if(mind_y>landing)mind_y=landing;
+            actor(38);
+        }
+        mind_sound(5);
+    }
+    enter(d->destination,d->arrival,!same_hall);return 1;
+}
 void mind_play(uint8_t resume) BANKED {
-    chapter_state=9;silence();mind_flags=0;mind_face=0;mind_step=0;
     const SaveGame *s=saves+active_slot;
+    chapter_state=9;silence();mind_flags=0;mind_face=0;mind_step=0;
     if(resume==2){mind_room=CONTACT;snowball_film(dev_mode?2:s->cleared>=2);return;}
-    school_restore(resume);
-    uint8_t r=resume?s->room:0;
-    uint8_t y=resume?s->y:112;
-    uint8_t x=resume?(uint8_t)s->x:28;
-    if(r>DANCE_GYM){r=0;x=28;}
-    if(!r)y=112;
-    else if(y!=56&&y!=80&&y!=104)y=104;
-    if(resume)mind_flags=s->flags&1;
-    enter(r,x,y);
+    uint8_t room=resume?s->room:MAZE_GRAVE,x=resume?(uint8_t)s->x:24;
+    if(room>=MAZE_ROOM_COUNT || room==CONTACT){room=MAZE_GRAVE;x=24;}
+    if(resume)mind_flags=s->flags&(OUT_OF_TRANCE|REMEMBER_DANCE);
+    enter(room,x,1);
     for(;;){
         uint8_t k=joypad(),e=k&~last_keys;last_keys=k;
-        if(e&(J_START|J_SELECT)){if(pause())break;continue;}
-        ++mind_step;
-        uint8_t moving=0,pose=(mind_step>>4)&3;
-        uint8_t stand=school_stand();
-        if(notice_time)--notice_time;
-        if(!stair && (e&(J_A|J_UP)) && stand!=255){
-            uint8_t old=school_latches[mind_room-1];
-            school_turn(stand);reach=9;
-            notice_time=old!=school_latches[mind_room-1]?72:0;
-            hud(1);
+        if(e&(J_START|J_SELECT)){if(pause_maze())break;continue;}
+        const MazeRoom *r=rooms+mind_room;
+        uint8_t at=nearby();
+        if(thought_frames){
+            --thought_frames;
+            if(e&(J_A|J_B))thought_frames=0;
+            if(!thought_frames)hud(at,1);
+            mind_music();actor((++mind_step>>4)&3);continue;
         }
-        else if(!stair && at_stairs()){
-            if((k&J_UP)&&mind_y>56){stair=1;stair_goal=mind_y-24;}
-            if((k&J_DOWN)&&mind_y<104){stair=1;stair_goal=mind_y+24;}
-        }
-        if(stair){
-            mind_x=28;mind_face=0;
-            if(mind_y<stair_goal)++mind_y;else --mind_y;
-            if(mind_y==stair_goal)stair=0;
-            pose=36+((mind_y>>2)&1)*2;
-        }else if(k&(J_LEFT|J_RIGHT)){
-            int8_t delta=(k&J_RIGHT)?1:-1;
-            mind_face=delta<0;
-            if(delta<0&&mind_x<=8&&mind_room){
-                uint8_t old=mind_room,prev=previous_room();
-                enter(prev,143,!prev?112:prev==TICKETS&&old==TROPHIES?56:104);continue;
-            }
-            uint8_t target=(uint8_t)(mind_x+delta);
-            if(target>=8&&target<=151&&!school_blocked(target,mind_y)){mind_x=target;moving=1;}
-            if(delta>0&&mind_x>=148){
-                uint8_t dest=school_exit();
-                if(dest==CONTACT){mind_flags|=FINISHED;school_save();mind_room=CONTACT;snowball_film(dev_mode?2:s->cleared>=2);break;}
-                if(dest){enter(dest,13,104);continue;}
+        if(use_exit(at,e))continue;
+        uint8_t pose=(++mind_step>>4)&3;
+        if(k&(J_RIGHT|J_LEFT)){
+            uint8_t old=(uint8_t)mind_x;
+            mind_face=(k&J_LEFT)!=0;
+            if(mind_face){if(mind_x>r->left)--mind_x;}
+            else if(mind_x<r->right)++mind_x;
+            if(mind_x!=old){
+                pose=4+((++walk_phase>>2)&7);mind_y=floor_at(r,(uint8_t)mind_x);
+                room_view=camera_at(r,(uint8_t)mind_x);
+                if(mind_room==MAZE_PARLOR && (mind_x==71||mind_x==72||mind_x==153||mind_x==154))prompt_id=254;
             }
         }
-        if(moving){pose=4+((++walk>>2)&7);reach=0;}
-        else if(reach&&!stair){pose=32+(9-reach)/3;--reach;}
-        hud(0);mind_music();draw_max(pose,mind_x,mind_y,0);
+        if(mind_room==MAZE_GRAVE && mind_x>=48 && !(mind_flags&OUT_OF_TRANCE)){
+            mind_flags|=OUT_OF_TRANCE;speak(THOUGHT_GRAVE);
+        }else if(mind_room==MAZE_LOBBY && mind_x>=98 && !(mind_flags&REMEMBER_DANCE)){
+            mind_flags|=REMEMBER_DANCE;speak(THOUGHT_DANCE);
+        }else if(mind_room==MAZE_DANCE && mind_x>=94){
+            mind_face=0;actor(0);mind_flags|=FINISHED;save_room();mind_room=CONTACT;
+            snowball_film(dev_mode?2:s->cleared>=2);break;
+        }
+        hud(nearby(),0);mind_music();actor(pose);
     }
     mind_face=0;silence();
 }

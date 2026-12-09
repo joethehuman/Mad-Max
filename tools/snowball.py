@@ -4,6 +4,7 @@ import numpy as np
 from export_ase import frames
 from palette import BUILD, ROOT, array, file, rgb555, tilebytes
 from snowball_palettes import LIGHTING, TITLE, gym_palette
+from piggyart import sprites
 
 
 def background(image, stage, patterns):
@@ -28,6 +29,23 @@ def background(image, stage, patterns):
                 attrs.append(palette | 8)
     return bytes(tile_ids), bytes(attrs)
 
+
+
+def vecna_cels():
+    # The same stand and cast as the next chapter. Use Max's existing rust
+    # palette (outline, highlight, shadow) with Vecna's mid/high inks swapped.
+    tiles, poses, _ = sprites()
+    atlas = bytearray(2 * 12 * 16)
+    for cel, pose in enumerate((22, 25)):
+        pieces = poses[pose]
+        for i in range(1, len(pieces), 3):
+            x, y, tile = pieces[i:i+3]
+            source = (tile - 64) * 16
+            target = (cel * 12 + (y // 8) * 3 + x // 8) * 16
+            for row in range(0, 16, 2):
+                low, high = tiles[source+row:source+row+2]
+                atlas[target+row:target+row+2] = bytes((low ^ high, high))
+    return atlas
 
 
 def compile_film():
@@ -62,7 +80,7 @@ def compile_film():
         tiles.append(f'const uint16_t snow_tiles{bank}_size={size};\n')
     file(62,'snowball_tiles',''.join(tiles))
     palettes = [rgb555(rgb) for plate in (*LIGHTING,(TITLE,)) for ramp in plate for rgb in ramp]
-    file(61,'snowball_art',array('snow_bg_pal',palettes,'uint16_t'))
+    file(61,'snowball_art',array('snow_bg_pal',palettes,'uint16_t') + array('snow_vecna',vecna_cels()))
     np.savez_compressed(BUILD/'snowball-lcd.npz',frames=np.stack(pixels))
     print(f'Snow Ball: {len(art)} lighting and title plates, {len(patterns)} BG tiles')
 

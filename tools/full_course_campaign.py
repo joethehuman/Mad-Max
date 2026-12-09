@@ -6,7 +6,9 @@ import json
 from pathlib import Path
 import re
 import tempfile
-from course_puzzles import mine, school, wait
+from course_puzzles import wait
+from maze_play import maze
+from holly_journey_play import journey
 from course_ride_play import ride
 from openingplay import Run
 from review_evidence import exact_credits
@@ -19,11 +21,11 @@ def combat_controller():
     mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
     return mod.Run
 
-def campaign(rom,out,wing):
+def campaign(rom,out):
     out.mkdir(exist_ok=True,parents=True)
     syms={k:int(v,16) for k,v in re.findall(r'^DEF _(\w+) 0x(\w+)',rom.with_suffix('.noi').read_text(),re.M)}
     credits=exact_credits(rom.parent,rom,rom.with_suffix('.noi'))
-    report={'sha256':hashlib.sha256(rom.read_bytes()).hexdigest(),'wing':wing,'events':[]}
+    report={'sha256':hashlib.sha256(rom.read_bytes()).hexdigest(),'events':[]}
     with tempfile.TemporaryDirectory() as folder:
         r=Run(folder,syms,rom=rom)
         def snap(label):
@@ -35,7 +37,7 @@ def campaign(rom,out,wing):
             print('Track',track,'frame',r.g.frame_count,flush=True)
         try:
             report['skate']=ride(r,out)
-            chapter(2);school(r,wing,snap)
+            chapter(2);maze(r,capture=snap)
             chapter(3);driver=combat_controller().attach(r.g,syms,r.held)
             for _ in range(13000):
                 if r.byte('campaign_track')==4:break
@@ -47,7 +49,7 @@ def campaign(rom,out,wing):
             wait(r,lambda:r.byte('run_state')==CHASING)
             report['first_run']=drive(r,False,capture=out)
             snap('false-opening-landed')
-            chapter(5);mine(r,snap)
+            chapter(5);journey(r,capture=snap)
             chapter(6)
             wait(r,lambda:r.byte('chapter_state')==13 and r.byte('run_state')==CHASING)
             report['final_run']=drive(r,True,capture=out)
@@ -70,5 +72,4 @@ def campaign(rom,out,wing):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('rom',type=Path);p.add_argument('out',type=Path)
-    p.add_argument('--wing',choices=('art','trophy'),default='trophy')
-    a=p.parse_args();campaign(a.rom.resolve(),a.out,a.wing)
+    a=p.parse_args();campaign(a.rom.resolve(),a.out)

@@ -7,7 +7,7 @@ A six-chapter *Stranger Things* fan game for Game Boy Color and ModRetro Chromat
 ## The cassette
 
 - **New Game** starts one of two independent tapes. Press Left or Right on the slot screen to choose **Normal** or **Easy**. Normal starts each action course at the beginning after defeat. Easy keeps two checkpoints per course. Both modes use the same obstacle placements and controls.
-- **Continue** opens a tape. Its Resume screen also lets you switch difficulty with Left or Right. Choosing Normal clears that tape’s Easy checkpoints. Mirror positions, lit receivers and mine bridge positions persist in both modes. Older tapes keep their chapter unlocks and earned story scenes. The redesigned puzzle rooms start from a valid entrance on import. Replaying an earlier track keeps the tape’s furthest progress.
+- **Continue** opens a tape. Its Resume screen also lets you switch difficulty with Left or Right. Choosing Normal clears that tape’s Easy checkpoints. The house and school save room entrances. Holly’s journey saves the room and completed puzzle milestones. Older tapes keep their chapter unlocks and earned story scenes. The redesigned puzzle rooms start from a valid entrance on import. Replaying an earlier track keeps the tape’s furthest progress.
 - **Track List:** all six titles are visible from the start. Chapter 1 is open on a blank tape. Each clear unlocks the next track. After Chapter 6, replay the whole tape in any order.
 - **Developer mode:** on the title, press **Start + Select** together (browser: **Enter + Shift**), then choose any track. This uses a temporary third slot held only in working memory. Checkpoints and clears cannot write either player's battery save.
 
@@ -18,10 +18,10 @@ Browser controls: arrows = D-pad; **Z** = A; **X** = B; **Enter** = Start; **Shi
 | Track | How to play |
 |---|---|
 | 01 · Mad Max | Hold Right on the ground to push, release to coast, Left to brake. Tap A for a short ollie or hold it to carry a gap. Hold B or Down to tuck. Gravel and raised seams scrub speed if you roll across them. Open holes and head strikes end the ride. |
-| 02 · Max’s Mind | Walk with Left/Right. Press A or Up beside a mirror to turn it. Aim the beam at a ring to open an exit. A square or diamond opens the grille with the same mark. Targets stay lit when you redirect the beam. Use Up/Down on the ladder. The upper Trophy Gallery and lower Art Studio routes meet again before the Snow Ball. |
+| 02 · Max’s Mind | Walk with Left/Right, use Up at a door and Down at a ledge opening. Look for the same clock on different floors of the Creel House. In the school, work around the blocked gym doors to reach the Snow Ball. |
 | 03 · Piggy Back | Steer Eleven with Left/Right, jump with A and strike at close range with B. Read a creature’s wind-up, retreat or vault a guard, and clear the seized fire door. Three hearts have to last through the approach and the fight with Vecna. |
 | 04 · First Run | Hold Right to run. Use Left to slow or change direction. Tap or hold A to jump between rock ledges. A moving slab carries you, and a cracked one falls away after you land. Outrun the approaching storm and land inside the opening. |
-| 05 · Vecna’s Mind | Walk to a gold wheel and press A. Lower the deck to climb it with Up/Down, or raise it to walk across. Follow the station names above each tunnel. Select opens the mine map. It marks Max’s location, the entrances to the winches under Cross and Drum, and whether each crossing is a bridge or a ladder. B or Select closes it. |
+| 05 · Vecna’s Mind | Up talks to Holly, inspects the clock and raises the telescope. At the clock, select a wheel with Left/Right and turn it with Up/Down. A tests the drawer and Select explains the clue columns. Through the scope, pan with Left/Right, zoom with Up/Down and turn the cap with A. In the cave, walk against a stone to push it, B undoes a push, and Down descends through the open shaft. |
 | 06 · Final Run | Use the same run and jump through a faster course. Lower shelves offer longer crossings back to the main route. Land on the last ledge and walk into the light. |
 
 ## Building and testing
@@ -33,7 +33,7 @@ To verify an exact build, use the ModRetro PyBoy interpreter. The adjacent match
 ```sh
 python tools/full_course_campaign.py 'build/Mad Max.gbc' /tmp/max-campaign
 python tools/course_ride_play.py 'build/Mad Max.gbc' /tmp/max-ride
-python tools/course_puzzles.py 'build/Mad Max.gbc' --chapter 2 --wing art
+python tools/course_puzzles.py 'build/Mad Max.gbc' --chapter 2
 python tools/course_puzzles.py 'build/Mad Max.gbc' --chapter 5
 python tools/piggy-course-check.py 'build/Mad Max.gbc'
 python tools/storm_course_play.py 'build/Mad Max.gbc' --alternate
@@ -44,7 +44,7 @@ The full-course replay follows a fresh tape through all six chapters and checks 
 
 ## Editable sources
 
-`src/game.c` routes the campaign. The two-slot journal in `src/mind_save.c` alternates checksummed records per player in 8 KiB SRAM. `src/opening.c` owns the cassette screens. Max's approved [50-pose sheet](art/Max-FINAL-All-Poses.ase) is the playable character master. The editable opening plates are in `art/`, Chapter 2 in `art/mind/`, Eleven and the gym in `art/piggy/`, Vecna's rooms in `art/vecna/`, and the bedside/tape materials in `art/tape/`. The two storm courses share `src/first_run.c`; their geometry and skyline source are in art/storm_courses.py. The extended skate master is art/After School.aseprite. The sixteen room illustrations are editable cels in art/Puzzle room murals.aseprite. Their gameplay fixtures come from art/puzzle_cells.py. Eleven and the school enemies have their own art/piggy/School fighters.aseprite master. Use Aseprite to edit saved art; avoid blindly regenerating hand-edited masters from old recipes.
+`src/game.c` routes the campaign. The two-slot journal in `src/mind_save.c` alternates checksummed records per player in 8 KiB SRAM. `src/opening.c` owns the cassette screens. Max's approved [50-pose sheet](art/Max-FINAL-All-Poses.ase) is the playable character master. The editable opening plates are in `art/`, Chapter 2 in `art/mind/`, Eleven and the gym in `art/piggy/`, Vecna's rooms in `art/vecna/`, and the bedside/tape materials in `art/tape/`. The two storm courses share `src/first_run.c`; their geometry and skyline source are in art/storm_courses.py. The extended skate master is art/After School.aseprite. The Creel House and school layout lives in art/maze_map.py. The matching scenery is in art/Creel House and school.aseprite. Chapter 5’s walking scenery is in art/vecna/journey/, and its full-screen puzzle art is in art/holly_boards.py. Eleven and the school enemies have their own art/piggy/School fighters.aseprite master. Use Aseprite to edit saved art; avoid blindly regenerating hand-edited masters from old recipes.
 
 The cemetery uses LCD-timed palette changes and sprite accents. Other scenes use the technique appropriate to their own art (including standard tile palettes); not every still or gameplay element uses scanline high color.
 
