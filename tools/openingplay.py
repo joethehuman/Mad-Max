@@ -20,33 +20,20 @@ class RideLine:
     """Controller inputs for taking the cable covers slow or ollieing the fast line."""
     def __init__(self, fast=False):
         self.fast = fast
-        self.brake_mark = None
-        self.brake_frames = 0
 
     def buttons(self, mark, x):
         if mark >= len(ROUTE):
             return {'right'}
         at, kind, width = ROUTE[mark]
-        gap = at - x
-        if kind == 'block':
-            return {'right','b'} if 42 <= gap <= 60 else {'right'}
-        if kind in ('flag', 'branch'):
-            return {'right', 'down'} if gap <= 15 else {'right'}
-        if kind == 'cross' and not self.fast:
-            if self.brake_mark != mark and 0 <= gap <= 20:
-                self.brake_mark = mark
-                self.brake_frames = 9
-            if self.brake_frames:
-                self.brake_frames -= 1
-                return {'left'}
-            # Coast into the hump at the reduced speed, then push away.
-            if self.brake_mark == mark and gap >= -4:
-                return set()
+        distance = at-x
+        if kind == 'low':
+            return {'right','b'} if distance<=15 else {'right'}
+        if kind in ('lip','rough') and not self.fast:
             return {'right'}
-        if width <= 22 and kind != 'cross':
-            return {'right', 'a'} if 9 <= gap <= 11 else {'right'}
-        release = -30 if width >= 40 else 4
-        return {'right', 'a'} if release <= gap <= 18 else {'right'}
+        # Leave both wheels time to clear the far rim. Releasing A at the
+        # leading edge shortens the arc at a narrow seam or gravel patch.
+        hold_until = -18 if width>=30 else -3
+        return {'right','a'} if hold_until <= distance <= 17 else {'right'}
 
 
 def skate_home(step, byte, world_x, stop_at_mark=None, fast=False):

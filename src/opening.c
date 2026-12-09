@@ -117,6 +117,11 @@ static uint8_t choice_count(void) {
     return opening_page == BUILD_END ? 1 : 2;
 }
 
+static void difficulty_label(void){
+    if(opening_page!=DEV_TRACKS)
+        print_at(1,14,18,PENCIL,course_assist?"2 CHECKPOINTS":"FULL COURSE RETRY");
+    print_at(1,15,18,PAPER,course_assist?"L/R MODE  EASY":"L/R MODE  NORMAL");
+}
 static void open_page(uint8_t page, uint8_t cursor) {
     opening_page = page; opening_cursor = cursor;
     if (page == MAIN_MENU) {
@@ -139,6 +144,7 @@ static void open_page(uint8_t page, uint8_t cursor) {
         }
     }
     for (uint8_t i = 0; i < choice_count(); ++i) choice(i);
+    if(page==NEW_SLOT || page==SLOT_MENU || page==DEV_TRACKS)difficulty_label();
     footer(); DISPLAY_ON;
     last_keys = joypad();
 }
@@ -182,14 +188,14 @@ static uint8_t choose(void) {
             if (!saves[0].occupied && !saves[1].occupied) break;
             uint8_t slot = saves[active_slot].occupied ? active_slot : (saves[1].occupied ? 1 : 0);
             open_page(CONTINUE_SLOT,slot);
-        } else open_page(NEW_SLOT,saves[0].occupied && !saves[1].occupied);
+        } else {course_assist=0;open_page(NEW_SLOT,saves[0].occupied && !saves[1].occupied);}
         break;
     case NEW_SLOT:
         if (save_create(opening_cursor)) return 1;
         active_slot = opening_cursor; open_page(ERASE_SLOT,0); break;
     case CONTINUE_SLOT:
         if (saves[opening_cursor].occupied) {
-            active_slot = opening_cursor; if (direct_list) open_page(TRACK_LIST,track_cursor()); else open_page(SLOT_MENU,0);
+            active_slot = opening_cursor; course_select_assist(active_slot); if (direct_list) open_page(TRACK_LIST,track_cursor()); else open_page(SLOT_MENU,0);
         }
         break;
     case SLOT_MENU:
@@ -198,7 +204,7 @@ static uint8_t choose(void) {
         else {campaign_resume=1; return resume_track();}
         break;
     case TRACK_PREVIEW:
-        if (!opening_cursor) {new_from_preview=1;open_page(NEW_SLOT,0);}
+        if (!opening_cursor) {new_from_preview=1;course_assist=0;open_page(NEW_SLOT,0);}
         break;
     case DEV_TRACKS: case TRACK_LIST:
         if (playable(opening_cursor+1)) {
@@ -232,6 +238,10 @@ uint8_t opening_menu(uint8_t first_page) BANKED {
         last_keys=keys;
         if (opening_page==MAIN_MENU && (keys&(J_START|J_SELECT))==(J_START|J_SELECT) && (hit&(J_START|J_SELECT))) {
             dev_slot(1); open_page(DEV_TRACKS,0);
+        } else if ((hit&(J_LEFT|J_RIGHT)) && (opening_page==NEW_SLOT || opening_page==SLOT_MENU || opening_page==DEV_TRACKS)) {
+            if(opening_page==SLOT_MENU)course_set_assist(!course_assist);
+            else course_assist=!course_assist;
+            difficulty_label();
         } else if (hit & J_B) back();
         else if (hit & (J_A | J_START)) {
             uint8_t track=choose();

@@ -6,8 +6,8 @@ A six-chapter *Stranger Things* fan game for Game Boy Color and ModRetro Chromat
 
 ## The cassette
 
-- **New Game:** choose one of two independent battery-backed tape slots. Replacing a tape requires a separate confirmation; *Keep Save* is the default.
-- **Continue:** choose a tape to resume or replay a chapter. Progress is saved at chapter-specific checkpoints. Piggy Back saves Eleven’s safe doorway, health and finished encounters; resuming near the Snow Ball returns to the gym door, not a live boss attack. A cleared track can be replayed without changing the furthest checkpoint.
+- **New Game** starts one of two independent tapes. Press Left or Right on the slot screen to choose **Normal** or **Easy**. Normal starts each action course at the beginning after defeat. Easy keeps two checkpoints per course. Both modes use the same obstacle placements and controls.
+- **Continue** opens a tape. Its Resume screen also lets you switch difficulty with Left or Right. Choosing Normal clears that tape’s Easy checkpoints. Mirror positions, lit receivers and mine bridge positions persist in both modes. Older tapes keep their chapter unlocks and earned story scenes. The redesigned puzzle rooms start from a valid entrance on import. Replaying an earlier track keeps the tape’s furthest progress.
 - **Track List:** all six titles are visible from the start. Chapter 1 is open on a blank tape. Each clear unlocks the next track. After Chapter 6, replay the whole tape in any order.
 - **Developer mode:** on the title, press **Start + Select** together (browser: **Enter + Shift**), then choose any track. This uses a temporary third slot held only in working memory. Checkpoints and clears cannot write either player's battery save.
 
@@ -17,12 +17,12 @@ Browser controls: arrows = D-pad; **Z** = A; **X** = B; **Enter** = Start; **Shi
 
 | Track | How to play |
 |---|---|
-| 01 · Mad Max | Right pushes the board, release to coast, Left brakes, A ollies, Down tucks. Brake or ollie the striped cables. Following the possession scene, A or Start enters Chapter 2. |
-| 02 · Max’s Mind | Move with Left/Right; use Up at objects, Down to creep, A to jump. B records a short action and B plays it back in a loop. Look and listen for what the Listener follows. The gym and cinema can be investigated in either order. |
-| 03 · Piggy Back | Eleven starts **outside** the ballroom. Fight through the school to the gym. A jumps. Tap B for a psychic shove, or hold B to catch an incoming object and release to throw it. Read each boss tell; attack during an opening. |
-| 04 · First Run | Max runs automatically. A jumps; hold for more height. Down or B ducks. Left slows the run but costs distance from the pursuing storm. Pick a path at a fork. An apparent escape leads to the cave, not a failure screen. |
-| 05 · Vecna’s Mind | Explore the cave and match views of Vecna’s memories. Use A/Up to inspect, D-pad to adjust a view, B to step back or ask Holly for help when alongside her. On the ladder, Up/Down climb. |
-| 06 · Final Run | The same stride, jump, duck and route grammar as First Run, now with harder combinations and a final leap. A real clear reaches Lucas in the hospital, then credits. |
+| 01 · Mad Max | Hold Right on the ground to push, release to coast, Left to brake. Tap A for a short ollie or hold it to carry a gap. Hold B or Down to tuck. Gravel and raised seams scrub speed if you roll across them. Open holes and head strikes end the ride. |
+| 02 · Max’s Mind | Walk with Left/Right. Use Up and Down at the stairs to reach the mirror stands. Press Up beside a stand to turn its mirror. Follow the beam to a round receiver. A lit receiver holds its panel open while you redirect the beam. Either wing leads toward the Snow Ball. |
+| 03 · Piggy Back | Steer Eleven with Left/Right, jump with A and strike at close range with B. Read a creature’s wind-up, retreat or vault a guard, and clear the seized fire door. Three hearts have to last through the approach and the fight with Vecna. |
+| 04 · First Run | Hold Right to run. Use Left to slow or change direction. Tap or hold A to jump between rock ledges. A moving slab carries you, and a cracked one falls away after you land. Outrun the approaching storm and land inside the opening. |
+| 05 · Vecna’s Mind | Walk with Left/Right. Turn the winch with A at its wheel. A horizontal bridge becomes a vertical ladder. Walk across it or climb with Up/Down. Watch where each end connects before you turn it again. |
+| 06 · Final Run | Use the same run and jump through a faster course. Lower shelves offer longer crossings back to the main route. Land on the last ledge and walk into the light. |
 
 ## Building and testing
 
@@ -31,23 +31,20 @@ Run `./build.sh` with the local ModRetro GBDK, PyBoy and Aseprite tools installe
 To verify an exact build, use the ModRetro PyBoy interpreter. The adjacent matching linker `.noi` and matching `build/gen/` graphics are required. Use separate evidence directories. Tests use private battery files; they do not edit your games or cartridges.
 
 ```sh
-python tools/gameplay-replay.py . 'build/Mad Max.gbc' /tmp/max-campaign
-python tools/gameplay-replay.py . 'build/Mad Max.gbc' /tmp/max-alternate --alternate-routes
-python tools/gameplay-replay.py . 'build/Mad Max.gbc' /tmp/max-developer --dev-only --expect-title-track-list --last-gap-probe
-python tools/battery-check.py 'build/Mad Max.gbc'
-python tools/piggy-save-check.py 'build/Mad Max.gbc'
-node tools/web-shell-test.cjs 'build/Mad Max.gbc'
-node tools/gameplay-wasm-smoke.cjs . 'build/Mad Max.gbc'
-node tools/chime-browser.cjs 'build/Mad Max.gbc'
-python tools/tapeplay.py  # synthetic late-game battery; checks tape and storm seam
-python tools/reunionplay.py  # synthetic late-game battery; checks hospital and credits
+python tools/full_course_campaign.py 'build/Mad Max.gbc' /tmp/max-campaign
+python tools/course_ride_play.py 'build/Mad Max.gbc' /tmp/max-ride
+python tools/course_puzzles.py 'build/Mad Max.gbc' --chapter 2 --wing art
+python tools/course_puzzles.py 'build/Mad Max.gbc' --chapter 5
+python tools/piggy-course-check.py 'build/Mad Max.gbc'
+python tools/storm_course_play.py 'build/Mad Max.gbc' --alternate
+python tools/course_save_check.py 'build/Mad Max.gbc'
 ```
 
-The full controller replay is the campaign acceptance test. Individual chapter scripts and checked-in material in `review/` originated with the isolated chapter prototypes; their seeded menus and end cards are not the V1 campaign contract. Timing, controls, contrast and speaker balance on physical Chromatic hardware still need a human playtest.
+The full-course replay follows a fresh tape through all six chapters and checks both credit cards on the emulator display. The earlier V1 scripts and material in the review folder document earlier releases.
 
 ## Editable sources
 
-`src/game.c` routes the campaign. The two-slot journal in `src/mind_save.c` alternates checksummed records per player in 8 KiB SRAM. `src/opening.c` owns the cassette screens. Max's approved [50-pose sheet](art/Max-FINAL-All-Poses.ase) is the playable character master. The editable opening plates are in `art/`, Chapter 2 in `art/mind/`, Eleven and the gym in `art/piggy/`, Vecna's rooms in `art/vecna/`, and the bedside/tape materials in `art/tape/`. The two storm courses share `src/first_run.c`; their scenery and hazard layouts are in `art/first_run.py` and `art/final_run.py`. Use Aseprite to edit saved art; avoid blindly regenerating hand-edited masters from old recipes.
+`src/game.c` routes the campaign. The two-slot journal in `src/mind_save.c` alternates checksummed records per player in 8 KiB SRAM. `src/opening.c` owns the cassette screens. Max's approved [50-pose sheet](art/Max-FINAL-All-Poses.ase) is the playable character master. The editable opening plates are in `art/`, Chapter 2 in `art/mind/`, Eleven and the gym in `art/piggy/`, Vecna's rooms in `art/vecna/`, and the bedside/tape materials in `art/tape/`. The two storm courses share `src/first_run.c`; their geometry and skyline source are in art/storm_courses.py. The extended skate master is art/After School.aseprite. The sixteen room illustrations are editable cels in art/Puzzle room murals.aseprite. Their gameplay fixtures come from art/puzzle_cells.py. Eleven and the school enemies have their own art/piggy/School fighters.aseprite master. Use Aseprite to edit saved art; avoid blindly regenerating hand-edited masters from old recipes.
 
 The cemetery uses LCD-timed palette changes and sprite accents. Other scenes use the technique appropriate to their own art (including standard tile palettes); not every still or gameplay element uses scanline high color.
 

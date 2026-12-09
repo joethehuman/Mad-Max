@@ -1,582 +1,222 @@
 #pragma bank 107
 #include "vecna.h"
+#include "mind_boards.h"
 #include "campaign.h"
-#include "mind.h"
-#include "tape.h"
 #include <string.h>
 
-enum { SPYGLASS=VECNA_ROOM_COUNT, DOOR_VIEW, WHEEL_VIEW, RIM_VIEW };
-enum { FOOT=120, WHEEL_MATCH=2, SHAFT_THRESHOLD=122 };
-
-uint8_t vecna_room, vecna_progress, vecna_stop, vecna_x, vecna_y, vecna_holly_x;
-uint8_t vecna_view, vecna_cel, vecna_feedback;
-static uint8_t walk, holly_y, holly_pose, holly_left, hint_level;
-static uint8_t view_spot, locked, paused, last_keys, dark_entry;
-static const char *message_top, *message_bottom, *paused_top, *paused_bottom;
-static uint8_t optional_speech, spoken_at;
-static uint16_t vecna_destination_inks[32];
-extern const uint8_t *const vecna_live_maps[];
-extern const uint8_t vecna_live_banks[];
-void vecna_copy_live(uint8_t,uint8_t,uint16_t,const uint8_t *,uint8_t);
-void vecna_read_inks(uint8_t,const uint16_t *,uint16_t *);
-
-void vecna_load_plate(const MemoryPlate *plate, uint8_t cel, uint8_t dark);
-void vecna_swap_plate(const MemoryPlate *plate, uint8_t from, uint8_t to);
-
-static const uint8_t spawns[VECNA_ROOM_COUNT]={32,19,22,21,76,41};
-static const char *const room_names[VECNA_ROOM_COUNT]={
-    "THE CAVE", "HAWKINS HIGH / 1959", "THE PLAYGROUND",
-    "CAVE OVERLOOKS", "THE SHAFT", "BOTTOM OF THE SHAFT"
+enum { UPPER=64,LOWER=112,PIN=60,FAR_LIP=104 };
+uint8_t vecna_room,vecna_progress,vecna_stop,vecna_x,vecna_y,vecna_holly_x;
+static uint8_t partner_y,partner_pose,partner_left,last_keys,walk,climbing,readout;
+static uint8_t tail_x[20],tail_y[20],tail_pose[20],tail_face[20],trail;
+static const char *const names[]={"CAVE MOUTH","SPLIT TRESTLE","ORE GALLERY","HAUL GALLERY","THE TIPPLE","RAIL CROSSING","DRUM PLATFORM","THE LOST SHAFT"};
+typedef struct {uint8_t room,port;} Passage;
+static const Passage passages[MINE_ROOMS][3]={
+    {{PIT_MOUTH,0},{TRESTLE,TOP_NEAR},{PIT_MOUTH,0}},
+    {{PIT_MOUTH,TOP_FAR},{ORE,TOP_NEAR},{HAUL,TOP_NEAR}},
+    {{TRESTLE,TOP_FAR},{TIPPLE,TOP_NEAR},{0,0}},
+    {{TRESTLE,FOOT_PORT},{CROSSING,FOOT_PORT},{0,0}},
+    {{ORE,TOP_FAR},{DRUM,FOOT_PORT},{CROSSING,TOP_NEAR}},
+    {{TIPPLE,FOOT_PORT},{DRUM,TOP_NEAR},{HAUL,TOP_FAR}},
+    {{CROSSING,TOP_FAR},{DEEP_SHAFT,TOP_NEAR},{TIPPLE,TOP_FAR}},
+    {{DRUM,TOP_FAR},{0,0},{0,0}}
 };
-
-static uint8_t near(uint8_t point,uint8_t radius) {
-    return vecna_x+radius >= point && vecna_x <= point+radius;
+static uint8_t hinge(void){
+    switch(vecna_room){case TRESTLE:return 1;case TIPPLE:return 2;case CROSSING:return 4;case DRUM:return 8;default:return 0;}
 }
-
-static uint8_t floor_at(uint8_t x) {
-    if (vecna_room!=VECNA_RIM || x<=42) return FOOT;
-    if (x<50) return FOOT-(x-42);
-    if (x<=105) return 112;
-    if (x<116) return 112-((x-105)*3>>1);
-    return 96;
+static uint8_t flat(void){return !!((vecna_progress^3)&hinge());}
+static uint8_t wheel_down(void){return vecna_room==CROSSING||vecna_room==DRUM;}
+static uint8_t near(uint8_t a,uint8_t b,uint8_t range){return a+range>=b && b+range>=a;}
+static uint8_t at_wheel(void){
+    return hinge()&&vecna_y==(wheel_down()?LOWER:UPPER)&&near(vecna_x,wheel_down()?84:43,10);
 }
-
-static void say(const char *top, const char *bottom) {
-    if (top==message_top && bottom==message_bottom) return;
-    message_top=top; message_bottom=bottom;
-    line(0,top); line(1,bottom);
+static uint8_t rung(void){
+    return near(vecna_x,PIN,7)&&(vecna_room==DEEP_SHAFT||(hinge()&&!flat()));
 }
-
-static void feedback(uint8_t frames, const char *top, const char *bottom) {
-    vecna_feedback=frames;optional_speech=0;
-    say(top,bottom);
-}
-
-/* These transfers are driven by actual bytes, not per-room delays.
-   Bank 107 owns scheduling; the small fixed-bank leaves are the only
-   code which executes while a source bank is selected. */
-static void stage_live_plate(uint8_t id,uint8_t cel) {
-    const MemoryPlate *p=&vecna_plates[id];
-    const uint8_t *tiles=p->patterns;
-    uint16_t remaining=p->count;
-    for(uint8_t block=0;remaining;++block) {
-        uint8_t n=remaining>128?128:remaining;
-        vecna_copy_live(p->bank,block>>1,block&1?0x8800:0x9000,tiles,n);
-        tiles+=(uint16_t)n<<4; remaining-=n;
-    }
-    vecna_read_inks(p->bank,p->palettes,vecna_destination_inks);
-    const uint8_t *native=vecna_live_maps[id]+((uint16_t)cel<<10);
-    uint8_t map_bank=vecna_live_banks[id];
-    vecna_copy_live(map_bank,0,0x9800,native,32);
-    vecna_copy_live(map_bank,1,0x9800,native+512,32);
-}
-
-static void open_plate(uint8_t plate, uint8_t cel) {
-    /* Present black rather than disconnecting the LCD. Pattern/map writes and
-       the first line of dialogue must never become visible in isolation. */
-    static const uint16_t black[32]={0};
-    uint8_t cold=dark_entry;
-    if (LY_REG<144 || LY_REG>148) vsync();
-    HIDE_SPRITES; HIDE_WIN; set_bkg_palette(0,8,black);
-    blanks(); flags();
-    SPRITES_8x8;
-    mind_map_count=0; mind_mask=0;
-    stage_live_plate(plate,cel);
-    /* In Chapter 5 the font/window and Holly patterns are never overwritten
-       by a memory plate. Other chapters may have repurposed their slots. */
-    if (cold) { font_load(); vecna_load_holly(); }
-    dark_entry=0;
-    message_top=message_bottom=0;
-    vecna_cel=cel;
-    move_win(7,128); SHOW_WIN; SHOW_BKG;
-}
-
-/* Called at VBlank, after the first complete HUD (and OAM for a room)
-   is staged. The input which launched the transfer stays spent; normal
-   controls resume from the physical pad after one complete visible field. */
-static void reveal(uint8_t actors) {
-    set_bkg_palette(0,8,vecna_destination_inks);
-    if (actors) SHOW_SPRITES;
-    /* One completed destination field. Keep the initiating command spent;
-       the ordinary poll after this field reads the actual pad, not a button
-       pressed and released during the transfer. This also lets the player
-       see STAND BACK before the shaft motion begins. */
-    vsync();
-    /* Give world-changing commands a fresh edge on this displayed
-       destination. B is safe Back in a scope, but in a room it can
-       command Holly and checkpoint a puzzle flag. L/R are physical
-       travel in a room; only in the spyglass do they select a tooth. */
-    uint8_t edge_mask=J_A|J_UP|J_START;
-    if (!vecna_view) edge_mask|=J_B;
-    else if (vecna_view==SPYGLASS) edge_mask|=J_LEFT|J_RIGHT;
-    last_keys=(last_keys&~edge_mask)|(joypad()&edge_mask);
-}
-
-static void swap(uint8_t plate, uint8_t cel) {
-    if (cel==vecna_cel) return;
-    vecna_swap_plate(&vecna_plates[plate],vecna_cel,cel);
-    vecna_cel=cel;
-}
-
-static uint8_t overlook(void) {
-    if (near(29,9)) return 1;
-    if (near(77,10)) return 2;
-    if (near(130,10)) return 3;
-    return 0;
-}
-
-static uint8_t at_holly(void) {
-    return near(vecna_holly_x,26);
-}
-
-/* Only actual, usable fixtures can interrupt a revisitable line of speech.
-   Room-local IDs distinguish two lookouts or views without duplicating text. */
-static uint8_t actionable(void) {
-    switch(vecna_room){
-    case VECNA_CAVE:
-        if(near(75,11))return 1;
-        return (vecna_progress&VECNA_CAVE_OPEN) && near(133,12)?2:0;
-    case VECNA_SCHOOL:
-        if(vecna_x<12)return 1;
-        if(near(19,8))return 2;
-        if(near(99,11))return 3;
-        return (vecna_progress&VECNA_SCHOOL_OPEN) && near(138,11)?4:0;
-    case VECNA_PLAYGROUND:
-        if(vecna_x<12)return 1;
-        if(near(77,13))return 2;
-        return near(131,12)?3:0;
-    case VECNA_RIM:
-        if(vecna_x<12)return 1;
-        if((vecna_progress&VECNA_SHAFT_OPEN) && near(99,11))return 2;
-        return overlook()?overlook()+2:0;
-    case VECNA_MINE:
-        return vecna_x<27?1:0;
-    default:return 0;
+static void say(uint8_t force){
+    uint8_t next=at_wheel()?1:rung()?2:vecna_room==PIT_MOUTH?3:4;
+    if(!force&&readout==next)return;
+    readout=next;
+    line(0,names[vecna_room]);
+    switch(next){
+        case 1:line(1,flat()?"A  LOWER THE DECK":"A  RAISE THE DECK");break;
+        case 2:line(1,"UP / DOWN   CLIMB");break;
+        case 3:line(0,"HOLLY: HENRY'S MINE");line(1,"LET'S TRY THE SHAFT.");break;
+        default:line(1,vecna_room==DEEP_SHAFT?"THE TRACK ENDS HERE":"FOLLOW THE RAILS");
     }
 }
-
-static void instructions(void) {
-    if (vecna_feedback) return;
-    if (vecna_view) {
-        if (vecna_view==SPYGLASS)
-            say("VECNA WAS HENRY.","L/R AIM  A OK B BACK");
-        else say("A CHECK      B BACK","SOLID EDGE IS REAL");
-        return;
-    }
-    const char *action=at_holly()?"B  TALK TO HOLLY":"LEFT / RIGHT  WALK";
-    if (vecna_room==VECNA_CAVE) {
-        if (near(75,11)) action="A  HENRY'S SPYGLASS";
-        else if (near(133,12) && (vecna_progress&VECNA_CAVE_OPEN)) action="A  ENTER MEMORY";
-    } else if (vecna_room==VECNA_SCHOOL) {
-        if (vecna_x<12) action="A  BACK TO CAVE";
-        else if (near(19,8)) action="A  CLASSROOM VIEW";
-        else if (near(99,11)) action="A  HALLWAY VIEW";
-        else if (near(138,11) && (vecna_progress&VECNA_SCHOOL_OPEN)) action="A  THROUGH THE WALL";
-        else if (at_holly() && !(vecna_progress&VECNA_DOOR_HELD)) action="B  ASK HOLLY";
-    } else if (vecna_room==VECNA_PLAYGROUND) {
-        if (vecna_x<12) action="A  BACK TO SCHOOL";
-        else if (near(77,13)) action=(vecna_progress&VECNA_WHEEL_OPEN)?"A  ENTER THE CENTER":"A  TURN THE WHEEL";
-        else if (near(131,12)) action="A  CHECK THE VIEW";
-        else if (at_holly() && !(vecna_progress&VECNA_WHEEL_HELD)) action="B  ASK HOLLY";
-    } else if (vecna_room==VECNA_RIM) {
-        if (vecna_x<12) action="A  TO PLAYGROUND";
-        else if (near(99,11) && (vecna_progress&VECNA_SHAFT_OPEN)) action="A  DOWN THE SHAFT";
-        else if (overlook()) action="A  LOOK FROM HERE";
-    } else if (vecna_room==VECNA_LADDER) {
-        action=vecna_y==28?"A BACK / DOWN CLIMB":"UP / DOWN  CLIMB";
-    } else if (near(130,18)) action="THE RAILS STOP HERE";
-    else if (vecna_x<27) action="A  BACK TO LADDER";
-    /* The name belongs to the present lookout, not a pop-up over a later resume. */
-    const char *place=room_names[vecna_room];
-    if(vecna_room==VECNA_CAVE && near(75,11))place="VECNA WAS HENRY.";
-    if(vecna_room==VECNA_CAVE && near(133,12) && (vecna_progress&VECNA_CAVE_OPEN))place="HENRY'S MEMORY";
-    say(place,action);
-}
-
-/* The authored companion tile sheet is co-banked with this cold loader.
-   Leave the hot gait selector and cross-bank memory-plate reads in ROM0. */
 void vecna_load_holly(void) BANKED {
     set_sprite_data(HOLLY_TILE,HOLLY_TILES,holly_tiles);
     memcpy(holly_props,holly_attrs,HOLLY_TILES);
 }
-
-static void pose_holly(void) {
-    uint8_t entry=HOLLY_OAM;
-    uint8_t tile=holly_pose*HOLLY_PARTS;
-    uint8_t facing=holly_left?S_FLIPX:0;
-    for (uint8_t row=0;row<3;++row) {
-        for (uint8_t col=0;col<2;++col,++entry,++tile) {
-            move_sprite(entry,vecna_holly_x+8+(holly_left?1-col:col)*8-8,holly_y-8+row*8);
-            set_sprite_tile(entry,HOLLY_TILE+tile);
-            set_sprite_prop(entry,holly_props[tile]|facing);
+static void partner(void){
+    uint8_t tile=partner_pose*HOLLY_PARTS,slot=HOLLY_OAM;
+    for(uint8_t row=0;row<3;++row)for(uint8_t col=0;col<2;++col,++slot,++tile){
+        move_sprite(slot,vecna_holly_x+(partner_left?1-col:col)*8,partner_y-8+row*8);
+        set_sprite_tile(slot,HOLLY_TILE+tile);set_sprite_prop(slot,holly_props[tile]|(partner_left?S_FLIPX:0));
+    }
+}
+static void reset_tail(uint8_t holly_x){
+    vecna_holly_x=holly_x;partner_y=vecna_y;
+    partner_left=mind_face;partner_pose=H_IDLE;trail=0;
+    /* Seed a line of real positions along the entrance so a companion who
+       arrived just behind Max walks forward instead of jumping to her trail. */
+    for(uint8_t i=0;i<sizeof(tail_x);++i)
+        tail_x[i]=holly_x+((int16_t)vecna_x-holly_x)*i/(int16_t)sizeof(tail_x);
+    memset(tail_y,vecna_y,sizeof(tail_y));memset(tail_pose,H_IDLE,sizeof(tail_pose));
+    memset(tail_face,mind_face,sizeof(tail_face));
+}
+static void draw(uint8_t moving){
+    uint8_t pose=(walk>>4)&3;
+    if(moving){
+        vecna_holly_x=tail_x[trail];partner_y=tail_y[trail];partner_pose=tail_pose[trail];partner_left=tail_face[trail];
+        tail_x[trail]=vecna_x;tail_y[trail]=vecna_y;tail_face[trail]=mind_face;
+        tail_pose[trail]=climbing?((vecna_y&4)?H_CLIMB_ALT:H_CLIMB):holly_walk_pose(walk);
+        if(++trail==sizeof(tail_x))trail=0;
+        pose=climbing?((vecna_y&4)?38:36):4+((walk>>2)&7);
+        ++walk;
+    }else if(!climbing)partner_pose=H_IDLE;
+    if(climbing)pose=(vecna_y&4)?38:36;
+    say(0);DISABLE_OAM_DMA;partner();draw_max(pose,vecna_x,vecna_y,0);
+}
+static uint8_t badge(uint8_t room,uint8_t port){
+    const Passage *p=&passages[room][port];
+    if(room==DEEP_SHAFT||p->room==DEEP_SHAFT)return T_BOULDER;
+    if(room==HAUL||p->room==HAUL||room==CROSSING&&port==TOP_FAR||room==DRUM&&port==TOP_NEAR)return T_RAIL;
+    if(room==DRUM||p->room==DRUM)return T_DRUM;
+    if(room==ORE||p->room==ORE)return T_BIN;
+    if(room==TIPPLE||p->room==TIPPLE)return T_CHAIN;
+    return T_ARCH_L;
+}
+static void tile(uint8_t x,uint8_t y,uint8_t angle){
+    uint8_t h=hinge(),deep=vecna_room==DEEP_SHAFT;
+    uint8_t t=T_DARK,ink=0;
+    if(y<2 || x==0||x==19){t=((x*7+y*3)&3)?T_ROCK:T_STONE;ink=vecna_room>=TIPPLE?2:0;}
+    if(y==2&&x%3==(vecna_room&1)){t=T_TOOTH;ink=vecna_room>=TIPPLE?2:0;}
+    /* Small near-black facets leave the upper trestle and moving ladder in silhouette. */
+    if((x*11+y*7+vecna_room*3)%17<4 && y>=3 && y<14){t=T_STONE;ink=0;}
+    if(y==1&&x>=2&&x<=17){t=T_BEAM;ink=3;}
+    if((x==3||x==16)&&y>1&&y<14){t=T_POST;ink=1;}
+    if(y==2&&x>4&&x<15){t=T_CABLE;ink=1;}
+    if(vecna_room>=TIPPLE && (x+y*3)%19==0){t=T_VEIN;ink=6;}
+    if(y==3&&(x==4||x==12)){t=T_BULB;ink=5;}
+    if((vecna_room==ORE||vecna_room==TIPPLE)&&y==5&&x>=9&&x<=13){t=T_BIN;ink=3;}
+    if(vecna_room==DRUM&&x>=12&&x<=14&&y==4){t=T_DRUM;ink=3;}
+    if(vecna_room==HAUL&&x>=2&&x<=6&&y==5){t=x==2?T_ARCH_L:x==6?T_ARCH_R:T_DARK;ink=3;}
+    if(vecna_room==HAUL && x>=3&&x<=5&&(y==6||y==7)){
+        t=y==6 && (!(vecna_progress&1)||x==3)?T_PLANK:x==3 && (vecna_progress&1)?T_STAIR:T_DARK;ink=4;
+    }
+    if(h||deep){
+        if(y==8&&(x<=7||(!deep&&x>=13))){t=T_RAIL;ink=3;}
+        if(y>=14&&x>=7){t=y==14?T_RAIL:T_GROUND;ink=3;}
+        if(x==7&&y==8){t=T_PIVOT;ink=5;}
+        if(angle==0 && h && y==8&&x>=8&&x<=12){t=T_PLANK;ink=5;}
+        if(angle==1&&x>=8&&x<=11 && y==8+(x-7)/2){t=T_PLANK;ink=5;}
+        if(angle==2&&x>=7&&x<=10 && y==8+(x-7)){t=T_PLANK;ink=5;}
+        if(angle==3 && x==7&&y>8&&y<14){t=T_STAIR;ink=5;}
+        if(h){
+            uint8_t wx=wheel_down()?10:4,wy=wheel_down()?12:6;
+            if(x>=wx&&x<=wx+1&&y>=wy&&y<=wy+1){t=T_WHEEL_UL+((y-wy)*2)+(x-wx);ink=5;}
+            if(x==wx&&y>2&&y<wy){t=T_CHAIN;ink=3;}
         }
+        if(y>=6&&y<=7&&x<=1){t=x?badge(vecna_room,TOP_NEAR):T_DARK;ink=4;}
+        if(!deep&&y>=6&&y<=7&&x>=18){t=x==18?badge(vecna_room,TOP_FAR):T_DARK;ink=4;}
+        if(!deep&&y>=12&&y<=13&&x>=18){t=x==18?badge(vecna_room,FOOT_PORT):T_DARK;ink=4;}
+        if(deep&&x>=16&&y>=11&&y<14){t=T_BOULDER;ink=2;}
+    }else{
+        if(y>=14){t=y==14?T_RAIL:T_GROUND;ink=3;}
+        if(y==12&&(x<2||x>=18)){t=x==1?badge(vecna_room,TOP_NEAR):x==18?badge(vecna_room,TOP_FAR):T_DARK;ink=4;}
+        if(vecna_room==PIT_MOUTH&&x>9&&x<15&&y==5){t=x==12?T_DRUM:T_CABLE;ink=2;}
     }
+    puzzle_tile(x,y,t,ink);
 }
-
-static void partner_goal(void) {
-    uint8_t goal=56;
-    holly_pose=H_IDLE; holly_left=0;
-    switch (vecna_room) {
-    case VECNA_SCHOOL:
-        goal=59;
-        if (vecna_progress&VECNA_DOOR_HELD) goal=32;
-        if ((vecna_progress&VECNA_DOOR_HELD) && vecna_holly_x==goal) holly_pose=H_DOOR;
-        break;
-    case VECNA_PLAYGROUND:
-        goal=(vecna_progress&VECNA_WHEEL_HELD)?45:32;
-        if ((vecna_progress&VECNA_WHEEL_HELD) && vecna_holly_x==goal) holly_pose=H_BRAKE;
-        break;
-    case VECNA_RIM:
-        goal=54;
-        if (vecna_progress&VECNA_SHAFT_OPEN) goal=109;
-        break;
-    case VECNA_LADDER:
-        vecna_holly_x=83; holly_y=vecna_y>52?vecna_y-24:28;
-        holly_pose=(holly_y&4u)?H_CLIMB_ALT:H_CLIMB;
-        return;
-    case VECNA_MINE:
-        goal=vecna_x>43?vecna_x-22:24;
-        break;
-    }
-    if (vecna_holly_x != goal) {
-        if (vecna_holly_x>goal) { --vecna_holly_x; holly_left=1; }
-        else ++vecna_holly_x;
-        holly_pose=holly_walk_pose(holly_left?255-vecna_holly_x:vecna_holly_x);
-    }
-    holly_y=floor_at(vecna_holly_x);
+static void background(void){
+    uint8_t angle=flat()&&vecna_room!=DEEP_SHAFT?0:3;
+    puzzle_scene(1);vecna_load_holly();
+    for(uint8_t y=0;y<16;++y)for(uint8_t x=0;x<20;++x)tile(x,y,angle);
+    puzzle_flush();
 }
-
-static void render(uint8_t pose) {
-    instructions();
-    DISABLE_OAM_DMA;
-    pose_holly();
-    if (vecna_room==VECNA_LADDER) {
-        // The shaft rail is on Max's right in both directions. Use her
-        // authored hang/pull cels, keyed to rung distance, not to time.
-        uint8_t face = mind_face;
-        mind_face = 0;
-        draw_max((vecna_y & 4u) ? 38 : 36,vecna_x,vecna_y,0);
-        mind_face = face;
-    } else draw_max(pose,vecna_x,vecna_y,0);
+static void checkpoint(uint8_t port){
+    vecna_stop=port;save_vecna(vecna_room,vecna_progress,port);
 }
-
-static uint8_t room_cel(void) {
-    switch (vecna_room) {
-    case VECNA_CAVE: return !!(vecna_progress&VECNA_CAVE_OPEN);
-    case VECNA_SCHOOL:
-        if (vecna_progress&VECNA_SCHOOL_OPEN) return 2;
-        return !!(vecna_progress&VECNA_DOOR_HELD);
-    case VECNA_PLAYGROUND: return (vecna_progress&VECNA_WHEEL_OPEN)?4:vecna_stop;
-    case VECNA_RIM: return (vecna_progress&VECNA_SHAFT_OPEN)?3:0;
-    default: return 0;
-    }
+static void enter(uint8_t room,uint8_t port){
+    vecna_room=room;vecna_stop=port;climbing=walk=0;
+    vecna_x=port==TOP_NEAR?30:130;
+    vecna_y=hinge()||room==DEEP_SHAFT?(port==FOOT_PORT?LOWER:UPPER):LOWER;
+    if(room==DEEP_SHAFT&&port==FOOT_PORT)vecna_x=81;
+    mind_face=port!=TOP_NEAR;reset_tail(port==TOP_NEAR?vecna_x-20:vecna_x+20);
+    background();say(1);draw(0);puzzle_show(1);
+    checkpoint(port);last_keys=joypad();
 }
-
-static void show_room(void) {
-    vecna_view=0; vecna_feedback=0;
-    open_plate(vecna_room,room_cel());
-    set_sprite_palette(0,8,pal);
-
+static void cross(uint8_t port){
+    const Passage *p=&passages[vecna_room][port];enter(p->room,p->port);
 }
-
-/* With the incoming CAVE plate all BG patterns are in VRAM bank 0.
-   Stage its font (bank 1), two actors, and window while still dimmed;
-   reveal all three layers at the plate loader's final VBlank. */
-static void match_cave_entry(void) {
-    tape_dim_display(); SPRITES_8x8;
-    mind_map_count=0; mind_mask=0; vecna_view=vecna_feedback=vecna_cel=0;
-    message_top=message_bottom=0;
-    move_win(7,128);
-    set_sprite_palette(0,8,pal);
-    partner_goal(); render(0);
-    vecna_load_plate(&vecna_plates[VECNA_CAVE],0,1);
-    SHOW_BKG; SHOW_WIN; SHOW_SPRITES;
-    /* The old loader exposed its font, then stale OAM, during these
-       three LCD intervals. Display the finished room in those same slots. */
-    vsync(); vsync(); vsync();
-    dark_entry=0;
-}
-
-static void checkpoint(void) {
-    save_vecna(vecna_room,vecna_progress,vecna_stop);
-}
-
-static void enter(uint8_t room, uint8_t x) {
-    uint8_t previous=vecna_room;
-    vecna_room=room; vecna_x=x; vecna_y=room==VECNA_LADDER?(previous==VECNA_MINE?116:28):floor_at(x);
-    mind_face=previous>room;
-    hint_level=walk=0;
-    switch (room) {
-    case VECNA_CAVE: vecna_holly_x=56; break;
-    case VECNA_SCHOOL: vecna_holly_x=(vecna_progress&VECNA_DOOR_HELD)?32:59; break;
-    case VECNA_PLAYGROUND: vecna_holly_x=(vecna_progress&VECNA_WHEEL_HELD)?45:32; break;
-    case VECNA_RIM: vecna_holly_x=(vecna_progress&VECNA_SHAFT_OPEN)?109:54; break;
-    case VECNA_LADDER: vecna_holly_x=83; break;
-    default: vecna_holly_x=24; break;
-    }
-    checkpoint();
-    if (dark_entry==2) match_cave_entry();
-    else {
-        show_room(); partner_goal();
-        /* render chooses the approved rail-side pull/hang pose,
-           even on the very first fully presented ladder image. */
-        render(0); reveal(1);
-    }
-}
-
-static void hint(void) {
-    if (!at_holly() || vecna_room==VECNA_LADDER) return;
-    if (vecna_room==VECNA_SCHOOL && !(vecna_progress&VECNA_DOOR_HELD)) {
-        vecna_progress|=VECNA_DOOR_HELD;
-        swap(VECNA_SCHOOL,room_cel());
-        checkpoint();
-        feedback(135,"I'LL HOLD THE DOOR.","LOOK AT THAT LINTEL.");
-        return;
-    }
-    if (vecna_room==VECNA_PLAYGROUND && !(vecna_progress&VECNA_WHEEL_HELD)) {
-        vecna_progress|=VECNA_WHEEL_HELD;
-        checkpoint();
-        feedback(135,"IT HAS FOUR STOPS.","I'LL HOLD THE BRAKE.");
-        return;
-    }
-    static const char *const hints[VECNA_ROOM_COUNT][4]={
-        {"HOLLY: LET'S GET OUT","SEE THAT ROCK TOOTH?","HENRY'S SPYGLASS","HAS THAT SAME TOOTH."},
-        {"THE LINTEL IS CUT","LIKE OUR DOORFRAME.","TRY THE CLASSROOM.","I'LL KEEP HOLDING."},
-        {"SEE THE STEPS IN","THE TOP OF THE GATE?","TURN IT ONE STOP.","LOOK FROM THE SWING."},
-        {"SAME TOOTH AS","THE STONE INSIDE.","FIND A LEDGE THAT","SHOWS BOTH SIDES."},
-        {"","","",""},
-        {"THE TRACK STOPS.","THERE'S A WALL HERE.","CHECK THE BOULDERS.","I'LL WAIT HERE."},
-    };
-    uint8_t offset=hint_level?2:0;
-    feedback(155,hints[vecna_room][offset],hints[vecna_room][offset+1]);
-    hint_level^=1;
-    optional_speech=1;spoken_at=actionable();
-}
-
-static void look(uint8_t plate, uint8_t cel) {
-    vecna_view=plate;
-    view_spot=cel;
-    vecna_feedback=locked=0;
-    open_plate(plate,cel);
-    instructions();
-    vsync();
-    reveal(0);
-}
-
-static void leave_view(void) {
-    show_room();
-    render(0); reveal(1);
-}
-
-static void open_shaft(void) {
-    vecna_view=0;
-    open_plate(VECNA_RIM,0);
-
-    feedback(30,"THE GROUND MOVES","STAND BACK");
-    for (uint8_t frame=0;frame<27;++frame) {
-        if (frame==4 || frame==11 || frame==20) {
-            swap(VECNA_RIM,frame==4?1:frame==11?2:3);
-            grit(0x46,0x83);
+static void pivot(void){
+    uint8_t previous=flat();
+    /* Both operators stand on rock while the crossbar swings. */
+    if(!wheel_down() && partner_y==UPPER && vecna_holly_x>PIN-6){
+        while(vecna_holly_x>PIN-10){
+            --vecna_holly_x;partner_left=1;partner_pose=holly_walk_pose(vecna_holly_x);
+            DISABLE_OAM_DMA;partner();draw_max(32,vecna_x,vecna_y,0);
         }
-        SCY_REG=(frame&2) && frame<20;
-        render(0);
-        if (!frame) reveal(1);
+        reset_tail(vecna_holly_x);
     }
-    SCY_REG=0;
-    vecna_feedback=0;
-    feedback(120,"THE MINE SHAFT","A WAY THROUGH.");
-    chime(7);
-}
-
-static void confirm_view(uint8_t flag, uint8_t cel) {
-    if (vecna_progress&flag) { leave_view(); return; }
-    swap(vecna_view,cel);
-    vecna_progress|=flag;
-    checkpoint();
-    chime(7);
-    locked=40;
-    feedback(40,"THE EDGES MATCH",vecna_view==SPYGLASS?"HENRY'S MEMORY OPENS":" ");
-}
-
-static void check_view(void) {
-    switch (vecna_view) {
-    case SPYGLASS:
-        if (vecna_cel>=3 && vecna_cel<=5) confirm_view(VECNA_CAVE_OPEN,4);
-        else feedback(135,"THE TOOTH IS APART",vecna_cel<3?"AIM A LITTLE RIGHT":"AIM A LITTLE LEFT");
-        break;
-    case DOOR_VIEW:
-        if (!view_spot) feedback(135,"THE LINTEL IS LEFT","TRY ACROSS THE HALL");
-        else if (!(vecna_progress&VECNA_DOOR_HELD))
-            feedback(135,"THE DOOR SWINGS","B  ASK HOLLY FIRST");
-        else confirm_view(VECNA_SCHOOL_OPEN,2);
-        break;
-    case WHEEL_VIEW:
-        if (vecna_stop==WHEEL_MATCH) confirm_view(VECNA_WHEEL_OPEN,4);
-        else feedback(135,vecna_stop<WHEEL_MATCH?"RAIL LEFT OF GATE":"RAIL RIGHT OF GATE",
-                      vecna_stop<WHEEL_MATCH?"TURN THE WHEEL":"NEXT STOP WRAPS");
-        break;
-    case RIM_VIEW:
-        if (view_spot==1) confirm_view(VECNA_SHAFT_OPEN,3);
-        else if (!view_spot) feedback(135,"THE TOOTH SITS LOW","TRY HIGHER GROUND");
-        else feedback(135,"SHOULDER OUT OF VIEW","TRY THE LOWER SHELF");
-        break;
+    for(uint8_t stage=1;stage<=3;++stage){
+        uint8_t angle=previous?stage:3-stage;
+        for(uint8_t y=8;y<14;++y)for(uint8_t x=7;x<=12;++x)tile(x,y,angle);
+        puzzle_flush(); draw(0);vsync();
     }
+    vecna_progress^=hinge();checkpoint(wheel_down()?FOOT_PORT:TOP_NEAR);
+    grit(0x45,0x82);say(1);
 }
-
-static void use_view(uint8_t hit) {
-    if (locked) {
-        if (--locked==0) {
-            if (vecna_view==RIM_VIEW) open_shaft();
-            else leave_view();
-        }
-        return;
-    }
-    if (hit&J_B) { leave_view(); return; }
-    if (vecna_view==SPYGLASS) {
-        uint8_t cel=vecna_cel;
-        if ((hit&J_LEFT) && cel) --cel;
-        if ((hit&J_RIGHT) && cel<7) ++cel;
-        if (cel!=vecna_cel) {
-            vecna_feedback=0;
-            swap(SPYGLASS,cel);
-            instructions();
-        }
-    }
-    if (hit&(J_A|J_UP)) check_view();
-}
-
-static void turn_wheel(void) {
-    if (!(vecna_progress&VECNA_WHEEL_HELD)) {
-        feedback(145,"IT ROLLS BACK","ASK HOLLY TO HOLD IT");
-        return;
-    }
-    // The brake releases for one detent. Holly braces again at the new stop.
-    holly_pose=H_IDLE;
-    render(34);
-    vecna_stop=(vecna_stop+1)&3;
-    swap(VECNA_PLAYGROUND,vecna_stop);
-    checkpoint();
-    grit(0x43,0x72);
-    feedback(95,"THE BRAKE CATCHES","CHECK THE VIEW");
-}
-
-static uint8_t interact(void) {
-    switch (vecna_room) {
-    case VECNA_CAVE:
-        if (near(75,11)) look(SPYGLASS,(vecna_progress&VECNA_CAVE_OPEN)?4:0);
-        else if (near(133,12) && (vecna_progress&VECNA_CAVE_OPEN)) enter(VECNA_SCHOOL,21);
-        break;
-    case VECNA_SCHOOL:
-        if (vecna_x<12) enter(VECNA_CAVE,128);
-        else if (near(19,8)) look(DOOR_VIEW,1);
-        else if (near(99,11)) look(DOOR_VIEW,0);
-        else if (near(138,11) && (vecna_progress&VECNA_SCHOOL_OPEN)) enter(VECNA_PLAYGROUND,24);
-        break;
-    case VECNA_PLAYGROUND:
-        if (vecna_x<12) enter(VECNA_SCHOOL,138);
-        else if (near(77,13)) {
-            if (vecna_progress&VECNA_WHEEL_OPEN) enter(VECNA_RIM,22);
-            else turn_wheel();
-        } else if (near(131,12)) look(WHEEL_VIEW,vecna_stop);
-        break;
-    case VECNA_RIM:
-        if (vecna_x<12) enter(VECNA_PLAYGROUND,77);
-        else if (near(99,11) && (vecna_progress&VECNA_SHAFT_OPEN)) enter(VECNA_LADDER,76);
-        else if (overlook()) look(RIM_VIEW,overlook()-1);
-        break;
-    case VECNA_LADDER:
-        if (vecna_y==28) enter(VECNA_RIM,99);
-        break;
-    case VECNA_MINE:
-        if (vecna_x<27) enter(VECNA_LADDER,76);
-        else if (near(130,11)) return 1;
-        break;
-    }
-    return 0;
-}
-
-static void stage_threshold(void) {
-    vecna_x=SHAFT_THRESHOLD; vecna_y=FOOT;
-    vecna_holly_x=100; holly_y=FOOT; holly_pose=H_IDLE; holly_left=0;
-    mind_face=0;
-    render(32);
-}
-
 void vecna_draw_threshold(void) BANKED {
-    chapter_state=12;
-    vecna_room=VECNA_MINE; dark_entry=1;
-    show_room();
-    stage_threshold(); reveal(1);
+    chapter_state=12;vecna_room=DEEP_SHAFT;vecna_x=123;vecna_y=LOWER;
+    mind_face=0;climbing=0;reset_tail(102);background();say(1);draw(0);puzzle_show(1);
 }
-
-static uint8_t leave_shaft(void) {
-    save_track_clear(VECNA_TRACK);
-    stage_threshold();
-    return VECNA_THRESHOLD;
-}
-
 uint8_t vecna_play(uint8_t resume) BANKED {
-    dark_entry=chapter_state==11 ? 2 : 1;
-    chapter_state=12; silence();
-    const SaveGame *saved=&saves[active_slot];
-    uint8_t room=resume?saved->vecna_room:VECNA_CAVE;
-    vecna_progress=resume?saved->vecna_progress:0;
-    vecna_stop=resume?saved->vecna_stop:0;
-    vecna_room=room;
-    paused=locked=0;
-    enter(room,spawns[room]);
-    last_keys=joypad();
-    for (;;) {
-        uint8_t keys=joypad(),hit=keys&~last_keys;
-        last_keys=keys;
-        if (paused) {
-            if (hit&J_START) {
-                paused=0;
-                if(vecna_feedback) say(paused_top,paused_bottom);
-                else instructions();
+    chapter_state=12;silence();const SaveGame *s=saves+active_slot;
+    uint8_t room=resume?s->vecna_room:PIT_MOUTH,port=resume?s->vecna_stop:TOP_NEAR;
+    vecna_progress=resume?s->vecna_progress:0;
+    if(room>=MINE_ROOMS||port>FOOT_PORT){room=PIT_MOUTH;port=TOP_NEAR;vecna_progress=0;}
+    enter(room,port);
+    for(;;){
+        uint8_t k=joypad(),e=k&~last_keys;last_keys=k;
+        if(e&J_START){
+            line(0,"START  RESUME");line(1,"B  BACK TO TITLE");
+            do{vsync();k=joypad();e=k&~last_keys;last_keys=k;}while(!(e&(J_START|J_B)));
+            if(e&J_B)return VECNA_TITLE;
+            say(1);continue;
+        }
+        if((e&J_A)&&at_wheel()){pivot();continue;}
+        if((climbing||rung()) && (((k&J_DOWN)&&vecna_y<LOWER)||((k&J_UP)&&vecna_y>UPPER))){
+            vecna_x=PIN;vecna_y+=(k&J_DOWN)?1:-1;climbing=1;mind_face=0;
+            draw(1);
+            if(vecna_y==UPPER||vecna_y==LOWER){
+                climbing=0;checkpoint(vecna_y==UPPER?TOP_NEAR:FOOT_PORT);
             }
-            else if (hit&J_B) return VECNA_TITLE;
-            vsync();
             continue;
         }
-        if (hit&J_START) {
-            paused=1;
-            paused_top=message_top;paused_bottom=message_bottom;
-            say("START  RESUME",!dev_mode && active_slot<SAVE_SLOTS && saves[active_slot].cleared==VECNA_TRACK-1
-                ?"B TITLE / KEEP SAVE":"B BACK TO TITLE");
-            vsync();
-            continue;
-        }
-        if (vecna_feedback && !--vecna_feedback) instructions();
-        if (vecna_view) { use_view(hit); vsync(); continue; }
-        if ((hit&J_B) && at_holly()) hint();
-        if (hit&(J_A|(vecna_room==VECNA_LADDER?0:J_UP))) {
-            uint8_t room_from=vecna_room;
-            if (interact()) return leave_shaft();
-            if (vecna_view || room_from!=vecna_room) continue;
-        }
-        if (vecna_room==VECNA_LADDER) {
-            if (keys&J_DOWN) ++vecna_y;
-            else if ((keys&J_UP) && vecna_y>28) --vecna_y;
-            if (vecna_y>=120) { enter(VECNA_MINE,41); continue; }
-            partner_goal();
-            render(0);
-            continue;
-        }
-        uint8_t moving=0;
-        if ((keys&J_LEFT) && vecna_x>8) { --vecna_x; mind_face=1; moving=1; }
-        else if ((keys&J_RIGHT) && vecna_x<151) { ++vecna_x; mind_face=0; moving=1; }
-        if (vecna_room == VECNA_MINE && vecna_x >= SHAFT_THRESHOLD)
-            return leave_shaft();
-        vecna_y=floor_at(vecna_x);
-        partner_goal();
-        if (moving) {
-            ++walk;
-            if(vecna_feedback && optional_speech) {
-                uint8_t fixture=actionable();
-                if(fixture && fixture!=spoken_at) vecna_feedback=0;
+        uint8_t moved=0;
+        if(!climbing&&(k&(J_LEFT|J_RIGHT))){
+            int8_t dx=k&J_RIGHT?1:-1;uint8_t nx=vecna_x+dx;mind_face=dx<0;
+            if(dx<0&&nx<=6&&vecna_room!=PIT_MOUTH && (!hinge()||vecna_y==UPPER)){
+                cross(TOP_NEAR);continue;
+            }
+            if(dx>0&&nx>=153 && vecna_room!=DEEP_SHAFT){
+                cross(hinge()&&vecna_y==LOWER?FOOT_PORT:TOP_FAR);continue;
+            }
+            uint8_t blocked=nx<6||nx>153;
+            if(hinge()||vecna_room==DEEP_SHAFT){
+                if(vecna_y==UPPER&&(!flat()||vecna_room==DEEP_SHAFT)&&nx>PIN+2&&nx<FAR_LIP+2)blocked=1;
+                if(vecna_y==LOWER&&nx<PIN-4)blocked=1;
+            }
+            if(!blocked){
+                vecna_x=nx;moved=1;
+                if(hinge()&&vecna_y==UPPER&&flat() && (nx==PIN||nx==FAR_LIP+6))checkpoint(nx==PIN?TOP_NEAR:TOP_FAR);
+                if(vecna_room==DEEP_SHAFT&&vecna_y==LOWER&&nx>=123){
+                    draw(1);save_track_clear(VECNA_TRACK);return VECNA_THRESHOLD;
+                }
             }
         }
-        render(moving?4+((walk>>2)&7):0);
+        draw(moved);
     }
 }

@@ -4,7 +4,7 @@
 #include "tape.h"
 #include <string.h>
 
-extern const uint8_t pig_obj_tiles[], pig_obj_count;
+extern const uint8_t pig_obj_tiles[], pig_obj_count, pig_stand_count;
 extern const uint16_t pig_obj_colors[], pig_cameo_inks[];
 extern const uint8_t pig_cameo_tiles[],pig_cameo_count;
 extern const uint8_t *const pig_cameos[];
@@ -86,7 +86,7 @@ void pig_load(void) BANKED {
     load_colors_and_tiles(scene);
     set_sprite_palette(0,8,pig_room==FIRST_RUN?pal:pig_obj_colors);
     VBK_REG=0;
-    if(pig_room!=FIRST_RUN)set_sprite_data(64,pig_health==RECAP_NO_HEARTS?10:pig_obj_count,pig_obj_tiles);
+    if(pig_room!=FIRST_RUN)set_sprite_data(64,pig_health==RECAP_NO_HEARTS?pig_stand_count:pig_obj_count,pig_obj_tiles);
     if(pig_room==BALLROOM){
         set_sprite_palette(DEMO_INK,2,pig_cameo_inks);
         set_sprite_palette(MAX_INK,1,pig_cameo_inks+8);
@@ -146,9 +146,9 @@ static void window_text(void) {
     if(pig_dirty&2)line(1,pig_lines[1]);
     if(pig_dirty&4)line(2,pig_lines[2]);
     if(pig_room!=FIRST_RUN && pig_health!=RECAP_NO_HEARTS && ((pig_dirty&1) || last_health!=pig_health)){
-        uint8_t hearts[5];
-        for(uint8_t i=0;i<5;++i)hearts[i]=i<pig_health?206:205;
-        VBK_REG=0;set_win_tiles(15,0,5,1,hearts);
+        uint8_t hearts[3];
+        for(uint8_t i=0;i<3;++i)hearts[i]=i<pig_health?206:205;
+        VBK_REG=0;set_win_tiles(17,0,3,1,hearts);
         last_health=pig_health;
     }
     pig_dirty=0;
@@ -208,7 +208,7 @@ static void object(int16_t x, int16_t y, uint8_t tile, uint8_t prop) {
     if((uint16_t)(x+7)>=167 || (uint16_t)(y+7)>=127 || object_slot>=40)return;
     /* Partial OBJs are counted across their full 8 lines: an intersection on
        padded scanlines is necessarily also present at edge row 0 or 119. */
-    if(!pig_outro && !reserve_lines((uint8_t)(y+7)))return;
+    if(!reserve_lines((uint8_t)(y+7)))return;
     OAM_item_t *part=&shadow_OAM[object_slot++];
     part->x=x+8;part->y=y+16;part->tile=tile;part->prop=prop;
 }
@@ -237,49 +237,39 @@ static void cameo(uint8_t pose,uint8_t world,uint8_t feet) {
 static void actors(void) {
     uint8_t face=pig_left?S_FLIPX:0;
     uint8_t blink=pig_invincible>12 && (pig_invincible&4);
-    art(pig_pose,pig_x,pig_y,(blink?MAX_INK:ELEVEN_INK)|face,0);
+    art(pig_pose,pig_x,pig_y,(blink?ITEM_INK:ELEVEN_INK)|face,0);
     /* The player is always first; keep the suspended face intact before
        the remaining arena budget goes to projectiles and hit sparks. */
     if(pig_room==BALLROOM)cameo(0,124,88);
     if(pig_fx_ticks) {
-        int16_t x=pig_x+(pig_left?-20:20);
+        int16_t x=pig_x+(pig_left?-13:13);
         if(pig_fx==SWISH)art(SWISH,x,pig_y-9,PSYCHIC_INK|face,2);
         else art(pig_fx,x,pig_y-12,pig_fx==CRACK?HAZARD_INK:PSYCHIC_INK,1);
-    }
-    if(pig_focus && pig_held==255)art(AURA,pig_x+(pig_left?-10:10),pig_y-12,PSYCHIC_INK|face,1);
-    for(uint8_t i=0;i<OBJECT_LIMIT;++i) {
-        const PigObject *o=pig_objects+i;
-        if(!o->state)continue;
-        art(o->chair?CHAIR:DEBRIS,o->x,o->y+4,o->state==HOSTILE?HAZARD_INK:ITEM_INK,1);
-        if(o->state==LOOSE || o->state==HOSTILE)
-            art(RUNE,o->x,o->y-7,PSYCHIC_INK,1);
-        else if(o->state==HELD){
-            art(AURA,o->x-8,o->y+4,PSYCHIC_INK,1);
-            art(AURA,o->x+8,o->y+4,PSYCHIC_INK|S_FLIPX,1);
-        }else art(GLINT,o->x-o->vx*2,o->y+3,PSYCHIC_INK,1);
     }
     for(uint8_t i=0;i<ENEMY_LIMIT;++i) {
         const PigEnemy *a=pig_enemies+i;
         if(!a->hp && !a->timer)continue;
-        if(!a->hp) {art(CRACK,a->x,a->y-11,HAZARD_INK,1);continue;}
-        uint8_t pose,ink=DEMO_INK;
-        if(a->kind==CASTER) pose=a->action==WINDUP?CASTER_TELL:a->action==ATTACK?CASTER_CAST:a->action>=RECOVER?CASTER_REST:CASTER_STAND;
-        else {
-            pose=a->action==WINDUP?2:a->action==ATTACK?3:a->action>=RECOVER?4:(pig_beat>>3)&1;
-            pose+=a->kind==GUARD?GUARD_STAND:SMALL_STAND;
-            if(a->kind==GUARD)ink=GUARD_INK;
+        if(a->action==DORMANT){art(DOOR_EYES,a->x,105,DEMO_INK,1);continue;}
+        uint8_t pose,ink=a->kind==GUARD?GUARD_INK:DEMO_INK;
+        if(!a->hp){
+            art(a->kind==GUARD?GUARD_REST:SMALL_REST,a->x,a->y,ink|(a->left?S_FLIPX:0),0);
+            if(a->timer>8)art(CRACK,a->x,a->y-12,PSYCHIC_INK,1);
+            continue;
         }
+        pose=a->action==WINDUP || a->action==CLING?2:a->action==ATTACK?3:
+             a->action==RECOVER?4:(pig_beat>>3)&1;
+        pose+=a->kind==GUARD?GUARD_STAND:SMALL_STAND;
         uint8_t flip=a->left?S_FLIPX:0;
-        art(pose,a->x,a->y,(a->flash && (a->flash&2)?HAZARD_INK:ink)|flip,0);
+        art(pose,a->x,a->action==CLING?108:a->action==EMERGE?a->y-(a->timer>>3):a->y,(a->flash && (a->flash&2)?HAZARD_INK:ink)|flip,0);
         if(a->action==WINDUP)
-            art(a->kind==CASTER?RUNE:CLAW,a->x,a->y-29,a->kind==CASTER?PSYCHIC_INK:HAZARD_INK,1);
+            art(CLAW,a->x,a->y-(a->kind==GUARD?30:21),HAZARD_INK,1);
         if(a->flash>7)art(CRACK,a->x,a->y-15,PSYCHIC_INK,1);
         else if(a->action==RECOVER)art(STAR,a->x,a->y-26,PSYCHIC_INK,1);
     }
     if(pig_barrier){
-        for(uint8_t i=0;i<5;++i)art(VINE,pig_barrier_x+(i&1?2:-1),120-i*7,HAZARD_INK|(i&1?S_FLIPX:0),1);
+        art(PUSHBAR,pig_barrier_x-9,114,ITEM_INK,2);
+        art(PUSHBAR,pig_barrier_x+7,114,ITEM_INK,2);
     }
-    if(pig_room==HALL && pig_shortcut)art(STAR,209,86,PSYCHIC_INK,1);
 }
 
 static void ballroom_cast(void) {
@@ -297,6 +287,10 @@ static void ballroom_cast(void) {
         uint8_t feet=t<RELEASE_LAND?88+t:120;
         uint8_t run=t>=RELEASE_RUN?t-(RELEASE_RUN-1):0;
         if(run<58)cameo(run?2+((run>>2)&1):1,124+run,feet);
+        if(t<15 && pig_health!=RECAP_NO_HEARTS){
+            art(VECNA_HURT,112+2*t,118,VECNA_INK,0);
+            if(t<8)art(CRACK,110+t,98,PSYCHIC_INK,1);
+        }
         return;
     }
     if(pig_boss_phase<1)art(BINDING,117,68,HAZARD_INK,1);
@@ -306,14 +300,12 @@ static void ballroom_cast(void) {
         art(CRACK,123,76,PSYCHIC_INK,1);
         art(GLINT,136,67,HAZARD_INK,1);
     }
-    if(pig_boss_action==SWEEP_TELL) {
-        for(uint8_t x=15;x<109;x+=16)
-            art(CLAW,x,119,HAZARD_INK,1);
+    if(pig_boss_action==SWEEP_TELL){
+        art(CLAW,104,117,HAZARD_INK,1);
+        if(pig_boss_ticks<20)art(CLAW,99,118,HAZARD_INK,1);
     }else if(pig_boss_action==SWEEP){
-        for(uint8_t i=0;i<3;++i)art(SPIKES,pig_sweep_x+i*8,119,HAZARD_INK,1);
-    }else if(pig_boss_action==CHAIR_TELL){
-        art(CHAIR,99,88+(pig_boss_ticks>>2),HAZARD_INK,1);
-        art(RUNE,99,78+(pig_boss_ticks>>2),PSYCHIC_INK,1);
+        art(SPIKES,pig_sweep_x,120,HAZARD_INK,1);
+        art(SPIKES,pig_sweep_x+6,120,HAZARD_INK|S_FLIPX,1);
     }else if(pig_boss_action==BOSS_OPEN){
         art(STAR,110,86,PSYCHIC_INK,1);
     }

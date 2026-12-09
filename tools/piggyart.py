@@ -112,17 +112,21 @@ def scene(i, kind, name, width, masters):
 
 def sprites():
     image,_ = next(frames(ART/'Characters and powers.aseprite'))
+    fighters,_ = next(frames(ART/'School fighters.aseprite'))
     patterns = {}
     parts = []
     # Cel order matches Piggy Back's pose enum. Transparent OAM pieces are omitted.
-    inks = [0]*8+[1]*9+[2]*5+[3]*6+[4]*2+[7,7,5,5,5,6,5,6,6,6,6,6,4]
+    inks = [0]*8+[1]*9+[2]*5+[3]*6+[4]*2+[7,7,5,5,5,6,5,6,6,6,6,6,4,7,1]
     for i,ink in enumerate(inks):
         ox,oy = 24*(i%8),32*(i//8)
         colors = [(0,0,0,0)] + [tuple(bytes.fromhex(v[1:]))+(255,) for v in SPRITE_INKS[ink]]
         pose = []
+        if i in (6,13,14,15,16,24,30,31,32,40,41):
+            parts.append([0]);continue
+        sheet = fighters if i < 28 or i >= 43 else image
         for y in range(0,32,8):
             for x in range(0,24,8):
-                pixels = [colors.index(v) for v in image.crop((ox+x,oy+y,ox+x+8,oy+y+8)).getdata()]
+                pixels = [colors.index(v) for v in sheet.crop((ox+x,oy+y,ox+x+8,oy+y+8)).getdata()]
                 if not any(pixels):
                     continue
                 key = tile(pixels)
@@ -130,7 +134,10 @@ def sprites():
                 pose += [x,y,64+idx]
         parts.append([len(pose)//3, *pose])
     assert len(patterns)<=192,len(patterns)
-    return [v for pattern in patterns for v in pattern],parts,[bgr(c) for p in SPRITE_INKS for c in
+    inks=list(SPRITE_INKS)
+    inks[:4]=[('#262035','#e57475','#ffedbd'),('#182935','#47796f','#fdcf91'),
+              ('#241a36','#946986','#ffdf9f'),('#281a32','#b05560','#ffc1a6')]
+    return [v for pattern in patterns for v in pattern],parts,[bgr(c) for p in inks for c in
               [(0,0,0),*[tuple(bytes.fromhex(v[1:])) for v in p]]]
 
 
@@ -153,7 +160,8 @@ def main():
     content+=data('pig_cameo_inks',[v for pal in cameo.COLORS for v in [0,*[bgr(bytes.fromhex(c)) for c in pal]]],'uint16_t')
     tiles,parts,colors=sprites()
     cameo.check_release(poses,parts[0])
-    assert set(parts[0][3::3])==set(range(64,74)), "recap's standing Eleven occupies the first ten source OBJ tiles"
+    standing=len(set(parts[0][3::3]))
+    content+=f'const uint8_t pig_stand_count={standing};\n'
     content += data('pig_obj_colors',colors,'uint16_t') + data('pig_obj_tiles',tiles)
     for i,p in enumerate(parts):
         content += data(f'pig_pose_{i}',p)

@@ -1,0 +1,205 @@
+"""Drive the two authored courses through the actual cartridge using joypad inputs.
+
+Reads movement state for timing and validation. All setup goes through the title
+and its RAM-only track selector. ROM and SRAM live in a temporary directory.
+"""
+import argparse
+import json
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+from openingplay import FPS, Run
+
+ROOT=Path(__file__).resolve().parents[1]
+CHASING,RETRY,CLEAR,STORY=2,3,5,6
+NONE=255
+def get_rocks(final=False):
+    name='last' if final else 'first'
+    text=(ROOT/'src/storm_courses.h').read_text()
+    def parse(suffix):
+        rows=re.search(rf'{name}_{suffix}\[\] = \{{(.*?)\n\}};',text,re.S)[1]
+        return [(int(x),int(w),int(y),k,int(p)) for x,w,y,k,p in
+                re.findall(r'\{(\d+),(\d+),(\d+),(\w+),(\d+)\}',rows)]
+    return parse('steps'),parse('shelves')
+
+def boot(run,track,easy=False):
+    run.title()
+    run.step(4,'select','start');run.step(6)
+    run.page(8,0)
+    if easy:run.press("right")
+    for _ in range(track-1):run.press('down')
+    run.press('a')
+    for _ in range(350):
+        if run.byte('run_state')==CHASING and run.byte('chapter_state') in (10,13):
+            run.step(2);return
+        run.step(1)
+    raise AssertionError(('chapter did not start',track))
+
+def drive(run,final,*,capture=None,alternate=False,stop_on=None):
+    main,extra=get_rocks(final)
+    capture=Path(capture) if capture else None
+    if capture:capture.mkdir(parents=True,exist_ok=True)
+    start=run.g.frame_count
+    last=None
+    landings=[]
+    snap=set()
+    target=None
+    lower_for=({8:64,11:66,28:68} if final else {3:64,15:65}) if alternate else {}
+    def geom(i,t):
+        x,w,y,kind,p=extra[i-64] if i>=64 else main[i]
+        if kind=='MOVER':
+            v=(p+t)&63;x+=(v if v<32 else 63-v)-16
+        return x,w,y
+    def dest(i):
+        if i in lower_for:return lower_for[i]
+        if i>=64:
+            if final:return {64:65,65:10,66:67,67:13,68:69,69:70,70:31}[i]
+            return {64:4,65:17}[i]
+        return i+1
+    held=0
+    for _ in range(18000):
+        state=run.byte('run_state')
+        x=run.word('run_x')
+        if state==CLEAR:
+            assert run.byte('run_support')==len(main)-1
+            if capture:run.g.screen.image.save(capture/f'{6 if final else 4}-finish.png')
+            return {'frames':run.g.frame_count-start,'seconds':round((run.g.frame_count-start)/FPS,2),
+                    'landings':landings+[len(main)-1],'peak_cells':run.byte('mind_map_peak')}
+        if state==RETRY:
+            raise AssertionError(('unplanned retry',final,alternate,x,run.byte('run_fail'),landings[-5:],target))
+        assert state==CHASING,state
+        support=run.byte('run_support')
+        t=run.byte('run_phase')
+        buttons={'right'}
+        if support!=NONE:
+            if stop_on is not None and support==stop_on:return
+            if last!=support:landings.append(support)
+            last=support
+            if support==len(main)-1:run.step(1);continue
+            target=dest(support)
+            l,w,y=geom(support,t)
+            _,dw,dy=geom(target,t)
+            approach=l+w-x
+            # Step off the upper edge to reach the shelves below it.
+            drop=(support in lower_for)
+            if drop:
+                held=0
+            elif approach<=7 and 'a' not in run.held:
+                # Select an arc by looking 15..50 movement updates ahead, and
+                # aim for the centre of short platforms. This is an input policy,
+                # never a write to emulator RAM.
+                speed=1.5 if final else 1.25
+                best=None
+                for hold in range(2,50):
+                    yy,v=y*16,-48
+                    for step in range(1,58):
+                        prev=yy
+                        if step>hold and step>3 and v<-12:v=-12
+                        yy+=v
+                        if v>=0 and prev<=dy*16<=yy:break
+                        v+=2
+                    else:
+                        continue
+                    tx,tw,_=geom(target,t+step)
+                    end=x+speed*step
+                    inside=(end>=tx+2 and end<=tx+tw-3)
+                    if inside:
+                        cost=abs(end-(tx+min(14,tw/2)))
+                        if best is None or cost<best[0]:best=(cost,hold)
+                if best:
+                    held=max(best[1],30) if dy<y and dw>=80 else best[1]
+                elif approach<=1:
+                    held=42
+
+        if held>0:buttons.add('a');held-=1
+        if capture and support!=NONE and x>44 and support not in snap and (support in (0,5,9,17,26,34) or support>=64):
+            run.g.screen.image.save(capture/f'{6 if final else 4}-{support}.png');snap.add(support)
+        run.step(1,*buttons)
+    raise AssertionError('course timeout')
+def check_mechanics(run,track,out):
+    main,_=get_rocks(track==6)
+    # Stand on the first shuttle and allow all personal velocity to decay.
+    mover=next(i for i,r in enumerate(main) if r[3]=='MOVER')
+    drive(run,track==6,stop_on=mover)
+    for _ in range(22):run.step(1)
+    offsets=[]
+    for f in range(34):
+        assert run.byte('run_support')==mover,('lost rider',track,mover,f)
+        t=(run.byte('run_phase')+main[mover][4])&63
+        left=main[mover][0]+(t if t<32 else 63-t)-16
+        offsets.append(run.word('run_x')-left)
+        if out and f in (1,12,25):run.g.screen.image.save(out/f'{track}-rider-{f}.png')
+        run.step(1)
+    # A video frame can stop between state writes in a movement update.
+    assert max(offsets)-min(offsets)<=2,('rider slipped',track,offsets)
+    for _ in range(220):
+        if run.byte('run_state')==RETRY:break
+        run.step(1)
+    assert run.byte('run_fail')==2
+    for _ in range(140):
+        run.step(1)
+        if run.byte('run_state')==CHASING:break
+    crack=next(i for i,r in enumerate(main) if r[3]=='CRUMBLE')
+    drive(run,track==6,stop_on=crack)
+    first=run.byte('run_phase')
+    while run.byte('run_support')==crack and (run.byte('run_phase')-first)&255<48:
+        run.step(1)
+    fuse=(run.byte('run_phase')-first)&255
+    assert 34<=fuse<=38,('crumble fuse',track,fuse)
+    for _ in range(90):
+        if run.byte('run_state')==RETRY:break
+        run.step(1)
+    assert run.byte('run_fail')==1
+    print(json.dumps({'track':track,'rider_offsets':[min(offsets),max(offsets)],
+                      'crumble_updates':fuse}),flush=True)
+
+def easy_retry(run,track):
+    stop=28 if track==6 else 24
+    main,_=get_rocks(track==6)
+    drive(run,track==6,stop_on=stop)
+    for _ in range(270):
+        run.step(1)
+        if run.byte('run_state')==RETRY:break
+    assert run.byte('run_state')==RETRY
+    for _ in range(140):
+        run.step(1)
+        if run.byte('run_state')==CHASING:break
+    assert run.word('run_x')==main[stop][0]+12 and run.byte('run_support')==stop
+    print(json.dumps({'track':track,'easy_restart_platform':stop,'x':run.word('run_x')}),flush=True)
+
+def run_checks(rom,out,tracks,alternate=False,mechanics=False,easy=False):
+    symbols={k:int(v,16) for k,v in re.findall(r'^DEF _(\w+) 0x(\w+)',rom.with_suffix('.noi').read_text(),re.M)}
+    for track in tracks:
+        with TemporaryDirectory(prefix='storm-game-') as temp:
+            r=Run(temp,symbols,rom=rom)
+            try:
+                boot(r,track,easy)
+                if mechanics:
+                    check_mechanics(r,track,out);continue
+                if easy:
+                    easy_retry(r,track);continue
+                # Miss the opening jump. Hold still on the second attempt.
+                for reason,keys in [(1,['right']),(2,[])]:
+                    for _ in range(700):
+                        if r.byte('run_state')==RETRY:break
+                        r.step(1,*keys)
+                    assert (r.byte('run_state'),r.byte('run_fail'))==(RETRY,reason)
+                    for _ in range(120):
+                        r.step(1)
+                        if r.byte('run_state')==CHASING:break
+                    assert r.word('run_x')==32 and r.byte('run_support')==0
+                result=drive(r,track==6,capture=out,alternate=alternate)
+                for _ in range(320):
+                    r.step(1,'right')
+                    if out and _==25:r.g.screen.image.save(out/f'{track}-inside-light.png')
+                    if r.byte('run_state')==STORY:break
+                assert r.byte('run_state')==STORY
+                print(json.dumps({'track':track,**result}),flush=True)
+            finally:r.g.stop(save=False)
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('rom',type=Path)
+    p.add_argument('--frames',type=Path);p.add_argument('--track',type=int,action='append',choices=(4,6));p.add_argument('--alternate',action='store_true')
+    p.add_argument('--mechanics',action='store_true');p.add_argument('--easy',action='store_true')
+    a=p.parse_args()
+    if a.frames:a.frames.mkdir(parents=True,exist_ok=True)
+    run_checks(a.rom.resolve(),a.frames,a.track or [4,6],a.alternate,a.mechanics,a.easy)

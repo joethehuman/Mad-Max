@@ -1,786 +1,394 @@
 #pragma bank 111
 #include "first_run.h"
 #include "campaign.h"
-void piggy_release_recap(void) BANKED; /* Narrative renderer, no combat engine. */
 #include "mind.h"
-#include "storm_obj.h"
 #include "tape.h"
+#include "storm_landscape.h"
+#include "storm_tiles.h"
 #include <string.h>
 
-typedef struct { uint16_t x; uint8_t width, kind, path; } Hazard;
-typedef struct { uint16_t start, top, merge, end; } RunFork;
-enum { CRACK, SWEEP, DEBRIS, COLLAPSE, LAST_GAP };
-#include "first_run_course.h"
-#include "final_run_course.h"
-
+void piggy_release_recap(void) BANKED;
 enum { OUTSIDE, SNOW_BALL, CHASING, RETRY, RUN_PAUSE, CLEAR, STORY, TAPE_LEAD };
-enum { NO_MISS, FALL, OVERTAKEN };
-enum { SHARED, UPPER, LOWER };
-enum { RUN_ROWS = 16, STORM_ROWS = 14, ANCHOR = 70, AIR_BUFFER = 6,
-       GAP_MAX = 57 * 32, GAP_RETRY = 55 * 32, GAP_CAUGHT = 8 * 32 };
-static void reveal_course(uint8_t from_gym) NONBANKED;
-enum { ART_BANK = 112, FIRST_MAP_BANK = 113, OBJECT_TILE = 72, EFFECT_SLOT = 32 };
-extern const uint8_t run_patterns[], run_storm[], run_objects[];
-extern const uint16_t run_palettes[];
-extern const uint8_t run_map113[], run_map114[], run_map115[], run_map116[], run_map117[];
-extern const uint8_t final_patterns[], final_storm[], final_map121[], final_map122[];
-extern const uint8_t final_start_tiles[],final_start_attrs[];
-extern const uint16_t final_palettes[];
-
+enum { SOLID, MOVER, CRUMBLE, THRESHOLD };
+enum { FALL=1, OVERTAKEN=2, NONE=255, EXTRA=64 };
+typedef struct { uint16_t x,width; uint8_t y,kind,phase; } Rock;
+#include "storm_courses.h"
+#include "storm_mover.inc"
+#define COUNT(a) (sizeof(a)/sizeof(*a))
 typedef struct {
-    const Hazard *hazards;
-    const uint16_t *checkpoints;
-    const RunFork *forks;
-    const uint8_t *const *maps;
-    uint8_t hazard_count, checkpoint_count, fork_count, map_bank;
-    uint16_t finish;
-} RunCourse;
-#define COUNT(list) (sizeof(list) / sizeof(*(list)))
-
-static const RunFork first_forks[] = {{RUN_FORK, RUN_FORK_TOP, RUN_MERGE, RUN_MERGE_END}};
-static const uint8_t *const first_maps[] = {run_map113, run_map114, run_map115, run_map116, run_map117};
-static const uint8_t *const final_maps[] = {final_map121, final_map122};
-static const RunCourse first_course = {
-    hazards, checkpoints, first_forks, first_maps, COUNT(hazards), COUNT(checkpoints),
-    COUNT(first_forks), FIRST_MAP_BANK, RUN_FINISH
+    const Rock *rocks,*shelves;
+    uint8_t count,extras;
+    uint8_t sectors[5], checkpoints[2];
+} Course;
+static const Course first={first_steps,first_shelves,COUNT(first_steps),COUNT(first_shelves),
+    {0,7,14,21,29},{13,24}};
+static const Course last={last_steps,last_shelves,COUNT(last_steps),COUNT(last_shelves),
+    {0,8,16,25,34},{15,28}};
+static const Course *course;
+uint8_t finale;
+volatile uint8_t run_state,run_fail,run_support,run_step;
+volatile uint16_t run_x,run_gap,run_elapsed;
+uint16_t view_x,left_col;
+static int16_t foot_y;
+static int8_t vx,vy;
+static uint8_t fraction,pressed_age,air,stride,age,checkpoint,front,sector,previous_sector;
+static uint8_t crack_time[COUNT(last_steps)];
+uint8_t run_phase;
+static uint8_t clear_walk,gate_upload;
+static int16_t edge_col;
+static const uint16_t inks[2][8][4]={
+  { /* Twilight over the school: plum clouds, warm brick, cool shadow. */
+    {RGB(10,6,14),RGB(16,9,17),RGB(24,14,17),RGB(30,22,21)},
+    {RGB(7,6,13),RGB(12,10,18),RGB(22,16,23),RGB(30,23,19)},
+    {RGB(6,4,12),RGB(14,4,12),RGB(24,6,13),RGB(30,16,16)},
+    {RGB(5,5,11),RGB(10,10,16),RGB(17,17,22),RGB(30,27,21)},
+    {RGB(5,5,11),RGB(6,15,19),RGB(13,23,25),RGB(25,31,28)},
+    {RGB(5,5,11),RGB(15,10,14),RGB(24,16,14),RGB(31,24,14)},
+    {RGB(6,5,12),RGB(15,12,19),RGB(26,21,20),RGB(31,30,25)},
+    {RGB(4,4,9),RGB(9,7,14),RGB(17,14,21),RGB(31,29,24)}
+  },{
+    /* The cassette return has a hot vermilion sky and black basalt. */
+    {RGB(14,3,6),RGB(21,4,8),RGB(29,9,8),RGB(31,20,13)},
+    {RGB(9,3,8),RGB(15,5,9),RGB(26,10,10),RGB(31,20,14)},
+    {RGB(7,3,9),RGB(17,2,7),RGB(29,6,9),RGB(31,18,12)},
+    {RGB(6,3,8),RGB(13,6,10),RGB(23,12,13),RGB(31,24,19)},
+    {RGB(6,3,8),RGB(7,14,18),RGB(14,23,23),RGB(27,31,27)},
+    {RGB(6,3,8),RGB(16,6,9),RGB(27,12,10),RGB(31,23,12)},
+    {RGB(5,3,8),RGB(12,12,17),RGB(22,23,25),RGB(31,30,26)},
+    {RGB(5,3,8),RGB(13,6,10),RGB(20,10,14),RGB(31,29,24)}
+  }
 };
-static const RunCourse final_course = {
-    final_hazards, final_checkpoints, final_forks, final_maps, COUNT(final_hazards),
-    COUNT(final_checkpoints), COUNT(final_forks), FINAL_MAP_BANK, FINAL_FINISH
+static const char *const places[2][5]={
+    {"SCHOOLYARD","ROOFTOPS","WATER TOWER","THE QUARRY","THE OPENING"},
+    {"MINE MOUTH","BROKEN BRIDGE","CLOCK TOWER","SPLIT RIDGE","HOSPITAL LIGHT"}
 };
-static const RunCourse *course;
-uint8_t finale; /* Read by the bank-111 selector. */
-
-volatile uint8_t run_state, run_path, run_fail, run_stumble, run_hazard;
-volatile uint16_t run_x, run_gap, run_elapsed;
-uint16_t view_x, left_col; /* Renderer camera, shared inside bank 111. */
-static uint16_t score_tick;
-static int16_t storm_col, height, lift;
-static uint8_t checkpoint, subpixel, speed, stride, crouch, air, jump_buffer, clipped, age;
-static uint8_t last_prompt, pending_path;
-static uint16_t storm_colors[2][4];
-/* Only presentation state. Pause dismisses the current recovery row, never the
-   collision or its timer. Only KEEP_MOVING can be temporarily sent to an
-   offscreen window row; more urgent authored lines always get visible row 0. */
-/* Storm scroll uploads at most 1*16 + 3*14 = 58 of 60 queued cells.
-   Borrow the last cell while inside these chapters. Other scenes retain all
-   60 slots; unlike new global WRAM this does not shift the boot/LCD phase. */
-#define STORM_HUD_SCRATCH_OFS 236
-typedef char storm_queue_budget_check[(RUN_ROWS + 3 * STORM_ROWS < PATCH_LIMIT &&
-    (PATCH_LIMIT - 1) * sizeof(MapWrite) == STORM_HUD_SCRATCH_OFS) ? 1 : -1];
-#define HUD_MUTE (_mind_map_writes+STORM_HUD_SCRATCH_OFS)
-#define HUD_SINK (_mind_map_writes+STORM_HUD_SCRATCH_OFS+1)
-
-static void rom_read(uint8_t bank, void *dest, const void *source, uint16_t count) NONBANKED {
-    uint8_t caller = CURRENT_BANK;
-    SWITCH_ROM(bank);
-    memcpy(dest, source, count);
-    SWITCH_ROM(caller);
+static const Rock *rock(uint8_t i){
+    return i&EXTRA?course->shelves+(i-EXTRA):course->rocks+i;
 }
-
-static void load_art(uint8_t cut) NONBANKED {
-    uint8_t caller = CURRENT_BANK;
-    const uint8_t *patterns = finale ? final_patterns : run_patterns;
-    const uint16_t *colors = finale ? final_palettes : run_palettes;
-    uint8_t bank = finale ? FINAL_ART_BANK : ART_BANK;
-    uint8_t upper_tiles = (finale ? FINAL_TILES : RUN_TILES) - 256u;
-    SWITCH_ROM(bank);
-    VBK_REG = 0;
-    if (finale) {
-        tape_copy_tile_block(0x9000, patterns, 128);
-        tape_copy_tile_block(0x8800, patterns + 128u * 16u, 128);
-        VBK_REG = 1;
-        tape_copy_tile_block(0x9000, patterns + 256u * 16u, upper_tiles > 128 ? 128 : upper_tiles);
-        if (upper_tiles > 128) tape_copy_tile_block(0x8800, patterns + 384u * 16u, upper_tiles - 128);
-        VBK_REG = 0;
-    } else {
-        set_bkg_data(0, 128, patterns);
-        set_bkg_data(128, 128, patterns + 128u * 16);
-        VBK_REG = 1;
-        set_bkg_data(0, upper_tiles, patterns + 256u * 16);
-        VBK_REG = 0;
+static int8_t drift(const Rock *r,uint8_t now){
+    uint8_t p=(now+r->phase)&63;
+    return (p<32?p:63-p)-16;
+}
+static uint16_t rock_x(const Rock *r,uint8_t now){
+    return r->x+(r->kind==MOVER?drift(r,now):0);
+}
+static uint8_t gone(uint8_t i){return i<EXTRA && crack_time[i]>=37;}
+static uint16_t cam(void){return run_x>58?run_x-58:0;}
+static void cursor(void){
+    while(front+1<course->count && run_x>=course->rocks[front+1].x)++front;
+    while(front && run_x<course->rocks[front].x)--front;
+    while(sector<4 && front>=course->sectors[sector+1])++sector;
+    while(sector && front<course->sectors[sector])--sector;
+}
+static void caption(const char *s){line(0,s);move_win(7,136);SHOW_WIN;}
+static void status(void){
+    if(front==0)caption("RIGHT RUN  A JUMP");
+    else caption(places[finale][sector]);
+}
+static void enqueue(uint16_t col,uint8_t y,uint8_t tile,uint8_t attr){
+    MapWrite *w=mind_map_writes+mind_map_count++;
+    uint16_t addr=0x9800u+(col&31)+((uint16_t)y<<5);
+    w->lo=addr;w->hi=addr>>8;w->tile=tile;w->attr=attr;
+}
+/* Both the initial fill and scrolling take their geometry from these spans. */
+static void paint_rock(uint8_t *p,const Rock *r,uint16_t col,uint8_t i){
+    uint16_t x=col<<3;
+    if(r->kind==MOVER || gone(i) || x<r->x || x>=r->x+r->width)return;
+    uint8_t y=r->y>>3;
+    uint8_t tile=x==r->x?ROCK_L:x+8==r->x+r->width?ROCK_R:ROCK_TOP;
+    uint8_t ink=3;
+    if(r->kind==CRUMBLE){
+        tile=(col&1)?CRACK_A:CRACK_B;
+        ink=crack_time[i] && (crack_time[i]&4)?2:5;
     }
-    if (!cut) set_bkg_palette(0, 8, colors);
-    memcpy(storm_colors[0], colors + 5 * 4, sizeof(storm_colors[0]));
-    SWITCH_ROM(ART_BANK);
-    set_sprite_data(OBJECT_TILE, 16, run_objects);
-    SWITCH_ROM(caller);
-    memcpy(storm_colors[1], storm_colors[0], sizeof(storm_colors[1]));
-    storm_colors[1][2] = RGB(26, 6, 9);
-    storm_colors[1][3] = RGB(31, 17, 13);
-}
-
-/* In a standalone First Run the recap's signed font occupies VRAM1 $8d00+.
-   The storm's bank-1 unsigned tiles start at $8000 and must not reach it. */
-typedef char recap_preserves_font[(RUN_TILES - 256u <= 208u) ? 1 : -1];
-static void prepare_display(uint8_t cut, uint8_t from_gym) {
-    if (cut) tape_dim_display();
-    else {
-        DISPLAY_OFF;
-        blanks();
-        flags();
-    }
-    SPRITES_8x8;
-    mind_face = mind_map_count = mind_vblank_overrun = mind_map_peak = 0;
-    if(!from_gym)set_sprite_palette(0,8,pal);
-    load_art(cut);
-    /* The gym has already loaded this same bank-1 font and window ink;
-       First Run's bank-1 pattern range ends below it. Load neither twice.
-       Publish the new OBJ colors atomically with the runner below. */
-    if(!from_gym)font_load();
-    SHOW_BKG;
-}
-
-static const RunFork *fork_at(uint16_t x, uint8_t lookahead) {
-    for (uint8_t i = 0; i < course->fork_count; ++i) {
-        const RunFork *fork = course->forks + i;
-        if (x + lookahead >= fork->start && x < fork->end) return fork;
-    }
-    return 0;
-}
-
-static uint8_t floor_at(uint16_t x, uint8_t path) {
-    if (path == SHARED) return 104;
-    const RunFork *fork = fork_at(x, 0);
-    if (!fork) return 104;
-    uint8_t extent = 64;
-    if (x < fork->top) extent = x - fork->start;
-    if (x >= fork->merge) extent = fork->end - x;
-    return path == UPPER ? 104 - ((extent * 3) >> 3) : 104 + (extent >> 2);
-}
-
-static void terrain_column(uint16_t col, uint8_t *pairs) {
-    uint8_t chunk = col / RUN_MAP_CHUNK;
-    uint16_t offset = (col % RUN_MAP_CHUNK) * (RUN_ROWS * 2);
-    rom_read(course->map_bank + chunk, pairs, course->maps[chunk] + offset, RUN_ROWS * 2);
-}
-
-/* The opaque body and two jagged edge columns advance independently of Max.
-   Repainting the small strip at the edge restores the scenery as it falls back. */
-static void paint_column(uint16_t col, uint8_t rows, uint8_t queued) {
-    uint8_t pairs[RUN_ROWS * 2];
-    uint8_t x = col & 31;
-    int16_t dist = storm_col - (int16_t)col;
-    if (rows > STORM_ROWS || dist < 0) terrain_column(col, pairs);
-    if (dist >= 0) {
-        uint8_t storm[STORM_ROWS * 4 + 4];
-        rom_read(finale ? FINAL_ART_BANK : ART_BANK, storm,
-                 finale ? final_storm : run_storm, sizeof(storm));
-        for (uint8_t y = 0; y < STORM_ROWS; ++y) {
-            uint8_t offset = dist >= 2 ? STORM_ROWS * 4 + ((y & 1) << 1) :
-                             (y << 2) + (dist ? 0 : 2);
-            pairs[2 * y] = storm[offset];
-            pairs[2 * y + 1] = storm[offset + 1];
+    else if(r->kind==THRESHOLD){tile=PORTAL_FLOOR;ink=6;}
+    p[2*y]=tile; p[2*y+1]=ink;
+    if(y<16 && r->kind!=CRUMBLE){
+        uint8_t offset=(x-r->x)>>3;
+        uint8_t tail=(r->x+r->width-8-x)>>3;
+        uint8_t edge=offset<tail?offset:tail;
+        uint8_t column=(col+(r->x>>6))&7;
+        if(edge){
+            uint8_t depth=(y<14)?4:(18-y);
+            for(uint8_t row=0;row<depth;++row){
+                p[(y+row)*2]=cliff_cells[row*8+column];p[(y+row)*2+1]=ink;
+            }
+        }else{
+            p[2*y+2]=offset?ROCK_RIGHT_FACE:ROCK_LEFT_FACE;p[2*y+3]=ink;
         }
     }
-    if (queued) {
-        uint16_t address = 0x9800u + x;
-        MapWrite *w = mind_map_writes + mind_map_count;
-        const uint8_t *pixel = pairs;
-        for (uint8_t y = rows; y; --y, address += 32, ++w) {
-            w->lo = address;
-            w->hi = address >> 8;
-            w->tile = *pixel++;
-            w->attr = *pixel++;
+}
+static void rock_overlay(uint8_t *p,uint16_t col){
+    uint8_t lo=front>3?front-3:0;
+    uint16_t right=(col+1)<<3;
+    for(uint8_t i=lo;i<course->count && course->rocks[i].x<right;++i)
+        paint_rock(p,course->rocks+i,col,i);
+    for(uint8_t j=0;j<course->extras;++j)paint_rock(p,course->shelves+j,col,EXTRA+j);
+}
+static void column(uint16_t col,uint8_t queued){
+    uint8_t p[36];
+    uint8_t s=sector;
+    uint16_t x=col<<3;
+    while(s<4 && x>=course->rocks[course->sectors[s+1]].x)++s;
+    while(s && x<course->rocks[course->sectors[s]].x)--s;
+    int16_t door=(int16_t)col-(int16_t)(course->rocks[course->count-1].x>>3)+2;
+    if(finale)storm_last_column(col,s,(door>=0 && door<11)?door:255,p);
+    else storm_first_column(col,s,(door>=0 && door<11)?door:255,p);
+    if(((col+(col>>3))&7)==2){p[32]=SHARD;p[33]=7;}
+    rock_overlay(p,col);
+    for(uint8_t y=0;y<18;++y){
+        if((int16_t)col<=edge_col && y<10){
+            p[2*y]=(int16_t)col==edge_col?STORM_EDGE:STORM_BODY;p[2*y+1]=2;
         }
-        mind_map_count += rows;
-    } else {
-        uint8_t strip[RUN_ROWS];
-        for (uint8_t y = 0; y < rows; ++y) strip[y] = pairs[y * 2 + 1];
-        VBK_REG = 1;
-        set_bkg_tiles(x, 0, 1, rows, strip);
-        for (uint8_t y = 0; y < rows; ++y) strip[y] = pairs[y * 2];
-        VBK_REG = 0;
-        set_bkg_tiles(x, 0, 1, rows, strip);
+        if(queued)enqueue(col,y,p[2*y],p[2*y+1]);
+    }
+    if(!queued){
+        uint8_t slice[18];
+        for(uint8_t y=0;y<18;y++)slice[y]=p[2*y];
+        VBK_REG=0;set_bkg_tiles(col&31,0,1,18,slice);
+        for(uint8_t y=0;y<18;y++)slice[y]=p[2*y+1];
+        VBK_REG=1;set_bkg_tiles(col&31,0,1,18,slice);VBK_REG=0;
     }
 }
-
-static int16_t edge_at(void) {
-    /* In the mine lead-in the storm can be left of world column zero. */
-    int16_t storm_x = (int16_t)run_x - (int16_t)(run_gap >> 5) - 5;
-    int16_t edge = storm_x >> 3;
-    if (run_state == CLEAR) edge -= age >> 1;
-    if (run_state == RETRY && run_fail == OVERTAKEN) edge += age >> 1;
-    return edge;
-}
-
-static uint16_t camera_at(uint16_t x) {
-    return x > ANCHOR + 2 ? x - ANCHOR : 2;
-}
-
-static void scroll(void) {
-    view_x = camera_at(run_x);
-    if (run_state==CLEAR && !finale) {
-        // Let Max drift to the same side and scale as in the recapture shot.
-        // This only moves the camera, never takeoff or collision coordinates.
-        uint8_t pan=age > 43 ? 43 : age;
-        view_x-=pan;
-    }
-    uint16_t next = view_x >> 3;
-    int16_t old = storm_col, target = edge_at();
-    /* 3 edge columns x 14 rows and one incoming x 16 fit the VBlank limit. */
-    if (old < target) ++storm_col;
-    else if (old > target) --storm_col;
-    if (left_col != next) {
-        uint16_t exposed=next<left_col ? next : next+21;
-        left_col = next;
-        paint_column(exposed, RUN_ROWS, 1);
-    }
-    if (old == storm_col) return;
-    int16_t first = (old < storm_col ? old : storm_col) - 1;
-    for (int16_t col = first; col <= first + 2; ++col) {
-        if (col >= (int16_t)left_col && col < (int16_t)(left_col + 21))
-            paint_column(col, STORM_ROWS, 1);
+static uint8_t visible(uint16_t col){return col>=left_col && col<=left_col+21;}
+static void moving_strip(const Rock *r){
+    uint16_t x=r->x+drift(r,run_phase);
+    uint16_t old=r->x+drift(r,run_phase-1);
+    uint16_t start=x>>3,was=old>>3;
+    if(start+5<left_col || start>left_col+21)return;
+    uint8_t y=r->y>>3;
+    const uint8_t *cells=moving_cells+(x&7)*10;
+    for(uint8_t row=0;row<2;++row){
+        if(was!=start){uint16_t stale=was<start?was:was+4;
+            if(visible(stale))enqueue(stale,y+row,VOID_TILE,3);}
+        for(uint8_t j=0;j<5;++j){
+            uint8_t tile=*cells++;
+            if(visible(start+j))enqueue(start+j,y+row,tile,4);
+        }
     }
 }
-
-static void object(uint8_t slot, int16_t x, int16_t y, uint8_t tile, uint8_t palette) {
-    if (x <= -8 || x >= 160 || y <= -8 || y >= 128) return;
-    shadow_OAM[slot].x = x + 8;
-    shadow_OAM[slot].y = y + 16;
-    shadow_OAM[slot].tile = OBJECT_TILE + tile;
-    shadow_OAM[slot].prop = palette;
-}
-
-static uint8_t eligible(const Hazard *h) {
-    return h->path == SHARED || h->path == run_path;
-}
-
-static void tell(const Hazard *h, uint8_t *slot) {
-    int16_t ahead = (int16_t)h->x - (int16_t)run_x;
-    if (!eligible(h) || ahead > 96 || ahead < -(int16_t)(h->width + 5)) return;
-    int16_t x = (int16_t)h->x - (int16_t)view_x;
-    uint8_t floor = floor_at(h->x, h->path);
-    if (h->kind == SWEEP) {
-        x += ahead > 0 ? ahead / 3 : 0;
-        uint8_t parts = (h->width + 7) >> 3;
-        for (uint8_t i = 0; i < parts && *slot < 40; ++i)
-            object((*slot)++, x + i * 8, floor - 25 + (((stride + i * 3) >> 3) & 1),
-                   4 + (i ? (i & 1) + 1 : 0), 6);
-    } else if (h->kind == DEBRIS && *slot <= 36) {
-        uint8_t y = floor - 8;
-        if (ahead >= 0) y -= (uint8_t)ahead * 3 / 4;
-        object((*slot)++, x + 4, floor - 5, 2, 0);
-        object((*slot)++, x + 12, floor - 5, 3, 0);
-        object((*slot)++, x + 2, y - 4, 0, 6);
-        object((*slot)++, x + 10, y - 3, 15, 6);
-    } else if (h->kind != DEBRIS && ahead < 48 && *slot <= 38) {
-        uint8_t drift = ((48 - ahead) + stride) & 15;
-        object((*slot)++, x + 6 + drift, floor + (drift >> 1), 7, 1);
-        object((*slot)++, x + 16 + (drift >> 1), floor + ((drift + 5) & 7), 8, 1);
+static void animated(uint8_t i){
+    const Rock *r=rock(i);
+    if(r->kind==MOVER){moving_strip(r);return;}
+    if(r->kind!=CRUMBLE || !crack_time[i])return;
+    uint8_t t=crack_time[i];
+    if(t!=37 && (t>36 || (t&3)))return;
+    uint8_t width=r->width>>3;
+    for(uint8_t j=0;j<width;++j){
+        uint16_t col=(r->x>>3)+j;
+        if(visible(col))enqueue(col,r->y>>3,t==37?VOID_TILE:(col&1)?CRACK_A:CRACK_B,
+                                t==37?3:(t&4)?2:5);
     }
 }
-
-static const RunFork *effects_fork(uint16_t, uint8_t) NAKED;
-
-static void effects(void) {
-    uint8_t slot = EFFECT_SLOT;
-    int16_t edge = (storm_col + 1) * 8 - (int16_t)view_x;
-    /* The old indexed clear used 800 T. The same hidden slots need only 128 T
-       unrolled. Keep the cold approach at its original phase; on a teaching
-       frame, share time with effects_fork() before the same OAM publication.
-       Direct stores touch only shadow Y, just like DISABLE_OAM_DMA + the loop. */
-    __asm
-        xor a
-        ldh (__shadow_OAM_base),a
-    _hud_enter::
-        ld (#_shadow_OAM+128),a
-        ld (#_shadow_OAM+132),a
-        ld (#_shadow_OAM+136),a
-        ld (#_shadow_OAM+140),a
-        ld (#_shadow_OAM+144),a
-        ld (#_shadow_OAM+148),a
-        ld (#_shadow_OAM+152),a
-        ld (#_shadow_OAM+156),a
-        ld a,(_run_x+1)
-        cp #4
-        jr nc,late_slots$
-        ld a,(_run_stumble)
-        cp #36
-        jr c,cold_slots$
-        nop
-        jr slots_done$
-    late_slots$:
-        .rept 8
-        nop
-        .endm
-        jr slots_done$
-    cold_slots$:
-        ld c,#37
-    cold_slot_delay$:
-        dec c
-        jr nz,cold_slot_delay$
-        nop
-        nop
-    slots_done$:
-    _hud_end::
-    __endasm;
-    if (run_state != CLEAR && run_hazard < course->hazard_count) {
-        tell(course->hazards + run_hazard, &slot);
-        /* Show the landing sweep while Max is still approaching the gap. */
-        if (finale) {
-            for (uint8_t i = run_hazard + 1; i < course->hazard_count; ++i) {
-                const Hazard *next = course->hazards + i;
-                if ((int16_t)next->x - (int16_t)run_x > 96) break;
-                if (next->kind != SWEEP || !eligible(next)) continue;
-                tell(next, &slot);
-                break;
+static void render(void){
+    view_x=cam();
+    uint16_t next=view_x>>3;
+    uint8_t redraw=left_col!=next;
+    uint16_t exposed=next<left_col?next:next+21;
+    left_col=next;
+    int16_t edge=((int16_t)run_x-(int16_t)(run_gap>>4))>>3;
+    if(run_state==CLEAR)edge=edge_col-1;
+    if(redraw)column(exposed,1);
+    uint8_t lo=front>2?front-2:0;
+    for(uint8_t i=lo;i<course->count && course->rocks[i].x<view_x+194;++i)animated(i);
+    for(uint8_t i=0;i<course->extras;++i)if(course->shelves[i].kind==MOVER)animated(EXTRA+i);
+    /* Repaint the edge on alternate ticks. It is well behind any destination. */
+    if(edge!=edge_col && !(run_phase&1) && mind_map_count<=PATCH_LIMIT-20){
+        int16_t old=edge_col;
+        edge_col+=edge>edge_col?1:-1;
+        if(old>=0 && visible(old)){
+            if(old<edge_col){
+                for(uint8_t y=0;y<10;y++)enqueue(old,y,STORM_BODY,2);
+            }else{
+                uint8_t p[36];
+                if(finale)storm_last_column(old,sector,255,p);else storm_first_column(old,sector,255,p);
+                for(uint8_t y=0;y<10;y++)enqueue(old,y,p[2*y],p[2*y+1]);
             }
         }
+        if(edge_col>=0 && visible(edge_col))for(uint8_t y=0;y<10;y++)enqueue(edge_col,y,STORM_EDGE,2);
     }
-    const RunFork *fork = effects_fork(run_x, 55);
-    if (run_state == CHASING && fork && run_x < fork->start && slot <= 38) {
-        uint8_t blocked = finale && fork == final_forks + 1;
-        int16_t split = (int16_t)fork->start + (blocked ? 4 : 25) - (int16_t)view_x;
-        object(slot++, split, 74, 12, 1);
-        if (blocked) {
-            uint8_t drop = (age & 15) >> 1;
-            object(slot++, split + 16, 104 + drop, 0, 6);
-            if (slot < 40) object(slot++, split + 25, 112 + drop, 15, 6);
-        } else object(slot++, split + 8, 108, 13, 1);
+    uint8_t pose=run_support==NONE ? (vy < -10 ? 21 : vy<10 ? 22 : 23)
+                : vx || (clear_walk && clear_walk<20) ? 12+((stride>>2)%7) : ((age>>4)&3);
+    if(run_state==RETRY && run_fail==OVERTAKEN)pose=40;
+    uint8_t feet=foot_y<0?0:(foot_y>>4)>168?168:foot_y>>4;
+    uint8_t shake=run_support<EXTRA && crack_time[run_support] && (crack_time[run_support]&4);
+    draw_max(pose,run_x-view_x+!!shake,feet,view_x);
+}
+static uint8_t coyote;
+static void restart(uint8_t coda){
+    tape_dim_display();
+    DISPLAY_OFF;
+    blanks();flags();SPRITES_8x8;
+    mind_face=mind_map_count=0;
+    front=coda?course->count-1:checkpoint;
+    run_step=front;sector=0;
+    run_x=course->rocks[front].x+(front?12:32);
+    run_support=front;foot_y=(int16_t)course->rocks[front].y<<4;
+    vx=vy=fraction=pressed_age=air=coyote=stride=age=run_phase=clear_walk=0;
+    run_gap=84u*16;run_elapsed=0;run_fail=0;
+    memset(crack_time,0,sizeof(crack_time));
+    cursor();previous_sector=sector;
+    view_x=cam();left_col=view_x>>3;
+    edge_col=((int16_t)run_x-(int16_t)(run_gap>>4))>>3;
+    if(finale)storm_last_tiles();else storm_first_tiles();
+    gate_upload=0;
+    if(finale && sector>=3)while(storm_last_gate_tile(gate_upload++)){}
+    font_load();set_sprite_palette(0,8,pal);set_bkg_palette(0,8,(const uint16_t*)inks[finale]);
+    for(uint8_t i=0;i<22;i++)column(left_col+i,0);
+    SCX_REG=view_x;run_state=coda?CLEAR:CHASING;
+    if(coda)caption(finale?"LUCAS / MAX?":"THE LIGHT IS HERE");else status();
+    SHOW_BKG;DISPLAY_ON;
+    render();SHOW_SPRITES;
+}
+static void miss(uint8_t why){
+    run_state=RETRY;run_fail=why;age=0;
+    caption(why==FALL?"FELL / A RETRY":"STORM / A RETRY");
+    grit(0x67,0xa4);
+}
+static void finish(void){
+    save_track_clear(finale?FINAL_RUN_TRACK:FIRST_RUN_TRACK);
+    run_state=CLEAR;run_fail=0;age=0;clear_walk=0;
+    vx=0;silence();chime(1);
+    caption(finale?"LUCAS / MAX?":"THE LIGHT IS HERE");
+}
+static uint8_t overlaps(const Rock *r){
+    uint16_t l=rock_x(r,run_phase);
+    return run_x+2>=l && run_x<l+r->width+2;
+}
+static void try_landing(uint8_t i,int16_t old,int16_t *hit,uint8_t *found){
+    const Rock *r=rock(i);
+    if(gone(i) || !overlaps(r))return;
+    int16_t top=(int16_t)r->y<<4;
+    if(old<=top && foot_y>=top && top<*hit){*hit=top;*found=i;}
+}
+static void motion(uint8_t keys,uint8_t newly){
+    ++run_phase;
+    uint16_t before=run_x;
+    uint8_t lo=front>2?front-2:0;
+    uint8_t hi=front+4<course->count?front+4:course->count;
+    for(uint8_t i=lo;i<hi;++i)if(crack_time[i] && crack_time[i]<38)++crack_time[i];
+    if(run_support!=NONE){
+        const Rock *r=rock(run_support);
+        if(r->kind==MOVER)run_x+=drift(r,run_phase)-drift(r,run_phase-1);
+        if(gone(run_support)){run_support=NONE;coyote=0;}
     }
-    for (uint8_t i = 0; slot < 40 && i < 3; ++i) {
-        uint8_t drift = (age + (i << 3)) & 31;
-        object(slot++, edge + (drift >> 1) - 4, 14 + i * 37 - (drift >> 2),
-               8 + (drift >> 3), 1);
+    int8_t cap=finale?24:20;
+    if(keys&J_LEFT){if(vx>-cap)vx-=2;}
+    else if(keys&J_RIGHT){if(vx<cap)vx+=2;}
+    else if(vx>0)--vx;else if(vx<0)++vx;
+    int16_t sub=(int16_t)fraction+vx;
+    if((int16_t)run_x+(sub>>4)<0){run_x=0;fraction=0;}
+    else{run_x+=sub>>4;fraction=sub&15;}
+    if(vx>cap)vx=cap;
+    if(vx< -cap)vx=-cap;
+    if(vx>0)mind_face=0;else if(vx<0)mind_face=1;
+    if(vx)++stride;
+    if(run_support!=NONE && !overlaps(rock(run_support))){
+        run_support=NONE;vy=0;coyote=4;
     }
-}
-
-enum { KEEP_MOVING, LEAP, DUCK, SHADOW, FORK, HIGH_PATH, LOW_PATH, CLOCK_LANDMARK,
-       FIND_LIGHT, LANDING, RETRY_FALL, RETRY_STORM, CLEARED, PAUSE,
-       TAPE, CHAIN, COVER_CLOSED, LUCAS, PORTAL_JUMP, PORTAL_AHEAD, COVER_GONE, RETRY_RIDGE, NO_PROMPT };
-#include "storm_prompt.h"
-
-static void final_cues(void) {
-    const RunFork *fork = fork_at(run_x, 136);
-    uint8_t tip = KEEP_MOVING;
-    if (run_x < 182) tip = TAPE;
-    else if (run_x < 322) tip = SHADOW;
-    else if (run_x >= 400 && run_x < 526) tip = DUCK;
-    else if (run_x >= 600 && run_x < 774) tip = CHAIN;
-    else if (fork == final_forks && run_x < fork->start) tip = FORK;
-    else if (run_x >= FINAL_FORK_HINT && fork == final_forks + 1 && run_x < fork->start)
-        tip = COVER_CLOSED;
-    else if (fork == final_forks && run_x < fork->merge) tip = run_path == UPPER ? HIGH_PATH : LOW_PATH;
-    else if (fork == final_forks + 1 && run_x < fork->merge) tip = run_path==LOWER ? COVER_GONE : CHAIN;
-    else if (run_x >= FINAL_LIP - 158)
-        tip = run_x >= FINAL_LIP + 40 ? LUCAS :
-              /* Retain the normal lip, motion and hold-to-extend jump. Advertise a
-                 fresh hold only inside the observed native takeoff window. */
-              run_x < FINAL_LIP - 16 ? PORTAL_AHEAD : air ? LANDING : PORTAL_JUMP;
-    prompt(tip);
-}
-
-static void cues(void) {
-    if (finale) {
-        final_cues();
-        return;
+    if(newly&J_A)pressed_age=6;
+    if(pressed_age && (run_support!=NONE || coyote)){
+        vy=-48;run_support=NONE;coyote=0;pressed_age=0;air=0;grit(0x32,0x41);
     }
-    uint8_t tip = KEEP_MOVING;
-    if (run_x > 6656) tip = LANDING;
-    else if (run_x >= 5104) tip = FIND_LIGHT;
-    else if (run_x >= RUN_MERGE - 32 && run_x < 4016) tip = CLOCK_LANDMARK;
-    else if (run_x >= RUN_FORK && run_x < RUN_MERGE) tip = run_path == UPPER ? HIGH_PATH : LOW_PATH;
-    else if (run_x >= RUN_FORK - 88 && run_x < RUN_FORK) tip = FORK;
-    else if (run_x >= 166 && run_x < 292) tip = LEAP;
-    else if (run_x >= 411 && run_x < 552) tip = DUCK;
-    else if (run_x >= 711 && run_x < 830) tip = SHADOW;
-    prompt(tip);
-}
-
-static void play_score(uint8_t clear) {
-    /* A distant original cassette phrase over a noise pulse. As the noise
-       intensifies the pulse gets louder and faster. The opening resolves it. */
-    static const uint16_t notes[] = { 1547, 1602, 1694, 1650, 1493, 1574, 1750, 1732 };
-    static const uint8_t motif[] = { 0, 2, 4, 3, 1, 4, 5, 2, 1, 3, 0, 4, 5, 3, 1, 0 };
-    static const uint8_t finish[] = { 0, 2, 4, 6, 7, 6, 4, 7 };
-    uint8_t pulse = (uint8_t)score_tick++;
-    uint8_t distance = run_gap >> 5;
-    if (finale) {
-        uint8_t near = clear || run_x >= FINAL_LIP - 74;
-        tape_music_tick(near ? TAPE_MUSIC_NEAR : TAPE_MUSIC_STORM);
-        if (!near && !(pulse & (distance < 20 ? 7 : distance < 38 ? 15 : 31)))
-            grit(0x65, distance < 20 ? 0x84 : distance < 38 ? 0x53 : 0x32);
-        return;
-    }
-    if (clear) {
-        if (age % 18) return;
-    } else {
-        uint8_t mask = distance < 20 ? 7 : distance < 38 ? 15 : 31;
-        if (!(pulse & mask)) grit(0x65, distance < 20 ? 0x84 : distance < 38 ? 0x53 : 0x32);
-        if (pulse & 15) return;
-    }
-    uint8_t n = clear ? finish[(age / 18) & 7] : motif[pulse >> 4];
-    uint16_t tone = notes[n];
-    NR10_REG = 0;
-    NR11_REG = 0x80;
-    NR12_REG = clear ? 0x95 : run_x > course->finish - 1352 ? 0x53 : 0x32;
-    NR13_REG = tone;
-    NR14_REG = 0x80 | (tone >> 8);
-    if (clear || !(pulse & 63)) {
-        tone = notes[n < 3 ? n : 1] - 300;
-        NR21_REG = 0x40;
-        NR22_REG = clear ? 0x65 : 0x22;
-        NR23_REG = tone;
-        NR24_REG = 0x80 | (tone >> 8);
-    }
-}
-
-static void load_tape_approach(void) NONBANKED {
-    uint8_t caller = CURRENT_BANK;
-    SWITCH_ROM(FINAL_ART_BANK);
-    set_bkg_tiles(0, 0, 22, RUN_ROWS, final_start_tiles);
-    VBK_REG = 1;
-    set_bkg_tiles(0, 0, 22, RUN_ROWS, final_start_attrs);
-    VBK_REG = 0;
-    SWITCH_ROM(caller);
-}
-
-static void reveal_course(uint8_t from_gym) NONBANKED {
-    uint8_t caller = CURRENT_BANK;
-    if(from_gym){
-        /* Replace the normal reveal wait with a real runner OAM commit.
-           The gym has a different OBJ palette, sprite map and bank. Hidden
-           until this same VBlank publishes the runner and its own palette.
-           The selector must own the priming upload as well as later poses. */
-        HIDE_SPRITES;
-        storm_draw_max(12, run_x-view_x, floor_at(run_x,run_path), view_x);
-        set_sprite_palette(0,8,pal);
-    }else vsync();
-    SWITCH_ROM(finale ? FINAL_ART_BANK : ART_BANK);
-    set_bkg_palette(0, 8, finale ? final_palettes : run_palettes);
-    if(from_gym)SHOW_SPRITES;
-    SWITCH_ROM(caller);
-}
-
-static void approach(uint8_t cinematic, uint8_t retry, uint8_t from_gym) {
-    static const uint16_t dark[32] = {0};
-    if (retry) {
-        vsync();
-        set_bkg_palette(0, 8, dark);
-        blanks();
-    } else prepare_display(1,from_gym);
-    pending_path = SHARED;  /* No fork input from an earlier attempt. */
-    run_x = run_state==CLEAR ? course->finish : cinematic ? 24 : course->checkpoints[checkpoint];
-    const RunFork *fork = fork_at(run_x, 0);
-    if (!fork) run_path = SHARED;
-    else if (run_x >= fork->top && run_x < fork->merge && run_path == SHARED) run_path = LOWER;
-    height = lift = 0;
-    speed = run_path == LOWER ? 16 : 18;
-    air = crouch = stride = run_stumble = clipped = subpixel = jump_buffer = age = 0;
-    run_gap = checkpoint ? GAP_RETRY : 50u * 32;
-    run_hazard = 0;
-    while (run_hazard < course->hazard_count &&
-           run_x >= course->hazards[run_hazard].x + course->hazards[run_hazard].width + 5)
-        ++run_hazard;
-    view_x = camera_at(run_x);
-    left_col = view_x >> 3;
-    run_fail = NO_MISS;
-    storm_col = edge_at();
-    if (cinematic) load_tape_approach();
-    else for (uint8_t i = 0; i < 22; ++i) paint_column(left_col + i, RUN_ROWS, 0);
-    SCX_REG = view_x;
-    last_prompt = NO_PROMPT;
-    if (cinematic) {
-        /* The later HUD covers these rows. During the lead-in they stay as a matte. */
-        VBK_REG = 1;
-        fill_bkg_rect(0, 16, 32, 2, 15);
-        VBK_REG = 0;
-        fill_bkg_rect(0, 16, 32, 2, 208);
-    } else {
-        if(run_state==CLEAR)prompt(CLEARED);else cues();
-        SHOW_WIN;
-        if(!from_gym)SHOW_SPRITES;
-    }
-    if (retry) {
-        uint16_t colors[32];
-        storm_draw_max(12, run_x - view_x, floor_at(run_x, run_path), view_x);
-        rom_read(finale ? FINAL_ART_BANK : ART_BANK, colors,
-                 finale ? final_palettes : run_palettes, sizeof(colors));
-        set_bkg_palette(0, 8, colors);
-    } else { reveal_course(from_gym); DISPLAY_ON; }
-}
-
-static void miss(uint8_t reason) {
-    run_fail = reason;
-    run_state = RETRY;
-    age = 0;
-    silence();
-    grit(0x65, 0xa3);
-    uint8_t collapse=finale && reason==FALL && run_path==LOWER &&
-        run_hazard<course->hazard_count && course->hazards[run_hazard].kind==COLLAPSE;
-    prompt(collapse ? RETRY_RIDGE : reason == FALL ? RETRY_FALL : RETRY_STORM);
-}
-
-static void stumble(void) {
-    clipped = 1;
-    run_stumble = 72;
-    speed = 6;
-    run_gap = run_gap > 10u * 32 ? run_gap - 10u * 32 : 0;
-    grit(0x42, 0x92);
-}
-
-static void footwork(uint8_t keys, uint8_t hit) {
-    const RunFork *fork = fork_at(run_x, 52);
-    crouch = !air && (keys & (J_DOWN | J_B)) && !(fork && run_x < fork->start);
-    if (hit & J_A) jump_buffer = AIR_BUFFER;
-    if (jump_buffer && !air && !crouch) {
-        jump_buffer = 0;
-        air = 1;
-        lift = 48;
-        grit(0x32, 0x41);
-    }
-    if (jump_buffer) --jump_buffer;
-    if (air) {
-        if (!(keys & J_A) && air > 3 && lift > 12) lift = 12;
-        height += lift;
-        lift -= 2;
-        if (height <= 0) {
-            height = lift = air = 0;
-            grit(0x42, 0x31);
-        } else ++air;
-    }
-    uint8_t cap = run_path == UPPER ? 22 : run_path == LOWER ? 16 : 18;
-    if (keys & J_LEFT) cap = 3;
-    else if (run_stumble > 47) cap = 7;
-    else if (crouch) cap -= 3;
-    if (speed > cap) --speed;
-    if (speed < cap && !(age & 1)) ++speed;
-    if (run_stumble) --run_stumble;
-    subpixel += speed;
-    run_x += subpixel >> 4;
-    subpixel &= 15;
-    if (speed > 5) ++stride;
-}
-
-static void pressure(uint8_t keys) {
-    int16_t gap = run_gap;
-    if (keys & J_LEFT) gap -= 13;
-    else if (run_stumble > 20) gap -= 7;
-    else if (run_path == LOWER) gap -= !(age & 1);
-    else if (crouch || (!finale && run_x >= 2072 && run_x < RUN_FORK)) gap -= 2;
-    else if (run_path != UPPER) gap += 3;
-    if (gap > GAP_MAX) gap = GAP_MAX;
-    run_gap = gap > 0 ? gap : 0;
-}
-
-static void hazards_passed(void) {
-    while (run_hazard < course->hazard_count) {
-        const Hazard *h = course->hazards + run_hazard;
-        if (run_x < h->x + h->width + 5) break;
-        if (h->path == UPPER && run_path == UPPER && !clipped) {
-            run_gap += 5 * 32;
-            if (run_gap > GAP_MAX) run_gap = GAP_MAX;
+    if(pressed_age)--pressed_age;
+    if(coyote)--coyote;
+    if(run_support==NONE){
+        int16_t old=foot_y;
+        if(!(keys&J_A) && air>=3 && vy < -12)vy=-12;
+        foot_y+=vy;
+        if(vy>=0){
+            uint8_t found=NONE;
+            int16_t hit=32767;
+            for(uint8_t i=lo;i<hi;++i)try_landing(i,old,&hit,&found);
+            for(uint8_t j=0;j<course->extras;++j)try_landing(EXTRA+j,old,&hit,&found);
+            if(found!=NONE){
+                run_support=found;foot_y=hit;vy=0;air=0;
+                const Rock *r=rock(found);
+                if(r->kind==CRUMBLE && !crack_time[found]){crack_time[found]=1;grit(0x43,0x48);}
+                else grit(0x32,0x21);
+                if(r->kind==THRESHOLD){finish();return;}
+                if(found<EXTRA){
+                    run_step=found;
+                    if(course_assist && found>checkpoint &&
+                       (found==course->checkpoints[0] || found==course->checkpoints[1])){
+                        checkpoint=found;
+                        course_save_anchor(finale?FINAL_RUN_TRACK:FIRST_RUN_TRACK,1+(found==course->checkpoints[1]));
+                    }
+                }
+            }
         }
-        ++run_hazard;
-        clipped = 0;
+        if(run_support==NONE){++air;if(vy<80)vy+=2;}
     }
-    /* Skip the opposite lane only after committing to that hazard's fork. */
-    while (run_hazard < course->hazard_count) {
-        const Hazard *h = course->hazards + run_hazard;
-        const RunFork *fork = fork_at(h->x, 0);
-        if (!fork || run_x < fork->top || eligible(h)) break;
-        ++run_hazard;
+    cursor();
+    if(finale && sector>=3 && gate_upload!=255){
+        if(!storm_last_gate_tile(gate_upload++))gate_upload=255;
     }
-}
-
-static void collision(void) {
-    if (run_hazard >= course->hazard_count) return;
-    const Hazard *h = course->hazards + run_hazard;
-    if (!eligible(h) || run_x < h->x + 2 || run_x >= h->x + h->width - 2) return;
-    uint8_t up = height >> 4;
-    if (h->kind == CRACK || h->kind == LAST_GAP || h->kind == COLLAPSE) {
-        if (up < 3 || h->kind == COLLAPSE) miss(FALL);
-        return;
+    if((!before || front==1 || sector!=previous_sector) && previous_sector!=255){
+        if(front!=0 && (sector!=previous_sector || before<course->rocks[1].x)){
+            status();previous_sector=sector;
+        }
     }
-    if (clipped) return;
-    if ((h->kind == SWEEP && !crouch) ||
-        (h->kind == DEBRIS && up < 19))
-        stumble();
-}
-
-static void cross_threshold(void) {
-    save_track_clear(finale ? FINAL_RUN_TRACK : FIRST_RUN_TRACK);
-    run_state = CLEAR;
-    age = 0;
-    run_fail = NO_MISS;
-    silence();
-    prompt(CLEARED);
-}
-
-static void advance(uint8_t keys, uint8_t hit) {
-    const RunFork *fork = fork_at(run_x, finale ? 136 : 52);
-    if (fork && run_x < fork->start) {
-        if (keys & J_UP) run_path = UPPER;
-        else if (keys & J_DOWN) run_path = LOWER;
-        else if (run_path == SHARED) run_path = pending_path;
-    } else if (!fork && !finale && last_prompt == FORK) {
-        /* The first course shows its question before its lanes affect speed.
-           Remember a response to that visible cue, without changing lanes yet. */
-        if (keys & J_UP) pending_path = UPPER;
-        else if (keys & J_DOWN) pending_path = LOWER;
-    }
-    if (!fork) run_path = SHARED;
-    else if (run_x >= fork->start && run_x < fork->top && run_path == SHARED) run_path = LOWER;
-    footwork(keys, hit);
-    pressure(keys);
+    int16_t gap=(int16_t)run_gap+((int16_t)run_x-(int16_t)before)*16-(finale?15:13);
+    run_gap=gap>92*16?92*16:gap>0?gap:0;
     ++run_elapsed;
-    if (run_x >= course->finish && (!finale || !air)) {
-        cross_threshold();
-        return;
-    }
-    if (checkpoint + 1 < course->checkpoint_count && run_x >= course->checkpoints[checkpoint + 1])
-        ++checkpoint;
-    hazards_passed();
-    collision();
-    if (run_state == RETRY) return;
-    if (run_gap <= GAP_CAUGHT) {
-        miss(OVERTAKEN);
-        return;
-    }
-    cues();
-    play_score(0);
+    if(foot_y>=152*16)miss(FALL);
+    else if(run_gap<=7*16)miss(OVERTAKEN);
 }
-
-static void render(void) {
-    scroll();
-    effects();
-    uint8_t pose = 12 + ((stride >> 2) % 7);
-    if (run_state == RETRY) pose = age < 9 ? 40 : 41;
-    else if (run_state == CLEAR) pose = age < 13 ? pose : (age >> 4) & 3;
-    else if (air) pose = air < 6 ? 20 : lift > 8 ? 21 : lift > -8 ? 22 : 23;
-    else if (run_stumble > 60) pose = 40;
-    else if (crouch) pose = 29;
-    else if (speed < 8) pose = 4 + ((age >> 3) & 7);
-    uint8_t feet = floor_at(run_x, run_path) - (height >> 4);
-    if (run_state == RETRY && run_fail == FALL) feet += age < 13 ? age * 2 : 26;
-    if (run_state == CLEAR && height) pose = 23;
-    storm_draw_max(pose, run_x - view_x, feet, view_x);
-    if (!(age & 7) && run_state != CLEAR) set_bkg_palette(5, 1, storm_colors[(age >> 3) & 1]);
-}
-
-static void tape_lead_in(void) {
-    /* From the mine mouth to the normal chase starting mark, using the same rendering
-       and movement state that the first input frame will use. */
-    speed = 0;
-    while (run_x < course->checkpoints[0]) {
-        ++age;
-        if (age >= 38) footwork(0, 0);
-        else if (age >= 14) {
-            speed = 6;
-            if (!(age & 1)) ++run_x;
-        }
-        tape_music_tick(TAPE_MUSIC_STORM);
-        render();
-        SHOW_SPRITES;
+static void score(void){
+    if(finale){tape_music_tick(run_state==CLEAR || sector==4?TAPE_MUSIC_NEAR:TAPE_MUSIC_STORM);return;}
+    static const uint16_t tones[]={1547,1602,1694,1650,1493,1574,1750,1732};
+    uint16_t t=tones[(run_elapsed>>4)&7];
+    if(!(age&15)){
+        NR10_REG=0;NR11_REG=0x80;NR12_REG=sector>=3?0x63:0x43;NR13_REG=t;NR14_REG=0x80|(t>>8);
     }
-    run_state = CHASING;
+    if(run_state==CHASING && !(age&(run_gap<40*16?15:31)))grit(0x65,run_gap<40*16?0x64:0x32);
 }
-
-static uint8_t play(const RunCourse *selected, uint8_t snow_ball_intro, uint8_t from_tape) {
-    course = selected;
-    finale = selected == &final_course;
-    if (!from_tape) {
-        if (finale) tape_music_begin();
-        else silence();
+static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
+    course=selected;finale=selected==&last;
+    if(finale && !tape)tape_music_begin();else if(!finale)silence();
+    run_state=SNOW_BALL;
+    if(recap==1)piggy_release_recap();
+    checkpoint=0;
+    if(course_assist && campaign_resume && !dev_mode && recap!=2){
+        uint8_t n=course_get_anchor(finale?FINAL_RUN_TRACK:FIRST_RUN_TRACK);
+        if(n && n<=2)checkpoint=course->checkpoints[n-1];
     }
-    run_state = SNOW_BALL;
-    if (snow_ball_intro==1) piggy_release_recap();
-    run_path = SHARED;
-    run_fail = checkpoint = 0;
-    run_elapsed = score_tick = 0;
-    run_state = snow_ball_intro==2 ? CLEAR : from_tape ? TAPE_LEAD : CHASING;
-    approach(from_tape, 0, snow_ball_intro==1);
-    if (from_tape) tape_lead_in();
-    uint8_t last = joypad();
-    for (;;) {
-        uint8_t keys = joypad(), hit = keys & ~last;
-        last = keys;
-        if (run_state == RUN_PAUSE) {
-            if (hit & J_B) {
-                run_state = OUTSIDE;
-                if (finale) tape_music_end();
-                else silence();
+    restart(recap==2);
+    uint8_t previous=joypad();
+    for(;;){
+        uint8_t keys=joypad(),newly=keys&~previous;previous=keys;
+        if(run_state==RUN_PAUSE){
+            if(newly&J_B){
+                run_state=OUTSIDE;if(finale)tape_music_end();else silence();
                 return FIRST_RUN_EXIT;
             }
-            if (hit & J_START) {
-                run_state = CHASING;
-                cues();
-            }
-            vsync();
-            continue;
+            if(newly&J_START){run_state=CHASING;status();}
+            vsync();continue;
         }
         ++age;
-        if (run_state == CHASING) {
-            if (hit & J_START) {
-                run_state = RUN_PAUSE;
-                silence();
-                if (finale) NR51_REG &= (uint8_t)~0x44;
-                prompt(PAUSE);
-                SHOW_WIN;
-                __asm
-                    ; An interruption cancels only an existing collision.
-                    ld a,(_run_stumble)
-                    add a,#255
-                    sbc a,a
-                    and #12
-                    ld HUD_MUTE,a
-                    xor a
-                    ld HUD_SINK,a
-                __endasm;
-                vsync();
-                continue;
+        if(run_state==CHASING){
+            if(newly&J_START){
+                run_state=RUN_PAUSE;silence();caption("START RESUME  B EXIT");vsync();continue;
             }
-            advance(keys, hit);
-            if (from_tape) {
-                SHOW_WIN;
-                from_tape = 0;
+            motion(keys,newly);
+        }else if(run_state==RETRY){
+            if(age>=30 || (age>=6 && (newly&J_A))){
+                restart(0);previous=joypad();continue;
             }
-        } else if (run_state == RETRY) {
-            if (finale) tape_music_tick(TAPE_MUSIC_STORM);
-            if (age >= 34 || (age >= 12 && (hit & J_A))) {
-                approach(0, 1, 0);
-                run_state = CHASING;
+        }else if(run_state==CLEAR){
+            ++run_phase;
+            if(clear_walk<20 && ((keys&J_RIGHT) || age>26)){
+                ++clear_walk;++run_x;++stride;
+                if(clear_walk==20){age=0;caption(finale?"MAX / LUCAS?":"MAX / I MADE IT");}
             }
-        } else {
-            if (!finale && age < 13) { ++run_x; ++stride; }
-            if (!finale && (age==18 || age==38)) {
-                static const uint16_t rim[2][4]={
-                    {RGB(4,2,4), RGB(16,9,11), RGB(25,17,15), RGB(31,30,26)},
-                    {RGB(4,2,4), RGB(22,10,9), RGB(31,21,13), RGB(31,30,26)}
-                };
-                set_bkg_palette(4,1,rim[age==38]);
+            if(clear_walk==20 && (age>=72 || (age>28 && (newly&(J_A|J_START))))){
+                run_state=STORY;if(!finale)silence();return FIRST_RUN_OPENING_REACHED;
             }
-            if (height > 0) height = height > 32 ? height - 32 : 0;
-            if (age >= 138 || (age >= 90 && (hit & (J_A | J_START)))) {
-                /* This event starts the subsequent story scene. Keep it wholly
-                   outside the chase's failure and retry states. */
-                run_state = STORY;
-                if (finale) { play_score(1); return FINAL_RUN_REUNION; }
-                silence();
-                return FIRST_RUN_OPENING_REACHED;
-            }
-            play_score(1);
         }
-        render();
+        score();render();
     }
 }
-
-
-uint8_t first_run_play(uint8_t snow_ball_intro) BANKED {
-    return play(&first_course, snow_ball_intro, 0);
-}
-
-uint8_t final_run_play(void) BANKED {
-    return play(&final_course, 0, 0);
-}
-
-uint8_t final_run_coda(void) BANKED {
-    return play(&final_course,2,0);
-}
-
-uint8_t final_run_play_from_tape(void) BANKED {
-    return play(&final_course, 0, 1);
-}
-
-#include "storm_hit_hud.h"
+uint8_t first_run_play(uint8_t intro) BANKED{return play(&first,intro,0);}
+uint8_t final_run_play(void) BANKED{return play(&last,0,0);}
+uint8_t final_run_coda(void) BANKED{return play(&last,2,0);}
+uint8_t final_run_play_from_tape(void) BANKED{return play(&last,0,1);}

@@ -15,7 +15,7 @@ mkdir -p build/gen
 # Editable .aseprite files are the artwork of record. Lua art recipes are for re-authoring only.
 "$ase" -b art/Max-FINAL-All-Poses.ase --save-as build/final-atlas.png
 "$ase" -b 'art/Wheel shadow.aseprite' --save-as build/shadow.png
-"$ase" -b art/Hawkins.aseprite --save-as build/ride.png
+"$ase" -b 'art/After School.aseprite' --save-as build/ride.png
 "$ase" -b 'art/Campaign.aseprite' --save-as build/title.png
 "$ase" -b art/Dedication.aseprite --save-as build/dedication.png
 "$ase" -b 'art/Tape Liner.aseprite' --save-as build/liner.png
@@ -34,4 +34,6 @@ mkdir -p build/gen
 "$py" -B tools/caveart.py
 "$py" -B tools/tapeart.py
 "$py" -B tools/reunionart.py
+"$py" -B art/puzzle_cells.py
+"$py" -B art/puzzle_murals.py
 ./link.sh

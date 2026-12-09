@@ -1,5 +1,5 @@
 #pragma bank 59
-#include "mind.h"
+#include "mind_boards.h"
 #include "campaign.h"
 #include "vecna.h"
 #include "course.h"
@@ -8,11 +8,26 @@
 /* The original Moonwake journal and CRC-CCITT routine are MIT licensed.
    See licenses/Moonwake-MIT.txt. Each player has their own pair of records.
    The two v2 records at A000/A020 stay readable and are never written. */
-enum { LEGACY_CRC = 12, OLD_CRC = 15, FIRST_RUN_CRC = 16, VECNA_CRC = 18, RECORD_CRC = 19, DOOR_CRC = RECORD_CRC + sizeof(PigCheckpoint), SCENE_CRC = DOOR_CRC + 1, RECORD_SIZE = SCENE_CRC + 2 };
+enum { LEGACY_CRC = 12, OLD_CRC = 15, FIRST_RUN_CRC = 16, VECNA_CRC = 18, RECORD_CRC = 19, DOOR_CRC = RECORD_CRC + sizeof(PigCheckpoint), SCENE_CRC = DOOR_CRC + 1, MIRROR_OFFSET = SCENE_CRC, MODE_OFFSET = MIRROR_OFFSET + BOARD_COUNT, ANCHOR_OFFSET = MODE_OFFSET + 1, NEW_CRC = ANCHOR_OFFSET + 2, RECORD_SIZE = NEW_CRC + 2 };
 SaveGame saves[SAVE_SLOTS+1];
 PigCheckpoint pig_checkpoints[SAVE_SLOTS];
 uint8_t pending_tracks[SAVE_SLOTS+1];
-uint8_t dev_mode, campaign_resume;
+uint8_t dev_mode, campaign_resume, course_assist;
+static uint8_t saved_assist[SAVE_SLOTS],storm_anchor[SAVE_SLOTS][2];
+uint8_t mirror_record[SAVE_SLOTS+1][BOARD_COUNT];
+static void commit(uint8_t slot);
+void course_set_assist(uint8_t easy) BANKED {
+    course_assist=!!easy;
+    if(dev_mode || active_slot>=SAVE_SLOTS || !saves[active_slot].occupied || saved_assist[active_slot]==course_assist)return;
+    saved_assist[active_slot]=course_assist;
+    if(!course_assist){
+        saves[active_slot].ride_mark=0;
+        memset(&pig_checkpoints[active_slot],0,sizeof(PigCheckpoint));
+        memset(storm_anchor[active_slot],0,2);
+    }
+    commit(active_slot);
+}
+void course_select_assist(uint8_t slot) BANKED { course_assist=slot<SAVE_SLOTS?saved_assist[slot]:0; }
 volatile uint8_t campaign_track;
 uint8_t active_slot;
 static uint16_t sequence[SAVE_SLOTS];
@@ -46,6 +61,7 @@ static uint8_t record_end(const uint8_t *p) {
     case 6: case 7: return RECORD_CRC;
     case 8: return DOOR_CRC;
     case 9: return SCENE_CRC;
+    case 10:return NEW_CRC;
     }
     return 0;
 }
@@ -64,7 +80,7 @@ static uint8_t valid(const uint8_t *p, uint8_t slot, uint8_t legacy) {
     if (!legacy && (p[11] != slot || p[12] > TRACK_COUNT ||
                     (p[2] == 3 ? p[13] >= sizeof(v3_ride_mark) : p[13] > MARK_COUNT) || p[14] > 1)) return 0;
     if ((p[2]==4 || p[2]==6 || (p[2]==5 && end!=OLD_CRC)) && p[13]>=sizeof(v4_ride_mark)) return 0;
-    if (p[2]==9 && p[DOOR_CRC] && (!p[14] || p[DOOR_CRC]>TRACK_COUNT || p[DOOR_CRC]!=p[12]+1)) return 0;
+    if (p[2]>=9 && p[DOOR_CRC] && (!p[14] || p[DOOR_CRC]>TRACK_COUNT || p[DOOR_CRC]!=p[12]+1)) return 0;
     if (p[2]>=8) {
         const uint8_t *door=p+RECORD_CRC;
         /* old chapter bits can survive the completed story; unknown future
@@ -74,6 +90,10 @@ static uint8_t valid(const uint8_t *p, uint8_t slot, uint8_t legacy) {
             (door[2]&0xf0) || (door[3]&0x80) || (door[4]&0xc0) ||
             (door[5]&0xf0) || (door[6]&0xe0)) return 0;
     }
+    if(p[2]==10){
+        if(p[ANCHOR_OFFSET]>2 || p[ANCHOR_OFFSET+1]>2 || p[MODE_OFFSET]>1 || (p[13] && (!p[MODE_OFFSET] || (p[13]!=11 && p[13]!=24))))return 0;
+        return p[5]<=DANCE_GYM && word(p+6)<160 && p[15]<MINE_ROOMS && p[16]<16 && p[17]<=FOOT_PORT && p[18]<=1;
+    }
     if (!flag_first(p)) {
     if ((end == FIRST_RUN_CRC && p[15] > 1) || (end >= RECORD_CRC && p[18] > 1)) return 0;
     if (end >= VECNA_CRC && (p[15] >= VECNA_ROOM_COUNT || p[16] > 63 || p[17] >= VECNA_STOPS)) return 0;
@@ -81,14 +101,17 @@ static uint8_t valid(const uint8_t *p, uint8_t slot, uint8_t legacy) {
     return p[5] <= HATCH && word(p + 6) < mind_width[p[5]];
 }
 
-static uint8_t read_pair(uint8_t slot, uint8_t legacy) {
-    const uint8_t *base = (const uint8_t *)(legacy ? 0xa000u : 0xa040u + slot * 64u);
+static uint8_t read_pair(uint8_t slot, uint8_t journal) {
+    uint8_t legacy=journal==2;
+    const uint8_t *base = (const uint8_t *)(journal==10 ? 0xa100u + slot*128u : legacy ? 0xa000u : 0xa040u + slot * 64u);
     uint8_t records[2][RECORD_SIZE];
     ENABLE_RAM; SWITCH_RAM(0);
-    memcpy(records[0], base, RECORD_SIZE);
-    memcpy(records[1], base + 32, RECORD_SIZE);
+    uint8_t size=journal==10?RECORD_SIZE:SCENE_CRC+2;
+    memcpy(records[0], base, size);
+    memcpy(records[1], base + (journal==10?64:32), size);
     DISABLE_RAM;
-    uint8_t a = valid(records[0], slot, legacy), b = valid(records[1], slot, legacy);
+    uint8_t a = ((records[0][2]==10)==(journal==10)) && valid(records[0],slot,legacy);
+    uint8_t b = ((records[1][2]==10)==(journal==10)) && valid(records[1],slot,legacy);
     if (!a && !b) return 0;
     uint8_t copy = b && (!a || (int16_t)(word(records[1]+3) - word(records[0]+3)) > 0);
     const uint8_t *p = records[copy];
@@ -106,15 +129,25 @@ static uint8_t read_pair(uint8_t slot, uint8_t legacy) {
     if (p[2] == 3) s->ride_mark = v3_ride_mark[p[13]];
     else if ((p[2] == 4 || p[2] == 6 || (p[2] == 5 && end != OLD_CRC)) && p[13] < sizeof(v4_ride_mark)) s->ride_mark = v4_ride_mark[p[13]];
     if (p[2]<9 && s->first_run_clear && s->cleared == 2) s->cleared = FIRST_RUN_TRACK;
-    pending_tracks[slot] = end==SCENE_CRC ? p[DOOR_CRC] : 0;
-    if (end >= DOOR_CRC) memcpy(&pig_checkpoints[slot],p+RECORD_CRC,sizeof(PigCheckpoint));
+    pending_tracks[slot] = end>=SCENE_CRC ? p[DOOR_CRC] : 0;
+    if(journal==10){
+        memcpy(&pig_checkpoints[slot],p+RECORD_CRC,sizeof(PigCheckpoint));
+        memcpy(mirror_record[slot],p+MIRROR_OFFSET,BOARD_COUNT);
+        saved_assist[slot]=p[MODE_OFFSET];
+        memcpy(storm_anchor[slot],p+ANCHOR_OFFSET,2);
+    }else{
+        /* Retain all earned tracks and pending films. Old room coordinates,
+           wheel stops, arena clears and road marks describe different maps. */
+        s->ride_mark=0;s->room=GRAVE;s->x=28;s->y=112;s->flags=0;
+        s->vecna_room=PIT_MOUTH;s->vecna_progress=0;s->vecna_stop=TOP_NEAR;
+    }
     if (!legacy) { latest[slot] = copy; sequence[slot] = word(p+3); }
     return 1;
 }
 
 void saves_load(void) BANKED {
     for (uint8_t slot = 0; slot < SAVE_SLOTS; ++slot) {
-        if (!read_pair(slot, 0) && slot == 0) read_pair(0, 1);
+        if (!read_pair(slot, 10) && !read_pair(slot, 9) && slot == 0) read_pair(0, 2);
     }
 }
 
@@ -122,15 +155,18 @@ static void commit(uint8_t slot) {
     if (slot >= SAVE_SLOTS || dev_mode) return;
     const SaveGame *s = &saves[slot];
     uint8_t p[RECORD_SIZE];
-    p[0] = 'M'; p[1] = 'X'; p[2] = 9; put(p+3, ++sequence[slot]);
+    p[0] = 'M'; p[1] = 'X'; p[2] = 10; put(p+3, ++sequence[slot]);
     p[5] = s->room; put(p+6, s->x); put(p+8, s->flags); p[10] = s->y;
     p[11] = slot; p[12] = s->cleared; p[13] = s->ride_mark; p[14] = s->occupied;
     p[15] = s->vecna_room; p[16] = s->vecna_progress; p[17] = s->vecna_stop; p[18] = s->first_run_clear;
     memcpy(p+RECORD_CRC, &pig_checkpoints[slot], sizeof(PigCheckpoint));
     p[DOOR_CRC]=pending_tracks[slot];
-    put(p+SCENE_CRC, crc(p, SCENE_CRC));
+    memcpy(p+MIRROR_OFFSET,mirror_record[slot],BOARD_COUNT);
+    p[MODE_OFFSET]=saved_assist[slot];
+    memcpy(p+ANCHOR_OFFSET,storm_anchor[slot],2);
+    put(p+NEW_CRC, crc(p, NEW_CRC));
     latest[slot] ^= 1;
-    volatile uint8_t *dest = (volatile uint8_t *)(0xa040u + slot * 64u + latest[slot] * 32u);
+    volatile uint8_t *dest = (volatile uint8_t *)(0xa100u + slot * 128u + latest[slot] * 64u);
     ENABLE_RAM; SWITCH_RAM(0);
     dest[0] = 0;
     for (uint8_t i = 1; i < RECORD_SIZE; ++i) dest[i] = p[i];
@@ -138,6 +174,17 @@ static void commit(uint8_t slot) {
     DISABLE_RAM;
 }
 
+uint8_t course_get_anchor(uint8_t track) BANKED {
+    if(!course_assist || dev_mode || active_slot>=SAVE_SLOTS ||
+       (track!=4 && track!=6) || saves[active_slot].cleared!=track-1 || pending_tracks[active_slot])return 0;
+    return storm_anchor[active_slot][track==6];
+}
+void course_save_anchor(uint8_t track,uint8_t anchor) BANKED {
+    if(!course_assist || dev_mode || active_slot>=SAVE_SLOTS ||
+       (track!=4 && track!=6) || saves[active_slot].cleared!=track-1 || pending_tracks[active_slot] ||
+       !anchor || anchor>2 || anchor<=storm_anchor[active_slot][track==6])return;
+    storm_anchor[active_slot][track==6]=anchor;commit(active_slot);
+}
 uint8_t save_create(uint8_t slot) BANKED {
     if (slot >= SAVE_SLOTS || saves[slot].occupied) return 0;
     active_slot = slot;
@@ -145,7 +192,8 @@ uint8_t save_create(uint8_t slot) BANKED {
     SaveGame *s = &saves[slot];
     memset(s, 0, sizeof(*s));
     memset(&pig_checkpoints[slot],0,sizeof(PigCheckpoint));
-    s->occupied = 1; s->room = GRAVE; s->x = 39; s->y = 116;
+    memset(mirror_record[slot],0,BOARD_COUNT);memset(storm_anchor[slot],0,2);saved_assist[slot]=course_assist;
+    s->occupied = 1; s->room = GRAVE; s->x = 28; s->y = 112;
     commit(slot);
     return 1;
 }
@@ -154,13 +202,14 @@ void save_erase(uint8_t slot) BANKED {
     /* A newer, valid empty record also supersedes an imported legacy save. */
     pending_tracks[slot]=0;
     memset(&saves[slot], 0, sizeof(SaveGame));
+    memset(mirror_record[slot],0,BOARD_COUNT);memset(storm_anchor[slot],0,2);saved_assist[slot]=0;
     memset(&pig_checkpoints[slot],0,sizeof(PigCheckpoint));
     commit(slot);
 }
 
 void save_ride(uint8_t next_mark) BANKED {
     SaveGame *s = &saves[active_slot];
-    if (s->cleared || next_mark <= s->ride_mark) return;
+    if (!course_assist || (next_mark!=11 && next_mark!=24) || s->cleared || next_mark <= s->ride_mark) return;
     s->ride_mark = next_mark;
     commit(active_slot);
 }
@@ -201,6 +250,7 @@ void save_seen(uint8_t track) BANKED {
     if (dev_mode || active_slot>=SAVE_SLOTS || pending_tracks[active_slot]!=track) return;
     pending_tracks[active_slot]=0;
     saves[active_slot].cleared=track;
+    if(track==4||track==6)storm_anchor[active_slot][track==6]=0;
     commit(active_slot);
 }
 
@@ -236,5 +286,5 @@ void dev_slot(uint8_t track) BANKED {
     active_slot=SAVE_SLOTS; dev_mode=1;
     SaveGame *s=&saves[SAVE_SLOTS];
     memset(s,0,sizeof(*s));
-    s->occupied=1; s->room=GRAVE; s->x=39; s->y=116; s->cleared=track-1;
+    s->occupied=1; s->room=GRAVE; s->x=28; s->y=112; s->cleared=track-1;
 }

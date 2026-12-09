@@ -33,7 +33,7 @@ void pig_score(void) BANKED {
     static const uint8_t hall[]={7,0,0,6,0,0,9,0,3,0,0,0,5,0,0,0};
     static const uint8_t fight[]={5,0,8,0,4,0,3,0,6,0,8,0,4,0,10,0};
     static const uint8_t escape[]={7,0,9,0,12,0,10,0,7,0,8,0,9,0,6,0};
-    uint8_t active=pig_barrier || pig_room==BALLROOM;
+    uint8_t active=pig_encounter_live || pig_room==BALLROOM;
     uint8_t mask=active?7:15;
     uint8_t pulse=(pig_beat>>(active?3:4))&15;
     if(sound_hold)--sound_hold;

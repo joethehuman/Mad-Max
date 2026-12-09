@@ -41,6 +41,10 @@ hatch_col0.c
 hatch_patterns.c
 liner0.c
 mind_rooms.c
+mural_0.c
+mural_1.c
+mural_2.c
+mural_3.c
 other0.c
 pig_data.c
 pig_scene_0.c
@@ -96,6 +100,11 @@ road13.c
 road14.c
 road15.c
 road16.c
+road162.c
+road163.c
+road164.c
+road165.c
+road166.c
 road17.c
 road18.c
 road19.c

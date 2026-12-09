@@ -48,8 +48,8 @@ PALETTES = {
 }
 ROOMS = [
     ('hall','Main Hall',984,((209,'STAIRS',1),(955,'CLASS',6)),(280,522,748)),
-    ('class','Classrooms',1832,((27,'HALL',6),(1719,'WEST',4),(1803,'LOCKERS',6)),(275,493,719,927,1193,1451)),
-    ('west','West Wing',1440,((27,'CLASS',6),(1411,'GYM',3)),(266,478,732,947,1183)),
+    ('class','Classrooms',1336,((27,'HALL',6),(1719,'WEST',4),(1803,'LOCKERS',6)),(275,493,719,927,1193,1451)),
+    ('west','West Wing',1536,((27,'CLASS',6),(1411,'GYM',3)),(266,478,732,947,1183)),
     ('lockers','Locker Room',1016,((27,'CLASS',6),(987,'CATWALK',3)),(276,516,754)),
     ('catwalk','Gym Catwalk',1632,((27,'LOCKERS',6),(765,'STAIRS',1),(1603,'GYM',3)),(305,565,827,996,1239,1481)),
     ('lobby','Gym Doors',192,((27,'WEST',4),(99,'SNOW BALL',3),(169,'CATWALK',6)),()),
@@ -165,7 +165,7 @@ def corridor(s,kind):
         s.zone(x,16,32,8,1)
         s.rect((x,16,x+31,18),2)
         s.line([(x+3,17),(x+28,17)],3)
-    if kind in ('hall','lockers','west'):
+    if kind in ('hall','lockers','west','gym'):
         for x in range(48,w-49,72):
             s.zone(x,48,32,64,1)
             s.rect((x,48,x+30,111),0)
@@ -312,7 +312,7 @@ def corridor(s,kind):
         for x in (99,530,860,1116,1530):
             s.sign('GYM BELOW',x,68)
     s.layer('Creeping roots')
-    if kind in ('hall','class','west','lockers','catwalk'):
+    if kind in ('hall','class','west','lockers','catwalk','gym'):
         for x in range(112,w-62,144):
             s.zone(x-8,0,48,40,4)
             s.poly([(x-6,0),(x+26,0),(x+17,8),(x+14,14),
@@ -477,6 +477,7 @@ def storm(s):
 
 def room_art():
     for kind,name,w,doors,roots in ROOMS:
+        if kind in ('hall','class','west'):continue # authored by school_course.rooms()
         s=Scene(kind,w)
         if kind=='ballroom': ballroom(s)
         elif kind=='storm': storm(s)
@@ -656,3 +657,6 @@ def sprite_art():
 if __name__ == '__main__':
     room_art()
     sprite_art()
+    from school_course import rooms, sheet
+    rooms()
+    sheet()

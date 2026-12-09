@@ -33,7 +33,8 @@ width=len(road)//17
 registry=''
 roadnames=[]
 for start in range(0,width,48):
-    bank=6+start//48
+    index=start//48
+    bank=6+index if index<17 else 162+index-17
     cols=[road[y*width+x] for x in range(start,min(start+48,width)) for y in range(17)]
     chunks=bytearray()
     for i in range(0,len(cols),17):

@@ -19,6 +19,7 @@ typedef struct {
 extern const MemoryPlate vecna_plates[];
 enum { H_IDLE, H_DOOR, H_BRAKE, H_CLIMB, H_STEP, H_PASS, H_CLIMB_ALT, HOLLY_CELS };
 enum { HOLLY_TILE=72, HOLLY_OAM=32, HOLLY_PARTS=6, HOLLY_TILES=HOLLY_PARTS*HOLLY_CELS };
+extern uint8_t vecna_room;
 extern const uint8_t holly_tiles[HOLLY_TILES*16];
 extern const uint8_t holly_attrs[HOLLY_TILES];
 extern uint8_t holly_props[HOLLY_TILES];
