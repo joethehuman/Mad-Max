@@ -8,17 +8,17 @@
 typedef struct {uint8_t x,y,requires;} Stand;
 typedef struct {uint8_t x,y,bit;} Target;
 typedef struct {
-    uint8_t lamp_x,lamp_y,west,nstands,ntargets,initial;
+    uint8_t lamp_x,lamp_y,direction,nstands,ntargets,initial;
     Stand stand[5];
     Target target[3];
 } Board;
 static const Board boards[BOARD_COUNT]={
-    {4,8,0,1,2,0,{{10,8,0}},{{10,4,1},{10,12,4}}},
-    {4,8,0,2,2,1,{{8,8,0},{8,5,0}},{{16,5,1},{5,5,4}}},
+    {10,7,3,1,1,0,{{10,11,0}},{{16,11,4}}},
+    {4,8,0,3,2,1,{{8,8,0},{8,5,0},{8,11,0}},{{16,5,1},{16,11,4}}},
     {4,8,0,4,2,1,{{8,8,0},{8,5,0},{8,11,0},{15,11,1}},{{15,5,1},{15,14,4}}},
-    {17,8,1,4,2,1,{{12,8,0},{12,5,0},{6,5,1},{12,11,0}},{{6,11,1},{6,9,4}}},
+    {17,8,2,4,2,1,{{12,8,0},{12,5,0},{6,5,1},{12,11,0}},{{6,11,1},{6,9,4}}},
     {4,5,0,3,2,1,{{8,5,0},{8,11,0},{15,11,1}},{{8,2,1},{15,14,4}}},
-    {17,8,1,5,3,16,{{12,8,0},{12,5,0},{6,5,1},{12,11,0},{6,11,2}},{{16,5,1},{6,2,2},{6,14,4}}},
+    {17,8,2,5,3,16,{{12,8,0},{12,5,0},{6,5,1},{12,11,0},{6,11,2}},{{16,5,1},{6,2,2},{6,14,4}}},
     {4,8,0,5,3,13,{{8,8,0},{8,5,0},{15,5,1},{8,11,0},{15,11,2}},{{5,5,1},{15,2,2},{15,14,4}}}
 };
 uint8_t school_faces[BOARD_COUNT],school_latches[BOARD_COUNT];
@@ -43,13 +43,13 @@ void school_save(void) BANKED {
 }
 static void trace(void){
     if(!mind_room)return;
-    uint8_t n=ix(),dir=boards[n].west?2:0,seen[5]={0};
+    uint8_t n=ix(),dir=boards[n].direction,seen[5]={0};
     uint8_t x=boards[n].lamp_x,y=boards[n].lamp_y;
     const Board *b=boards+n;
     memset(ray,0,sizeof(ray));
     for(;;){
         if(dir==0)++x;else if(dir==1)--y;else if(dir==2)--x;else ++y;
-        if(x<4||x>17||y<2||y>14)return;
+        if(x<(mind_room==FOYER?2:4)||x>17||y<2||y>14)return;
         for(uint8_t i=0;i<b->ntargets;++i){
             if(x==b->target[i].x&&y==b->target[i].y){
                 school_latches[n]|=b->target[i].bit;return;
@@ -64,6 +64,13 @@ static void trace(void){
             dir^=(school_faces[n]&(1u<<i))?3:1;
         }else ray[(uint16_t)(uint8_t)y*20+(uint8_t)x]|=dir&1?2:1;
     }
+}
+/* A circle is an exit switch. A square or diamond operates the grille
+   carrying the same mark. Ticket Hall has two exit rings. */
+static uint8_t symbol(uint8_t bit,uint8_t lit){
+    if(bit==4 || mind_room==TICKETS)return lit?T_CAUGHT:T_RECEIVER;
+    if(bit==1)return lit?T_SQUARE_LIT:T_SQUARE;
+    return lit?T_DIAMOND_LIT:T_DIAMOND;
 }
 static void scenic(uint8_t x,uint8_t y,uint8_t *tile,uint8_t *ink){
     uint8_t n=mind_room?ix():0;
@@ -83,12 +90,14 @@ static void scenic(uint8_t x,uint8_t y,uint8_t *tile,uint8_t *ink){
     else if(x<=1||x==19){*tile=T_BRICK;*ink=1;}
     else if((x==4||x==17)&&y==3){*tile=room_props[n];*ink=dress_ink[n];}
     else if(y==3&&x>8&&x<13){*tile=n==4?T_PHOTO:n==5?T_CURTAIN:T_WINDOW;*ink=1;}
-    if(y==7||y==10||y==13){*tile=T_DECK;*ink=2;}
-    if(x==3&&y>=6&&y<=12){*tile=T_STAIR;*ink=3;}
-    if(x==18 && (y==11||y==12 || (mind_room==TICKETS&&(y==5||y==6)))){
-        uint8_t open=school_latches[n]&((y<8)?1:4);
-        *tile=(y==11||y==5)?(open?T_DOOR_LIT:T_DOOR):(open?T_JAMB_LIT:T_JAMB);
-        *ink=open?4:1;
+    if(y==13||(mind_room!=FOYER&&(y==7||y==10))){*tile=T_DECK;*ink=2;}
+    if(mind_room!=FOYER&&x==3&&y>=6&&y<=12){*tile=T_STAIR;*ink=3;}
+    if((x==17||x==18) && ((y>=10&&y<=12) || (mind_room==TICKETS&&y>=4&&y<=6))){
+        uint8_t open=school_latches[n]&(y<8?1:4);
+        if(y==4||y==10)*tile=x==17?T_SHUTTER_TOP_L:T_SHUTTER_TOP_R;
+        else if(open)*tile=x==17?T_FRAME_L:T_FRAME_R;
+        else *tile=x==17?T_SHUTTER_L:T_SHUTTER_R;
+        *ink=open?5:4;
     }
 }
 static void cell(uint8_t x,uint8_t y){
@@ -97,20 +106,26 @@ static void cell(uint8_t x,uint8_t y){
     if(mind_room){
         uint8_t n=ix(),r=ray[(uint16_t)y*20+x];const Board *b=boards+n;
         if(r){tile=r==3?T_RAY_X:r==2?T_RAY_V:T_RAY_H;ink=5;}
-        if(x==b->lamp_x&&y==b->lamp_y){tile=b->west?T_LAMP_LEFT:T_LAMP_RIGHT;ink=5;}
+        if(x==b->lamp_x&&y==b->lamp_y){tile=b->direction==3?T_LAMP_DOWN:b->direction==2?T_LAMP_LEFT:T_LAMP_RIGHT;ink=5;}
         for(uint8_t i=0;i<b->nstands;++i){
             const Stand *s=b->stand+i;
             if(s->x==x&&s->y==y){tile=school_faces[n]&(1u<<i)?T_BACKSLASH:T_SLASH;
                 /* The bright diagonal stays readable while Max reaches across it. */
                 ink=4|S_PRIORITY;}
             if(s->x==x&&s->y+1==y&&!r){tile=T_PEDESTAL;ink=3;}
-            if(s->requires && !(school_latches[n]&s->requires) && x==s->x-1 && y==s->y+1){tile=T_GRILLE;ink=6;}
-            if(s->requires && (school_latches[n]&s->requires) && x==s->x-1 && y==s->y+1&&!r){tile=T_OPEN;ink=3;}
+            if(s->requires && (x==s->x-1||x==s->x+1)){
+                uint8_t open=school_latches[n]&s->requires;
+                if(x==s->x-1&&y==s->y-1){tile=symbol(s->requires,open);ink=(open?5:6)|S_PRIORITY;}
+                if((y==s->y||y==s->y+1)&&!r){
+                    if(!open){tile=T_GRILLE;ink=6|S_PRIORITY;}
+                    else if(y==s->y){tile=T_OPEN;ink=3;}
+                }
+            }
         }
         for(uint8_t i=0;i<b->ntargets;++i){
             const Target *t=b->target+i;
             if(t->x==x&&t->y==y){
-                tile=school_latches[n]&t->bit?T_CAUGHT:T_RECEIVER;
+                tile=symbol(t->bit,school_latches[n]&t->bit);
                 ink=school_latches[n]&t->bit?5:4;
             }
         }
@@ -127,7 +142,7 @@ void school_turn(uint8_t i) BANKED {
     school_faces[n]^=1u<<i;trace();
     const Board *b=boards+n;
     for(uint8_t y=2;y<15;++y){
-        for(uint8_t x=4;x<=18;++x){
+        for(uint8_t x=2;x<=18;++x){
             uint16_t at=(uint16_t)y*20+x;
             if(shown_ray[at]!=ray[at]){cell(x,y);shown_ray[at]=ray[at];}
         }
@@ -135,9 +150,14 @@ void school_turn(uint8_t i) BANKED {
     cell(b->stand[i].x,b->stand[i].y);
     if(before!=school_latches[n]){
         for(uint8_t t=0;t<b->ntargets;++t)cell(b->target[t].x,b->target[t].y);
-        for(uint8_t s=0;s<b->nstands;++s)if(b->stand[s].requires)cell(b->stand[s].x-1,b->stand[s].y+1);
-        cell(18,11);cell(18,12);
-        if(mind_room==TICKETS){cell(18,5);cell(18,6);}
+        for(uint8_t s=0;s<b->nstands;++s)if(b->stand[s].requires){
+            for(int8_t dy=-1;dy<=1;++dy)cell(b->stand[s].x-1,b->stand[s].y+dy);
+            cell(b->stand[s].x+1,b->stand[s].y);cell(b->stand[s].x+1,b->stand[s].y+1);
+        }
+        for(uint8_t x=17;x<=18;++x){
+            for(uint8_t y=10;y<=12;++y)cell(x,y);
+            if(mind_room==TICKETS)for(uint8_t y=4;y<=6;++y)cell(x,y);
+        }
     }
     puzzle_flush(); mind_sound(before==school_latches[n]?8:3);school_save();
 }
@@ -154,11 +174,13 @@ uint8_t school_stand(void) BANKED {
 }
 uint8_t school_blocked(uint8_t x,uint8_t y) BANKED {
     if(!mind_room)return 0;
+    if(x>134 && ((y==104&&!(school_latches[ix()]&4))||
+       (mind_room==TICKETS&&y==56&&!(school_latches[ix()]&1))))return 1;
     const Board *b=boards+ix();
     for(uint8_t i=0;i<b->nstands;++i){
         const Stand *s=b->stand+i;
         if(s->requires && !(school_latches[ix()]&s->requires) &&
-           y==feet(s->y) && x>=(s->x-1)*8 && x<=s->x*8+8)return 1;
+           y==feet(s->y) && x>=(s->x-1)*8-6 && x<=(s->x+2)*8+3)return 1;
     }
     return 0;
 }

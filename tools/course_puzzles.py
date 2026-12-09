@@ -46,28 +46,40 @@ def school(run, wing="trophy", capture=lambda name:None, cold=None):
             target=previous+(24 if y>previous else -24)
             wait(run,lambda:run.byte("mind_y")==target,("down" if y>previous else "up",))
             run.step(3)
-    def mirror(col,row):
+    def mirror(col,row,button="a"):
         level(row*8+16)
         move(run,"mind_x",col*8+4,wide=True)
         r=run.byte("mind_room");addr=run.symbols["school_faces"]+r-1
         before=run.g.memory[addr]
-        run.press("up")
+        run.press(button)
         assert run.g.memory[addr]!=before,("mirror did not turn",r,col,row)
     def exit_board(r,y=104):
         level(y);room(r)
     room(1);capture("school-foyer")
-    mirror(10,8)
+    # Walk into the shut shutter; turning away from the stand cannot open it.
+    run.step(170,"right");run.step(3)
+    assert run.word("mind_x")==134 and run.byte("mind_room")==1
+    run.press("a");assert not run.g.memory[run.symbols["school_latches"]]&4
+    mirror(10,11)
     if cold: cold(run,1)
     exit_board(2)
-    mirror(8,8)
     if wing=="art":
-        mirror(8,5)
+        mirror(8,11)
         exit_board(4)
         mirror(12,8);mirror(12,5);mirror(12,8)
         exit_board(5)
     else:
+        mirror(8,8,"up")
+        mirror(8,8)
+        assert run.g.memory[run.symbols["school_latches"]+1]&1
         exit_board(3,56)
-        mirror(8,8);mirror(8,11);mirror(15,11);mirror(8,8)
+        # The lower grille stops Max until its matching square is lit.
+        run.step(142,"right");run.step(3)
+        assert run.word("mind_x")==105 and run.byte("mind_room")==3
+        run.press("a");assert not run.g.memory[run.symbols["school_latches"]+2]&1
+        capture("school-locked-grille")
+        mirror(8,8);capture("school-open-grille")
+        mirror(8,11);mirror(15,11);mirror(8,8)
         exit_board(5)
     mirror(8,5);mirror(15,11);mirror(8,11);mirror(8,5)
     exit_board(6)
@@ -92,7 +104,30 @@ def mine(run,capture=lambda name:None,cold=None,route="lower"):
     def turn(x):
         walk(x);before=run.byte("vecna_progress");run.press("a");run.step(48)
         assert run.byte("vecna_progress")!=before,("wheel",run.byte("vecna_room"),x)
+    # The introductory deck has no upper exit. Its state uses the entrance
+    # checkpoint; the four real mine positions must survive independently.
+    assert run.byte("vecna_room")==0 and run.byte("vecna_y")==64
+    walk(60)
+    run.step(16,"down")
+    assert run.byte("vecna_y")==64
+    walk(100)
+    run.step(16,"right")
+    assert run.byte("vecna_x")==101
+    walk(43)
+    run.press("a");run.step(48)
+    assert run.byte("vecna_progress")==0 and run.byte("vecna_stop")==2
+    capture("mine-entrance-lowered")
+    if cold:cold(run,0)
+    climb(112)
     room(1,"right");capture("mine-trestle")
+    run.press("select")
+    wait(run,lambda:run.g.memory[0xff4a]==0)
+    capture("mine-map")
+    x=run.byte("vecna_x")
+    run.step(20,"right")
+    assert run.byte("vecna_x")==x
+    run.press("b")
+    wait(run,lambda:run.g.memory[0xff4a]==128)
     if route=="upper":
         room(2,"right");room(4,"right");room(6,"right")
         climb(64);walk(61);run.step(18,"right");assert run.byte("vecna_x")==62

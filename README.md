@@ -18,10 +18,10 @@ Browser controls: arrows = D-pad; **Z** = A; **X** = B; **Enter** = Start; **Shi
 | Track | How to play |
 |---|---|
 | 01 · Mad Max | Hold Right on the ground to push, release to coast, Left to brake. Tap A for a short ollie or hold it to carry a gap. Hold B or Down to tuck. Gravel and raised seams scrub speed if you roll across them. Open holes and head strikes end the ride. |
-| 02 · Max’s Mind | Walk with Left/Right. Use Up and Down at the stairs to reach the mirror stands. Press Up beside a stand to turn its mirror. Follow the beam to a round receiver. A lit receiver holds its panel open while you redirect the beam. Either wing leads toward the Snow Ball. |
+| 02 · Max’s Mind | Walk with Left/Right. Press A or Up beside a mirror to turn it. Aim the beam at a ring to open an exit. A square or diamond opens the grille with the same mark. Targets stay lit when you redirect the beam. Use Up/Down on the ladder. The upper Trophy Gallery and lower Art Studio routes meet again before the Snow Ball. |
 | 03 · Piggy Back | Steer Eleven with Left/Right, jump with A and strike at close range with B. Read a creature’s wind-up, retreat or vault a guard, and clear the seized fire door. Three hearts have to last through the approach and the fight with Vecna. |
 | 04 · First Run | Hold Right to run. Use Left to slow or change direction. Tap or hold A to jump between rock ledges. A moving slab carries you, and a cracked one falls away after you land. Outrun the approaching storm and land inside the opening. |
-| 05 · Vecna’s Mind | Walk with Left/Right. Turn the winch with A at its wheel. A horizontal bridge becomes a vertical ladder. Walk across it or climb with Up/Down. Watch where each end connects before you turn it again. |
+| 05 · Vecna’s Mind | Walk to a gold wheel and press A. Lower the deck to climb it with Up/Down, or raise it to walk across. Follow the station names above each tunnel. Select opens the mine map. It marks Max’s location, the entrances to the winches under Cross and Drum, and whether each crossing is a bridge or a ladder. B or Select closes it. |
 | 06 · Final Run | Use the same run and jump through a faster course. Lower shelves offer longer crossings back to the main route. Land on the last ledge and walk into the light. |
 
 ## Building and testing
