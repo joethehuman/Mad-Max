@@ -1,6 +1,6 @@
 # Storm course artwork
 
-The two active courses use the five cels of **Outbound skies** and **Return skies** in route order. **Empty opening** and **Ward opening** are 88×104 registered RGBA overlays. **Storm surfaces** contains the registered ledge, mover, three crumble stages, pursuit edge, threshold and debris study. Edit these native masters and run the project build. The packer checks exposed colors in every mixed opening and pursuit cell. Each column streams into an offscreen slot before it enters the viewport.
+The two active courses use the five cels of **Outbound skies** and **Return skies** in route order. **Empty opening** and **Ward opening** are 88×104 registered RGBA overlays. **Fracture faces** holds the 8-pixel rock sections that join at four depths. **Drifting shards** supplies two mover silhouettes, each compiled at eight offsets and reflected on selected platforms. **Storm surfaces** supplies the three crumble stages and the pursuit edge. Edit these native masters and run the project build. The packer checks exposed colors in every mixed opening and pursuit cell. Each column streams into an offscreen slot before it enters the viewport.
 
 ## Earlier runner art
 

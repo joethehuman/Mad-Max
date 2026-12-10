@@ -11,6 +11,12 @@ enum { OUT_OF_TRANCE=1, REMEMBER_DANCE=2, THOUGHT_GRAVE=1, THOUGHT_DANCE, THOUGH
 static uint8_t thought;
 
 static uint8_t floor_at(const MazeRoom *r,uint8_t x){
+    if(mind_room==MAZE_ATTIC && x>=84 && x<=184){
+        if(x<116)return 114-3*((x-84)>>2);
+        if(x<=148)return 90;
+        uint8_t climbed=3*((x-148)>>2);
+        return climbed>=26?64:90-climbed;
+    }
     if(x<=r->stair_start)return r->floor;
     uint8_t climbed=((x-r->stair_start)>>2)<<1;
     return r->floor-(climbed<r->rise?climbed:r->rise);

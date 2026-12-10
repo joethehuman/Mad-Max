@@ -17,12 +17,13 @@ typedef struct { uint16_t x,width; uint8_t y,kind,phase; } Rock;
 #define COUNT(a) (sizeof(a)/sizeof(*a))
 typedef struct {
     const Rock *rocks,*shelves;
+    const uint16_t *faces;
     uint8_t count,extras;
     uint8_t sectors[5], checkpoints[2];
 } Course;
-static const Course first={first_steps,first_shelves,COUNT(first_steps),COUNT(first_shelves),
+static const Course first={first_steps,first_shelves,first_faces,COUNT(first_steps),COUNT(first_shelves),
     {0,7,14,21,29},{13,24}};
-static const Course last={last_steps,last_shelves,COUNT(last_steps),COUNT(last_shelves),
+static const Course last={last_steps,last_shelves,last_faces,COUNT(last_steps),COUNT(last_shelves),
     {0,8,16,25,34},{15,28}};
 static const Course *course;
 uint8_t finale;
@@ -69,6 +70,9 @@ static void enqueue(uint16_t col,uint8_t y,uint8_t tile,uint8_t attr){
     uint16_t addr=0x9800u+(col&31)+((uint16_t)y<<5);
     w->lo=addr;w->hi=addr>>8;w->tile=tile;w->attr=attr;
 }
+static uint8_t fracture_flip(const Rock *r,uint8_t column){
+    return ((0x69u>>(column&7))^(r->x>>4))&1?0x20:0;
+}
 static uint8_t crumble_tile(uint8_t column,uint8_t age){
     if(age>=24)return column&1?CRACK_OPEN_R:CRACK_OPEN_L;
     if(age>=12)return column&1?CRACK_SPLIT_R:CRACK_SPLIT_L;
@@ -79,26 +83,17 @@ static void paint_rock(uint8_t *p,const Rock *r,uint16_t col,uint8_t i){
     uint16_t x=col<<3;
     if(r->kind==MOVER || gone(i) || x<r->x || x>=r->x+r->width)return;
     uint8_t y=r->y>>3;
-    uint8_t tile=x==r->x?ROCK_L:x+8==r->x+r->width?ROCK_R:ROCK_TOP;
-    uint8_t ink=3;
+    uint8_t offset=(x-r->x)>>3;
     if(r->kind==CRUMBLE){
-        tile=crumble_tile((x-r->x)>>3,crack_time[i]);
-        ink=5;
+        p[2*y]=crumble_tile(offset,crack_time[i]);p[2*y+1]=5|fracture_flip(r,offset);
+        return;
     }
-    else if(r->kind==THRESHOLD){tile=PORTAL_FLOOR;ink=6;}
-    p[2*y]=tile; p[2*y+1]=ink;
-    if(y<16 && r->kind!=CRUMBLE){
-        uint8_t offset=(x-r->x)>>3;
-        uint8_t tail=(r->x+r->width-8-x)>>3;
-        uint8_t edge=offset<tail?offset:tail;
-        uint8_t column=(col+(r->x>>6))&7;
-        if(edge){
-            uint8_t depth=(y<14)?4:(18-y);
-            for(uint8_t row=0;row<depth;++row){
-                p[(y+row)*2]=cliff_cells[row*8+column];p[(y+row)*2+1]=ink;
-            }
-        }else{
-            p[2*y+2]=offset?ROCK_RIGHT_FACE:ROCK_LEFT_FACE;p[2*y+3]=ink;
+    uint8_t face=rock_profiles[course->faces[i]+offset];
+    uint8_t ink=r->kind==THRESHOLD?6:3;
+    for(uint8_t row=0;row<4 && y+row<18;++row){
+        uint8_t tile=face_cells[face+row];
+        if(tile!=VOID_TILE){
+            p[2*(y+row)]=tile;p[2*(y+row)+1]=ink;
         }
     }
 }
@@ -153,13 +148,16 @@ static void moving_strip(const Rock *r){
     uint16_t start=x>>3,was=old>>3;
     if(start+5<left_col || start>left_col+21)return;
     uint8_t y=r->y>>3;
-    const uint8_t *cells=moving_cells+(x&7)*10;
+    uint8_t mirror=(r->phase&2)!=0;
+    uint8_t shift=x&7;
+    const uint8_t *cells=moving_cells+(r->phase&1)*80+(mirror?(8-shift)&7:shift)*10;
     for(uint8_t row=0;row<2;++row){
         if(was!=start){uint16_t stale=was<start?was:was+4;
             if(visible(stale))enqueue(stale,y+row,VOID_TILE,3);}
         for(uint8_t j=0;j<5;++j){
-            uint8_t tile=*cells++;
-            if(visible(start+j))enqueue(start+j,y+row,tile,4);
+            int8_t index=mirror?(shift?4:3)-j:j;
+            uint8_t tile=index<0?VOID_TILE:cells[row*5+index];
+            if(visible(start+j))enqueue(start+j,y+row,tile,mirror?0x24:4);
         }
     }
 }
@@ -173,7 +171,7 @@ static void animated(uint8_t i){
     for(uint8_t j=0;j<width;++j){
         uint16_t col=(r->x>>3)+j;
         if(visible(col))enqueue(col,r->y>>3,t==37?VOID_TILE:crumble_tile(j,t),
-                                t==37?3:5);
+                                t==37?3:(5|fracture_flip(r,j)));
     }
 }
 static void render(void){

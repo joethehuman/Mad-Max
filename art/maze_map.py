@@ -13,6 +13,10 @@ class Room:
     doors: list = field(default_factory=list)
 
     def feet(self, x):
+        if self is rooms[ATTIC] and 84 <= x <= 184:
+            if x < 116:
+                return 114 - 3 * ((x - 84) // 4)
+            return max(64, 90 - 3 * (max(0, x - 148) // 4))
         return self.floor - min(self.rise, max(0, (x-self.stair_start)//4)*2)
 
 rooms = [

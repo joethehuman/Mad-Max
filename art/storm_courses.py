@@ -4,6 +4,7 @@ Run with the build Python after editing. All cells are 8x8 at native resolution.
 The build reads registered 1x Aseprite masters and emits per-sector CGB graphics.
 """
 from pathlib import Path
+import random
 import sys
 import numpy as np
 from PIL import Image
@@ -73,27 +74,54 @@ def surfaces():
     art=master('Storm surfaces')
     def indexed(im):
         a=np.asarray(im);return Image.fromarray(np.uint8((a[:,:,0]//85)*(a[:,:,3]>127)))
-    slab,mover,fine,split,opened,edge,threshold,_=map(indexed,art)
+    _,_,fine,split,opened,edge,_,_=map(indexed,art)
     cells={};macros=[]
     def add(im,x=0,y=0):
         bits=pack_tile(im.crop((x,y,x+8,y+8)));return cells.setdefault(bits,len(cells))
     def name(key,im,x=0,y=0):macros.append(f'#define {key} {add(im,x,y)}')
     name('VOID_TILE',Image.new('L',(8,8)))
-    name('ROCK_TOP',slab,24);name('ROCK_L',slab);name('ROCK_R',slab,56)
-    name('ROCK_LEFT_FACE',slab,0,8);name('ROCK_RIGHT_FACE',slab,56,8)
-    name('PORTAL_FLOOR',threshold);name('STORM_EDGE',edge)
+    name('STORM_EDGE',edge)
     body=Image.new('L',(8,8),1);body.paste(edge.crop((0,0,4,8)).resize((8,8),Image.Resampling.NEAREST))
     name('STORM_BODY',body)
     for label,img in [('FINE',fine),('SPLIT',split),('OPEN',opened)]:
         name('CRACK_'+label+'_L',img);name('CRACK_'+label+'_R',img,8)
-    cliffs=[add(slab,x,y) for y in range(0,32,8) for x in range(0,64,8)]
+    # Each eight-pixel face joins two depth marks. The course map chooses
+    # neighboring marks per landing, so the underside never restarts mid-rock.
+    atlas=indexed(master('Fracture faces')[0])
+    pairs=[(0,1),(1,0),(1,1),(1,2),(2,1),(2,2),(2,3),(3,2),(3,3),(0,0),(1,1),(2,2)]
+    faces=[add(atlas,i*8,y) for i in range(len(pairs)) for y in (0,8,16,24)]
+    columns=[];starts=[]
+    for final in (False,True):
+        offsets=[]
+        main,shelves=geometry(final)
+        for group in (main,shelves):
+            for x,width,height,kind,phase in group:
+                offsets.append(len(columns) if kind in ('S','T') else 0)
+                if kind not in ('S','T'):continue
+                rng=random.Random(x+101*height+int(final))
+                n=width//8;depth=0
+                for j in range(n):
+                    # Make both lips thin and keep lower rescue shelves clear of the screen edge.
+                    limit=min(3,(143-height)//9,n-1-j)
+                    choices=[i for i,(left,right) in enumerate(pairs)
+                             if left==depth and right<=limit and (j!=0 or left!=right)]
+                    profile=rng.choice(choices)
+                    columns.append(profile*4);depth=pairs[profile][1]
+            if group is main:
+                # Extra shelves use IDs starting at EXTRA (64) in the controller.
+                offsets.extend([0]*(64-len(main)))
+        starts.append(offsets)
     motion=[]
-    for shift in range(8):
-        im=Image.new('L',(40,16));im.paste(mover.crop((0,0,32,16)),(shift,0))
-        motion.extend(add(im,x,y) for y in (0,8) for x in range(0,40,8))
-    assert len(cells)<=128
+    for original in master('Drifting shards'):
+        mover=indexed(original)
+        for shift in range(8):
+            im=Image.new('L',(40,16));im.paste(mover,(shift,0))
+            motion.extend(add(im,x,y) for y in (0,8) for x in range(0,40,8))
+    assert len(cells)<=128, len(cells)
     (GEN/'storm_tiles.h').write_text('\n'.join(macros)+'\n')
-    (GEN/'storm_mover.inc').write_text('static '+array('moving_cells',motion)+'static '+array('cliff_cells',cliffs))
+    (GEN/'storm_mover.inc').write_text('static '+array('moving_cells',motion)
+        +'static '+array('face_cells',faces)+'static '+array('rock_profiles',columns)
+        +'static '+array('first_faces',starts[0],'uint16_t')+'static '+array('last_faces',starts[1],'uint16_t'))
     return b''.join(cells),art[5].crop((0,0,8,8))
 
 def composite(background,over,palettes):

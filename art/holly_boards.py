@@ -125,8 +125,13 @@ atlas=Atlas()
 def rock_cell(name):
     return details('Shaft pieces')[('wall0','wall1','floor','boulder','cap','hole','player').index(name)]
 for name,palette in [('wall0',4),('wall1',4),('floor',4),('boulder',5),('cap',6),('hole',6),('player',6)]:
-    atlas.item("rock_"+name,rock_cell(name),lambda x,y:4)
-atlas.output.append(arr("board_colors",[rgb555(c) for row in palettes for c in row],"uint16_t"))
+    atlas.item("rock_"+name,rock_cell(name),lambda x,y,p=palette:p)
+stone_palettes = palettes.copy()
+# The floor and contact shadow match around every piece. Brass marks loose
+# boulders, while cooler highlights identify the shaft cover, ladder and player.
+stone_palettes[5] = (*palettes[4][:2], "cf9154", "ffe5ab")
+stone_palettes[6] = (*palettes[4][:2], "739b9c", "e6f2d3")
+atlas.output.append(arr("board_colors",[rgb555(c) for row in stone_palettes for c in row],"uint16_t"))
 atlas.finish("holly_stone_art.h")
 
 # Each zoom keeps all pan positions resident. Only the map inside the scope moves.

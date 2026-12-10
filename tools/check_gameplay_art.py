@@ -314,7 +314,8 @@ def boards():
         ids = d["rock_" + key + "_map"]
         attrs = d["rock_" + key + "_attr"]
         actual = raster(d["board_patterns"], ids, attrs, colors, 2)
-        expected = colors.reshape(-1, 4)[4, np.asarray(im)[:, :, 0] // 85]
+        owner = {"boulder": 5, "cap": 6, "hole": 6, "player": 6}.get(key, 4)
+        expected = colors.reshape(-1, 4)[owner, np.asarray(im)[:, :, 0] // 85]
         compare("stone board/" + key, actual, expected)
     # Compare the fixed outer housing across every field of view and optical pan.
     from PIL import Image, ImageDraw
