@@ -17,7 +17,7 @@ SIZE = (8384, 136)
 WIDTH, HEIGHT = SIZE
 STUDIES = ROOT / "art/ride"
 SKY, LIGHT, RIDGE = "#dfab83", "#f9cf9c", "#939381"
-PINE, SHADE, INK = "#56635d", "#45484a", "#30343a"
+PINE, DISTANT_GREEN, INK = "#56635d", "#45484a", "#30343a"
 BARK, BRICK, ORANGE = "#765850", "#aa785f", "#df843e"
 
 TREE_POSITIONS = [269,476,657,973,1284,1459,1840,1912,2247,2488,2857,
@@ -60,13 +60,13 @@ def valley():
     d = ImageDraw.Draw(im)
     x = -25
     while x < WIDTH:
-        y = round(73+5*sin(x/111))
+        y = round(83+3*sin(x/111))
         w = rng.randint(18,39)
-        d.rounded_rectangle((x,y,x+w+10,HEIGHT+10), radius=8, fill=PINE)
+        d.rounded_rectangle((x,y,x+w+10,HEIGHT+10), radius=8, fill=DISTANT_GREEN)
         x += w
     # A low meadow rolls into the creek. Let one bank travel smoothly
     # through the whole span. Groups of reflections sit above the railing.
-    edge = [(x,round(87+4*sin(x/106)+2*sin(x/49))) for x in range(0,WIDTH+6,4)]
+    edge = [(x,round(93+3*sin(x/106)+2*sin(x/49))) for x in range(0,WIDTH+6,4)]
     d.polygon(edge+[(WIDTH,HEIGHT),(0,HEIGHT)],fill=RIDGE)
     for x in range(3700,6180):
         taper = max(0,min(1,(x-3700)/340,(6180-x)/280))
