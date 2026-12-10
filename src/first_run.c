@@ -141,7 +141,7 @@ static void column(uint16_t col,uint8_t queued){
             int16_t behind=edge_col-cloud_inset[y]-(int16_t)col;
             if(behind==0){p[2*y]=185+8*(edge_col&1)+y;p[2*y+1]=lip_inks[y];}
             else if(behind>0){
-                p[2*y]=behind>=4?120+y:161+3*y+behind-1;p[2*y+1]=10;
+                p[2*y]=behind>=4?VOID_TILE:161+3*y+behind-1;p[2*y+1]=behind>=4?2:10;
             }
         }
         if(queued)enqueue(col,y,p[2*y],p[2*y+1]);
@@ -218,7 +218,7 @@ static void render(void){
                 }else if(!depth){
                     pair[0]=185+8*(edge_col&1)+y;pair[1]=lip_inks[y];
                 }else{
-                    pair[0]=depth>=4?120+y:161+3*y+depth-1;pair[1]=10;
+                    pair[0]=depth>=4?VOID_TILE:161+3*y+depth-1;pair[1]=depth>=4?2:10;
                 }
                 enqueue(col,y,pair[0],pair[1]);
             }

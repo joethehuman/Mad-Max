@@ -225,7 +225,10 @@ def school():
 
 def storms():
     from storm_courses import pursuit
-    offsets,_,tips,_=pursuit()
+    offsets,body,tips=pursuit()
+    front=unit("pursuit.inc",182)
+    assert np.array_equal(front["cloud_body"],body)
+    assert np.array_equal(front["lit_folds"],pursuit(1)[1][96:192])
     edge=np.vstack([np.asarray(tile)[:,:,3] for tile in tips])
     for final in (False, True):
         name = "Return" if final else "Outbound"

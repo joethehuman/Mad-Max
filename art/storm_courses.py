@@ -140,7 +140,7 @@ def composite(background,over,palettes):
 
 def pursuit(frame=0):
     im=master("Pursuit front")[frame]
-    offsets=[];body=[];tips=[];wake=[]
+    offsets=[];body=[];tips=[]
     for y in range(0,64,8):
         band=im.crop((0,y,64,y+8))
         edge=(band.getbbox()[2]-1)//8
@@ -151,10 +151,10 @@ def pursuit(frame=0):
             cell=band.crop((x,0,x+8,8))
             gray=np.asarray(cell)[:,:,0]//85
             body.extend(tilebytes(gray))
-        # Far behind the three billows, continue their last vertical contour.
-        # Stretching one column into the distance avoids a repeated texture.
-        wake.extend(tilebytes(np.repeat(gray[:,:1],8,axis=1)))
-    return offsets,body,tips,wake
+        # The trailing interior fades into deep shadow in the native painting.
+        # A bright contour must never stretch across the rear of the cloud.
+        assert not gray[:,0].any(), "Exposed rear edge of storm fold"
+    return offsets,body,tips
 
 def sector_data(final,sector,skies,tips,offsets,rows):
     sky=skies[sector]
@@ -208,8 +208,8 @@ def main():
     course_headers()
     GEN.mkdir(exist_ok=True,parents=True)
     tiles=surfaces();colors=[]
-    offsets,body,tips,wake=pursuit()
-    (GEN/"pursuit.inc").write_text("static "+array("cloud_body",body)+"static "+array("cloud_wake",wake)
+    offsets,body,tips=pursuit()
+    (GEN/"pursuit.inc").write_text("static "+array("cloud_body",body)
         +"static "+array("lit_folds",pursuit(1)[1][96:192]))
     (GEN/"pursuit_shape.inc").write_text("static "+array("cloud_inset",offsets))
     for final in (False,True):
