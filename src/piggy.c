@@ -28,7 +28,7 @@ static int16_t fx, fy, vy;
 static int8_t knock;
 static uint8_t grounded, jump_buffer, cooldown, strike_gap, message_time, pulse_hits;
 static uint8_t failure, paused, assist_room, damage_face;
-static uint16_t room_frames;
+static uint16_t room_frames, walk_limit;
 static const char *captions[3];
 
 typedef struct {
@@ -58,9 +58,11 @@ static void effect(uint8_t graphic,uint8_t length,uint8_t sound) {
 }
 
 static void enter(uint8_t room) {
+    static const uint16_t exit_center[]={FIRE_BAR,1304,1496};
     static const uint16_t snack_x[]={460,684,792};
     static const uint8_t snack_y[]={87,86,108};
     pig_room=room;
+    walk_limit=room<=DIRECT?exit_center[room]:BOSS_X-11;
     pig_waffle_x=room<=DIRECT?snack_x[room]:0;
     pig_waffle_y=room<=DIRECT?snack_y[room]:0;
     pig_x=room==BALLROOM?26:24; fx=pig_x<<4;
@@ -114,7 +116,7 @@ static void move(uint8_t j,uint8_t e) {
     if(pig_invincible>51){dir=knock;speed=28;pig_left=damage_face;}
     else if(dir)pig_left=dir<0;
     fx+=dir*speed;
-    int16_t limit=(pig_room==BALLROOM?BOSS_X-11:pig_widths[pig_room]-10)<<4;
+    int16_t limit=walk_limit<<4;
     if(pig_barrier)limit=(FIRE_BAR-13)<<4;
     /* A planted guard fills its visible shoulder width. Eleven can
        retreat, jump its body or pass once it commits and skids. */
@@ -421,7 +423,7 @@ static const char *caption(void) {
         if(pig_boss_action==BOSS_OPEN)return pig_x<57?"CLOSE IN AND PUSH":"PUSH VECNA";
         return "REACH MAX";
     }
-    if(pig_x>=pig_widths[pig_room]-18 && pig_encounter_live)return "CLEAR THE HALL";
+    if(pig_x==walk_limit && pig_encounter_live)return "CLEAR THE HALL";
     if(pig_room==HALL && pig_wave==0 && pig_encounter_live)return "DOWN TO CROUCH";
     if(pig_room==HALL && pig_x<144)return "A JUMP   B PUSH";
     return "";
@@ -461,6 +463,11 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             if(e&J_START)paused=0;
         }else if(e&J_START){paused=1;silence();}
         else if(pig_freeze)--pig_freeze;
+        /* The previous draw presented Eleven at the center of the doorway. */
+        else if(pig_room<=DIRECT && pig_x==walk_limit && grounded && pig_wave>=end_bout[pig_room]){
+            enter(pig_room==DIRECT?BALLROOM:pig_room+1);
+            safe_marker();
+        }
         else{
             ++pig_beat;
             if(pig_fx_ticks)--pig_fx_ticks;
@@ -476,9 +483,6 @@ uint8_t piggy_play(uint8_t entry) BANKED {
                 else{
                     enemy_tick();
                     collect_waffle();
-                    if(pig_x>=pig_widths[pig_room]-14 && pig_wave>=end_bout[pig_room] && !failure){
-                        enter(pig_room==DIRECT?BALLROOM:pig_room+1);safe_marker();
-                    }
                 }
             }
             camera_follow();

@@ -14,17 +14,17 @@ from lettering import lettering
 INK = '101221'
 PALETTES = {
     'hall': ['#101221 #252b40 #41465c #636474', '#101221 #303a45 #526467 #86918b',
-             '#101221 #332c48 #574970 #9074a0', '#101221 #302943 #8b487d #e695b4',
+             '#101221 #252b40 #41465c #a39279', '#101221 #252b40 #36475a #637683',
              '#101221 #302644 #763b62 #be596e', '#101221 #343747 #696874 #b9a58b',
-             '#101221 #243c41 #417d79 #9ecbbc'],
-    'class': ['#101221 #252238 #453349 #76516d', '#101221 #41373c #715750 #b58a71',
-              '#101221 #253638 #486359 #81947c', '#101221 #31233e #6e436b #ad84a8',
+             '#101221 #252b40 #687482 #b0b8b4'],
+    'class': ['#101221 #252238 #453349 #76516d', '#101221 #252238 #453349 #b79978',
+              '#101221 #252238 #364a45 #9ca89a', '#101221 #252238 #354858 #637988',
               '#101221 #392443 #763b62 #be596e', '#101221 #392d42 #69566e #a47c84',
-              '#101221 #283a3a #537f70 #acd4ac'],
+              '#101221 #252238 #697381 #b0b8b4'],
     'west': ['#101221 #302434 #4d334a #744356', '#101221 #423138 #6a4c4e #9c7263',
-             '#101221 #362134 #6b3559 #a2556d', '#101221 #351b37 #7b3c66 #bf6a87',
+             '#101221 #302434 #796554 #c2a474', '#101221 #302434 #384756 #697b83',
              '#101221 #3e2641 #873c61 #d46676', '#101221 #302a36 #5f4a57 #9e7780',
-             '#101221 #233737 #508077 #a7c8b3'],
+             '#101221 #302434 #666b79 #b2b6ae'],
     'lockers': ['#101221 #242a3c #353d53 #656779', '#101221 #293c4b #496475 #849b9d',
                 '#101221 #3f3248 #615068 #987f8b', '#101221 #2a3e47 #5c8d8b #b7d4ba',
                 '#101221 #392844 #7d435f #c76875', '#101221 #302f41 #5b546c #a08a8f',
@@ -174,44 +174,70 @@ def corridor(s,kind):
         s.line([(x+27,130),(x+22,135)],0)
     s.layer('School fittings')
     for x in range(8,w-32,96):
-        s.zone(x,16,32,8,1)
-        s.rect((x,16,x+31,18),2)
-        s.line([(x+3,17),(x+28,17)],3)
+        if combat:
+            s.rect((x,14,x+31,18),0)
+            s.line([(x+1,15),(x+30,15)],2)
+            s.rect((x+3,16,x+28,17),3)
+        else:
+            s.zone(x,16,32,8,1)
+            s.rect((x,16,x+31,18),2)
+            s.line([(x+3,17),(x+28,17)],3)
     if kind in ('hall','lockers','west','gym'):
         # Leave the chalkboards, trophy cabinets and exit signs a clear bay.
         bays = {'hall': (184,290,566,700,830),
                 'gym': (48,360,578,696,967,1208,1380)}
         for x in bays.get(kind,range(48,w-49,72)):
-            s.zone(x,48,32,64,1)
-            s.rect((x,48,x+30,111),0)
-            for off in (1,11,21):
-                left=x+off
-                s.rect((left,49,left+8,106),2 if kind=='lockers' else 1)
-                s.line([(left,50),(left+7,50),(left+7,104)],2)
-                for y in (54,58,93):
-                    s.line([(left+2,y),(left+6,y)],0)
-                s.line([(left+2,76),(left+4,76)],3)
-            s.line([(x,108),(x+29,108)],1)
+            if combat:
+                left=x//8*8
+                s.zone(left,48,32,64,1)
+                s.rect((left,48,left+31,111),0)
+                for off in (1,11,21):
+                    edge=left+off
+                    s.rect((edge,49,edge+8,106),2)
+                    s.line([(edge+7,50),(edge+7,105)],1)
+                    for y in (54,57):
+                        s.line([(edge+2,y),(edge+5,y)],1)
+                    s.rect((edge+2,75,edge+3,78),0)
+                    s.line([(edge+2,75),(edge+3,75)],3)
+                s.rect((left+1,108,left+30,110),1)
+            else:
+                s.zone(x,48,32,64,1)
+                s.rect((x,48,x+30,111),0)
+                for off in (1,11,21):
+                    left=x+off
+                    s.rect((left,49,left+8,106),2 if kind=='lockers' else 1)
+                    s.line([(left,50),(left+7,50),(left+7,104)],2)
+                    for y in (54,58,93):
+                        s.line([(left+2,y),(left+6,y)],0)
+                    s.line([(left+2,76),(left+4,76)],3)
+                s.line([(x,108),(x+29,108)],1)
     if kind=='class':
-        for x in (48,248,448,860,984):
+        for x in (48,248,448,856,984):
             s.zone(x,40,64,32,2)
-            s.rect((x,40,x+63,69),0)
-            s.rect((x+2,42,x+61,66),1)
-            s.line([(x+1,67),(x+62,67)],2)
-            s.line([(x+7,56),(x+13,50),(x+18,53),(x+23,47)],2)
-            s.line([(x+34,49),(x+45,49)],2)
-            s.line([(x+34,54),(x+53,54)],2)
-            s.line([(x+40,59),(x+57,59)],2)
+            s.rect((x,40,x+63,71),0)
+            s.rect((x+2,42,x+61,67),2)
+            s.line([(x+7,58),(x+13,50),(x+20,58),(x+7,58)],3)
+            s.line([(x+30,51),(x+42,51)],3)
+            s.line([(x+30,56),(x+51,56)],3)
+            s.line([(x+30,61),(x+45,61)],1)
+            s.line([(x+1,68),(x+62,68)],1)
+            s.line([(x+44,67),(x+49,67)],3)
         for x in range(1184,w-85,112):
-            gym_window(s,x,32,72)
-            s.zone(x,80,64,8,2)
-            s.sign('SCIENCE',x+32,81,2)
-        for x in range(88,w-39,144):
-            s.zone(x,88,32,24,1)
-            s.poly([(x,93),(x+11,87),(x+31,87),(x+29,94),(x+3,98)],2)
-            s.line([(x+2,94),(x+30,89)],3)
-            s.rect((x+3,97,x+6,111),0)
-            s.line([(x+26,96),(x+29,110)],0)
+            school_window(s,x,32,72)
+            s.zone(x+8,72,48,16,2)
+            s.sign('SCIENCE',x+32,76)
+        for x in (88,232,376,520,664,808,952,1240):
+            # Only the tabletop borrows the timber ink. Its palette shares
+            # both plaster and chair-rail colors with the rest of the wall.
+            s.zone(x,88,32,16,1)
+            s.rect((x,93,x+31,96),0)
+            s.rect((x+1,93,x+30,94),3)
+            s.rect((x+3,96,x+28,101),0)
+            s.rect((x+4,96,x+27,99),2)
+            s.line([(x+13,97),(x+17,97)],0)
+            for left in (x+3,x+26):
+                s.rect((left,101,left+2,111),0)
+                s.line([(left+1,101),(left+1,109)],3)
     if kind=='catwalk':
         for x in range(0,w,64):
             s.zone(x,32,64,48,2)
@@ -230,7 +256,7 @@ def corridor(s,kind):
                 s.line([(x+off+1,92),(x+off+1,116)],2)
     if kind=='hall':
         for x in (64,456):
-            gym_window(s,x,40,88)
+            school_window(s,x,40,88,roof=x==64)
         s.zone(336,32,96,16,5)
         s.sign('HAWKINS MIDDLE',384,37)
     if kind=='lobby':
@@ -329,13 +355,33 @@ def corridor(s,kind):
     s.layer('Creeping roots')
     if kind in ('hall','class','west','lockers','catwalk','gym'):
         for x in range(112,w-62,464 if combat else 144):
-            s.zone(x-8,0,48,40,4)
+            s.zone(x-8,0,48,16 if combat else 40,4)
             s.poly([(x-6,0),(x+26,0),(x+17,8),(x+14,14),
                     (x+10,15),(x+15,10),(x+9,7),(x+5,10),(x+1,31),(x-2,18),(x,11)],0)
             s.line([(x,0),(x+7,5),(x+12,4),(x+15,1)],2)
             s.line([(x+4,8),(x+1,20),(x-4,26)],2)
             s.line([(x+20,0),(x+25,3),(x+35,4)],2)
             s.line([(x+34,4),(x+36,10)],1)
+
+def school_window(s,x,y,width,roof=False):
+    # The complete sash fits its hardware palette area. A low roof seen
+    # through the glass carries across the mullions, with room for a transom.
+    s.zone(x,y,width,40,3)
+    right=x+width-1
+    s.rect((x,y,right,y+39),0)
+    s.rect((x+2,y+2,right-2,y+35),2)
+    if roof:
+        s.poly([(x+2,y+28),(x+12,y+28),(x+23,y+23),(x+34,y+23),
+                (x+46,y+29),(right-2,y+29),(right-2,y+35),(x+2,y+35)],1)
+        s.rect((x+26,y+20,x+29,y+23),1)
+    else:
+        s.rect((x+2,y+31,right-2,y+35),1)
+    s.line([(x+2,y+11),(right-2,y+11)],0)
+    for dx in (width//3,2*width//3):
+        s.rect((x+dx,y+2,x+dx+1,y+35),0)
+    s.line([(x+2,y+2),(right-2,y+2)],1)
+    s.line([(x+1,y+37),(right-1,y+37)],3)
+
 
 def gym_window(s, x, y, width):
     s.zone(x,y,width,40,3)

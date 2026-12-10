@@ -14,6 +14,8 @@ DORMANT, EMERGE = 8, 7
 FULL_HEALTH = 9
 AMBUSH_DOORS = {1: 352, 5: 1096, 6: 124}
 WAFFLES = (460, 684, 792)
+EXIT_CENTERS = (947, 1304, 1496)
+EXIT_WAVES = (3, 6, 10)
 
 def seeded_tape():
     record=bytearray((77,88,7,1,0,0,39,0,0,0,116,0,2,0,1,0,0,0,0))
@@ -119,11 +121,46 @@ class Run:
             return {'down',direction}
         return {direction,'b'}
 
+    def presented_at_exit(self, room):
+        """Compare the displayed OAM and scroll with the linked Eleven cel."""
+        center = EXIT_CENTERS[room]
+        width_addr = self.symbols['pig_widths'] + room * 2
+        width = int.from_bytes(self.gb.memory[width_addr:width_addr + 2], 'little')
+        camera = width - 160
+        if self.gb.memory[0xff43] != camera % 256 or self.gb.memory[0xff40] & 0x82 != 0x82:
+            return False
+        # Eleven is first in hardware OAM. The current logic pose may be one
+        # update ahead of the LCD, so accept any complete grounded cel.
+        for pose in range(8):
+            address = self.symbols[f'pig_pose_{pose}']
+            bank, start = divmod(address, 65536)
+            count = self.gb.memory[bank, start]
+            parts = self.gb.memory[bank, start + 1:start + 1 + 3 * count]
+            for i in range(count):
+                dx, dy, tile = parts[i * 3:i * 3 + 3]
+                oy, ox, shown_tile, flags = self.gb.memory[0xfe00 + i * 4:0xfe04 + i * 4]
+                offset = 16 - (dx & 31) if flags & 0x20 else dx & 31
+                if (ox, oy, shown_tile) != (center - camera - 4 + offset, 104 + dy, tile):
+                    break
+            else:
+                return True
+        return False
+
     def play(self,crouch=False):
         start=self.frames;seen=set();entrances={0:self.snapshot()};hearts=9;history=[];photographed=set();boss_hits=[];boss_moves=set();rafters=set()
+        centered = set()
+        reached_center = set()
         last_waffle = self.word('waffle_x')
         while self.frames-start<14500:
             r,w,h=self.val('room'),self.val('wave'),self.val('health')
+            if r < 3 and w == EXIT_WAVES[r]:
+                x = self.word('x')
+                if r in reached_center:
+                    assert x == EXIT_CENTERS[r], ('moved past the doorway', r, x)
+                if x == EXIT_CENTERS[r]:
+                    reached_center.add(r)
+                    if self.presented_at_exit(r):
+                        centered.add(r)
             waffle = self.word('waffle_x')
             if h > hearts:
                 ballroom_refill = r == 6 and r not in entrances and h == FULL_HEALTH
@@ -151,12 +188,20 @@ class Run:
                         self.snap(f'placement-{w+1:02d}')
                         photographed.add(w);break
             if r not in entrances:
+                previous = {1: 0, 2: 1, 6: 2}[r]
+                # The next room's state can initialize during the final LCD
+                # field of the outgoing doorway. Hardware OAM still owns it.
+                if previous in reached_center and self.presented_at_exit(previous):
+                    centered.add(previous)
+                assert previous in centered, ('missing centered exit frame', previous, EXIT_CENTERS[previous])
                 entrances[r]=self.snapshot()
                 print('door',r,'frames',self.frames-start,'hearts',h,flush=True)
             if self.val('outro'):
                 active=self.frames-start
                 self.snap('rescue')
                 assert seen==set(range(10)),seen
+                assert centered == {0, 1, 2}
+                print('PASS grounded Eleven presented at the Fire Exit, Gym and Snow Ball door centers.', flush=True)
                 assert boss_hits==list(range(9,0,-1)),boss_hits
                 assert {(0,2),(1,7),(2,2),(2,7)}<=boss_moves,boss_moves
                 assert rafters=={(16,36),(132,96),(64,60)},rafters
@@ -323,11 +368,12 @@ class Run:
         assert not list(self.actors())[1][1]
         self.restore(entrances[2])
         for _ in range(3500):
-            if self.val('wave')==9 and 1522<=self.word('x')<=1526:break
+            if self.val('wave') == 9 and self.word('x') == EXIT_CENTERS[2]:break
             self.step(self.buttons() if self.val('wave')<9 else {'right'})
-        assert self.word('x')>=1522 and self.val('room')==2 and self.val('wave')==9
+        assert self.word('x') == EXIT_CENTERS[2] and self.val('room') == 2 and self.val('wave') == 9
         self.step({'right'},30)
-        assert self.val('room')==2 and any(hp for _,hp,*_ in self.actors())
+        assert self.val('room') == 2 and self.word('x') == EXIT_CENTERS[2]
+        assert any(hp for _,hp,*_ in self.actors())
         for _ in range(700):
             self.step(self.buttons())
             if self.val('room')==6 and self.val('health')==9:break
