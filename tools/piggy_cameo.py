@@ -33,15 +33,15 @@ def bound_base(pixels,ox,oy,group,master):
             out[i]=min(group,key=lambda k:sum(w*(a-b)**2 for w,a,b in zip((2,3,2),k,c)))
     return out
 
-def row(pixels,y):
+def row(pixels,y,palettes=COLORS,starts=range(-2,32)):
     # Small exact interval cover: layer ink groups without allocating whole blank OAM
     # tiles. Identical dark outline colors can live in either neighboring palette.
     pts={(x,yy):v for (x,yy),v in pixels.items() if y<=yy<y+8}
     keys=sorted({(x,c) for (x,_),c in pts.items()})
     if not keys:return []
     available={}
-    for x0 in range(-2,32):
-        for p,pal in enumerate(COLORS):
+    for x0 in starts:
+        for p,pal in enumerate(palettes):
             mask=sum(1<<j for j,(x,c) in enumerate(keys) if x0<=x<x0+8 and c in pal)
             if mask:available[mask]=(x0,p)
     keep=[]
@@ -62,7 +62,7 @@ def row(pixels,y):
     assert masks is not None
     parts=[]
     for m in masks:
-        xx,p=available[m];pal=COLORS[p];tile=[]
+        xx,p=available[m];pal=palettes[p];tile=[]
         for dy in range(8):
             for dx in range(8):
                 k=xx+dx,y+dy

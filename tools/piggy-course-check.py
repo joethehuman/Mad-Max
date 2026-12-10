@@ -10,6 +10,11 @@ import tempfile
 from pyboy import PyBoy
 
 
+DORMANT, EMERGE = 8, 7
+FULL_HEALTH = 9
+AMBUSH_DOORS = {1: 352, 5: 1096, 6: 124}
+WAFFLES = (460, 684, 792)
+
 def seeded_tape():
     record=bytearray((77,88,7,1,0,0,39,0,0,0,116,0,2,0,1,0,0,0,0))
     record+=crc_hqx(record[1:],65535).to_bytes(2,'little')
@@ -106,7 +111,7 @@ class Run:
         if self.val('room')==6:return self.boss_buttons()
         x=self.word('x')
         targets=[(abs(ax-x),ax,kind,action) for ax,hp,kind,action,*_ in self.actors()
-                 if hp and action!=8]
+                 if hp and action not in (DORMANT, EMERGE)]
         if not targets:return {'right','b'}
         gap,ax,kind,action=min(targets)
         direction='left' if ax<x else 'right'
@@ -116,9 +121,16 @@ class Run:
 
     def play(self,crouch=False):
         start=self.frames;seen=set();entrances={0:self.snapshot()};hearts=9;history=[];photographed=set();boss_hits=[];boss_moves=set();rafters=set()
+        last_waffle = self.word('waffle_x')
         while self.frames-start<14500:
             r,w,h=self.val('room'),self.val('wave'),self.val('health')
-            if h>hearts and not (r==6 and r not in entrances and h==9):raise AssertionError(('unplanned chapter restart',r,w,history))
+            waffle = self.word('waffle_x')
+            if h > hearts:
+                ballroom_refill = r == 6 and r not in entrances and h == FULL_HEALTH
+                picked_up = (r < 3 and last_waffle and not waffle
+                             and h == min(FULL_HEALTH, hearts + 3))
+                assert ballroom_refill or picked_up, ('unexpected health gain', r, w, history)
+            last_waffle = waffle
             if h!=hearts:history.append((self.frames-start,r,w,h));hearts=h
             assert h,('defeated',r,w,self.word('x'),history)
             if self.mem('campaign_track')==4:break
@@ -160,6 +172,119 @@ class Run:
                 return entrances
             self.step(self.buttons(crouch))
         raise AssertionError(('no rescue',self.val('room'),self.word('x'),self.val('boss_action'),self.val('y')))
+
+    def waffle_checks(self, entrances):
+        # Walk to each pickup with health missing, including the two raised
+        # props. All damage, contact and pickup actions use ordinary joypad input.
+        for room, center in enumerate(WAFFLES):
+            self.restore(entrances[room])
+            self.step([], 4)
+            assert self.word('waffle_x') == center
+            # Take enough hits to see a full three-tick recovery in the hall.
+            target_health = 6 if room == 0 else 8
+            for _ in range(1400):
+                if self.val('health') <= target_health:
+                    break
+                self.step({'right'} if self.word('x') < 85 else ())
+            assert 0 < self.val('health') <= target_health
+            for _ in range(2800):
+                if self.word('x') == center or not self.word('waffle_x'):
+                    break
+                hp = self.val('health')
+                self.step(self.buttons())
+            if room < 2:
+                assert self.word('x') == center, (room, center, self.word('x'))
+                assert self.word('waffle_x') == center, 'walking cannot reach a raised waffle'
+                self.step([], 6)
+                hp = self.val('health')
+                self.snap(f'waffle-{room}-before')
+                self.step({'a'}, 36)
+            assert self.val('health') == min(FULL_HEALTH, hp + 3)
+            assert not self.word('waffle_x'), ('missed waffle', room, self.word('x'))
+            self.step([], 52)
+            hp = self.val('health')
+            tiles = (205, 202, 203, 206)
+            assert self.gb.memory[0x9c11:0x9c14] == [tiles[min(3, max(0, hp-i*3))] for i in range(3)]
+            self.snap(f'waffle-{room}-after')
+            # Leave its original position and make a second pass.
+            self.step({'left'}, 25)
+            self.step({'right', 'a'}, 52)
+            assert not self.word('waffle_x') and self.val('health') <= hp
+
+        # At full health, actually jump through the hall waffle. Go past it,
+        # take damage at the next encounter, and return for the same pickup.
+        self.restore(entrances[0])
+        center = WAFFLES[0]
+        for _ in range(1600):
+            if self.word('x') == center:
+                break
+            self.step(self.buttons())
+        assert self.word('x') == center and self.val('health') == FULL_HEALTH
+        self.step({'a'}, 52)
+        assert self.word('waffle_x') == center
+        for _ in range(1000):
+            if self.val('health') < FULL_HEALTH:
+                break
+            self.step({'right'})
+        assert 0 < self.val('health') < FULL_HEALTH and self.word('x') > center
+        for _ in range(1000):
+            if self.word('x') == center:
+                break
+            self.step({'left', 'b'})
+        assert self.word('x') == center and self.word('waffle_x') == center
+        hp = self.val('health')
+        self.step({'a'}, 36)
+        assert self.val('health') == min(FULL_HEALTH, hp + 3) and not self.word('waffle_x')
+        print('PASS three waffle positions, two jump pickups, one floor pickup, full-health return and single use.')
+
+    def ambush_checks(self, entrances):
+        for room, (wave, door_x) in enumerate(AMBUSH_DOORS.items()):
+            self.restore(entrances[room])
+            for _ in range(3000):
+                if self.val('wave') == wave and self.val('encounter_live'):
+                    break
+                self.step(self.buttons())
+            assert self.val('wave') == wave and self.word('x') < door_x + 18
+            approach = self.snapshot()
+            for _ in range(460):
+                front, rear = self.actors()
+                if rear[3] == EMERGE:
+                    break
+                assert front[1], 'the front actor should still be alive'
+                self.step({'right'})
+            assert rear[3] == EMERGE and front[1], (room, door_x, self.word('x'), front, rear)
+            self.restore(approach)
+            # Defeat the front actor at range. The rear dog must wait inside
+            # the actual painted door even after its partner has disappeared.
+            for _ in range(650):
+                front, rear = self.actors()
+                assert rear[0] == door_x and rear[1] and rear[3] == DORMANT
+                if not front[1]:
+                    break
+                self.step({'right', 'b'} if self.word('x') < door_x + 12 else {'b'})
+            assert not next(self.actors())[1]
+            self.step([], 22)
+            assert list(self.actors())[1][3] == DORMANT
+            for _ in range(300):
+                if self.word('x') >= door_x + 18:
+                    break
+                assert list(self.actors())[1][3] == DORMANT
+                self.step({'right'})
+            assert self.word('x') == door_x + 18
+            timers = set()
+            for _ in range(20):
+                anchor, hp, _, state, timer, left, _ = list(self.actors())[1]
+                if state == EMERGE:
+                    assert hp and door_x <= anchor <= door_x + 6 and not left
+                    if timer == 12:
+                        assert anchor == door_x, (room, anchor, door_x)
+                    timers.add(timer)
+                if timers and state != EMERGE:
+                    break
+                self.step([])
+            assert timers == set(range(1, 13)), (room, timers)
+            self.snap(f'ambush-{room}-door')
+        print('PASS three rear dogs hold for the door crossing and emerge for twelve updates at their painted doors.')
 
     def pursuit_checks(self,entrances):
         self.restore(entrances[0])
@@ -273,6 +398,7 @@ class Run:
         assert self.val('health')==0,(hp,self.val('boss_action'),self.word('x'))
         self.tap('a')
         assert self.val('room')==(2 if easy else 0) and self.val('health')==9 and not self.val('intro')
+        assert self.word('waffle_x') == WAFFLES[self.val('room')]
         print('PASS ballroom defeat, A restores three hearts at',('gym corridor' if easy else 'first hall'))
 
     def cold_continue(self,entrances):
@@ -302,6 +428,7 @@ if __name__=='__main__':
     args=cli.parse_args();run=Run(args.rom,args.captures)
     try:
         run.boot(args.easy);entrances=run.play(args.crouch)
+        run.waffle_checks(entrances);run.ambush_checks(entrances)
         run.pursuit_checks(entrances);run.wrong_inputs(entrances);run.failed(entrances[6],args.easy)
         if args.easy:run.cold_continue(entrances)
         print('ROM SHA-256',hashlib.sha256(args.rom.read_bytes()).hexdigest())

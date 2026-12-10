@@ -32,6 +32,8 @@ extern uint8_t pig_beat, pig_wave, pig_cause, pig_freeze, pig_encounter_live;
 extern uint16_t pig_x, pig_camera, pig_barrier_x;
 extern int16_t pig_sweep_x, pig_pulse_x;
 extern uint8_t pig_pulse_y, pig_pulse_left, pig_pulse_live, pig_boss_hp, pig_drop_x, pig_drop_y, pig_drop_target, pig_crouch;
+extern uint16_t pig_waffle_x;
+extern uint8_t pig_waffle_y;
 extern PigEnemy pig_enemies[ENEMY_LIMIT];
 
 typedef struct {

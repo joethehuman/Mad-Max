@@ -6,8 +6,8 @@
 
 enum { HEARTS=3, FULL_HEALTH=3*HEARTS, BOSS_X=112, FIRE_BAR=947, PULSE_TICKS=10, PULSE_SPEED=5 };
 enum { CUE_JUMP, CUE_SHOVE, CUE_FOCUS, CUE_CATCH, CUE_THROW, CUE_HIT,
-       CUE_DAMAGE, CUE_TELL, CUE_BREAK, CUE_DOOR, CUE_CLANG, CUE_DEFEAT };
-enum { LUNGE_HIT=1, SWEEP_HIT, FALL_HIT, BAR_CLEAR };
+       CUE_DAMAGE, CUE_TELL, CUE_BREAK, CUE_DOOR, CUE_CLANG, CUE_DEFEAT, CUE_WAFFLE };
+enum { LUNGE_HIT=1, SWEEP_HIT, FALL_HIT, BAR_CLEAR, WAFFLE_HEAL };
 enum { PATROL, REAR, CLINGER };
 
 uint8_t pig_room, pig_health, pig_boss_phase, pig_boss_action, pig_boss_ticks, pig_phase_time;
@@ -17,6 +17,8 @@ uint8_t pig_beat, pig_wave, pig_cause, pig_freeze, pig_encounter_live;
 uint16_t pig_x, pig_camera, pig_barrier_x;
 int16_t pig_sweep_x, pig_pulse_x;
 uint8_t pig_pulse_y, pig_pulse_left, pig_pulse_live, pig_boss_hp, pig_drop_x, pig_drop_y, pig_drop_target, pig_crouch;
+uint16_t pig_waffle_x;
+uint8_t pig_waffle_y;
 static uint8_t rafter, drops_left, drop_origin;
 PigEnemy pig_enemies[ENEMY_LIMIT];
 char pig_lines[3][21];
@@ -37,11 +39,11 @@ typedef struct {
 /* Positions are absolute feet on the painted hallway floor. Each new pair
    has an unused stretch of floor between its territory and the next pair. */
 static const Encounter bouts[]={
-    {146,0,SMALL,0,PATROL}, {435,308,SMALL,SMALL,REAR},
+    {146,0,SMALL,0,PATROL}, {435,352,SMALL,SMALL,REAR},
     {818,FIRE_BAR,SMALL,SMALL,CLINGER},
     {163,0,GUARD,0,PATROL}, {605,675,SMALL,GUARD,PATROL},
-    {1142,1010,GUARD,SMALL,REAR},
-    {166,37,SMALL,SMALL,REAR}, {483,566,GUARD,GUARD,PATROL},
+    {1142,1096,GUARD,SMALL,REAR},
+    {166,124,SMALL,SMALL,REAR}, {483,566,GUARD,GUARD,PATROL},
     {926,963,GUARD,SMALL,PATROL}, {1381,1431,GUARD,SMALL,PATROL}
 };
 static const uint8_t first_bout[]={0,3,6}, end_bout[]={3,6,10};
@@ -56,7 +58,11 @@ static void effect(uint8_t graphic,uint8_t length,uint8_t sound) {
 }
 
 static void enter(uint8_t room) {
+    static const uint16_t snack_x[]={460,684,792};
+    static const uint8_t snack_y[]={87,86,108};
     pig_room=room;
+    pig_waffle_x=room<=DIRECT?snack_x[room]:0;
+    pig_waffle_y=room<=DIRECT?snack_y[room]:0;
     pig_x=room==BALLROOM?26:24; fx=pig_x<<4;
     pig_camera=0; fy=GROUND<<4; vy=0; pig_y=GROUND;
     pig_pose=ELEVEN_STAND; pig_left=0; grounded=1;
@@ -72,6 +78,17 @@ static void enter(uint8_t room) {
     memset(captions,0,sizeof(captions));
     chapter_state=SCHOOL_STATE;
     pig_load();
+}
+
+static void collect_waffle(void) {
+    if(!pig_waffle_x || pig_health==FULL_HEALTH || !pig_health)return;
+    if(distance(pig_x,pig_waffle_x)>12 || pig_y+3<pig_waffle_y ||
+       pig_y-(pig_crouch?14:26)>pig_waffle_y+6)return;
+    pig_waffle_x=0;
+    pig_health+=3;
+    if(pig_health>FULL_HEALTH)pig_health=FULL_HEALTH;
+    pig_cause=WAFFLE_HEAL;message_time=54;
+    pig_cue(CUE_WAFFLE);
 }
 
 static void damage(uint8_t cause, uint8_t from_left) {
@@ -164,13 +181,15 @@ static void enemy_tick(void) {
         uint16_t dist=distance(a->x,pig_x);
         if(a->timer)--a->timer;
         if(a->action==DORMANT){
-            if(!pig_enemies[0].hp || (pig_x >= a->x+15 && (pig_enemies[0].action==WINDUP || pig_x+36>=bouts[pig_wave].first_x))){
-                a->action=EMERGE; a->timer=19; a->left=gap<0; pig_cue(CUE_TELL);
+            if(gap>=18){
+                a->action=EMERGE;a->timer=12;a->left=0;a->y=112;
+                pig_cue(CUE_TELL);
             }
             continue;
         }
         if(a->action==EMERGE){
-            a->left=gap<0;
+            if(!(a->timer&1))++a->x;
+            a->y=GROUND-(a->timer*2/3);
             if(!a->timer)a->action=CHARGE;
             continue;
         }
@@ -394,6 +413,7 @@ static const char *caption(void) {
     if(pig_intro)return "ELEVEN: MAX?";
     if(pig_outro)return release_line();
     if(message_time){
+        if(pig_cause==WAFFLE_HEAL)return "EGGO!";
         if(pig_cause==BAR_CLEAR)return "FIRE DOOR OPEN";
     }
     if(pig_room==BALLROOM){
@@ -455,6 +475,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
                 if(pig_room==BALLROOM)boss_tick();
                 else{
                     enemy_tick();
+                    collect_waffle();
                     if(pig_x>=pig_widths[pig_room]-14 && pig_wave>=end_bout[pig_room] && !failure){
                         enter(pig_room==DIRECT?BALLROOM:pig_room+1);safe_marker();
                     }

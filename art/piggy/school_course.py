@@ -62,6 +62,7 @@ def rooms():
         corridor(s,'gym' if kind=='west' else kind)
         s.layer('Meetings along the route')
         if kind=='hall':
+            entrance(s,352,'AV')
             bench(s,432)
             entrance(s,947,'FIRE EXIT')
         elif kind=='class':
@@ -77,6 +78,71 @@ def rooms():
         s.write(name)
 
 
+# Semantic colors are shared with the native tile packer. Face and fabric
+# share their outline, and jeans reuse the existing cool effect palette.
+ELEVEN_SKIN = ('332836','986956','ffcca8')
+ELEVEN_CLOTH = ('332836','bdad97','f5ead8')
+ELEVEN_DENIM = tuple(c[1:] for c in SPRITE_INKS[5])
+MAX_CELS = (0,4,8,22,33,34,29,40)  # Idle, Walk, Apex, Reach, Use, Hold, Recoil.
+
+
+def eleven_from_max():
+    import json
+    from export_ase import frames
+    root=HERE.parents[1]
+    atlas=next(frames(root/'art/Max-FINAL-All-Poses.ase'))[0]
+    index=json.loads((root/'art/animation-map.json').read_text())['frames']
+    ink,shadow,skin=ELEVEN_SKIN
+    _,fold,cream=ELEVEN_CLOTH
+    deep,denim,sole=ELEVEN_DENIM
+    color={
+        '282038':ink,'984030':ink,'d87840':shadow,'d88868':shadow,'f8c098':skin,
+        '278eb5':cream,'a0d0e8':cream,'e4c345':cream,'304878':fold,
+        '384860':denim,'f0e8d8':cream,
+    }
+    # Relative to the front eye. The crown and temple replace the ponytail and
+    # its black outline, leaving the original nose, jaw, shoulders and hands.
+    crown=(
+        '....xxxxx.....', '..xxbbbbbxx...', '.xbbbbbbbbbx..',
+        '.xbbbbbbbbbbx.', 'xxbbxxxbbbbbx.', 'xxxxbbbbxkbbbx',
+        'xxxbbxxkkkkkbx',
+    )
+    for pose,source in enumerate(MAX_CELS):
+        x,y,w,h=index[source]['rect']
+        master=atlas.crop((x,y,x+w,y+h))
+        el=Image.new('RGBA',master.size)
+        eye_x,eye_y=next((x,y) for y in range(26) for x in range(w)
+                         if master.getpixel((x,y))==(240,232,216,255))
+        for y in range(h):
+            for x in range(w):
+                pixel=master.getpixel((x,y))
+                if not pixel[3]:continue
+                dx,dy=x-eye_x,y-eye_y
+                src=bytes(pixel[:3]).hex()
+                if dy < -1:continue
+                if dy<=2 and dx < (-7 if dy<=0 else -6):continue
+                if pose in (0,1,2) and 3<=dy<=6 and dx < -5:continue
+                if pose in (4,5,6,7) and dy==3 and dx < -9:continue
+                if dy>=3 and src in ('984030','d87840') and dx<-5:continue
+                shade=color[src]
+                # Remove the ribbed jacket's stripes and seam. Keep its sleeve
+                # and hand boundary, and a short fold beside the lowered elbow.
+                if src=='384860':
+                    if dy<7:shade=fold
+                    elif master.getpixel((x-1,y))[:3] in ((40,32,56),(56,72,96)) and master.getpixel((x+1,y))[:3]==(40,32,56):shade=deep
+                if src=='f0e8d8' and dy>6:shade=sole
+                if src=='304878' and x>0 and master.getpixel((x-1,y))[:3] in ((248,192,152),(216,136,104)):shade=ink
+                if dy==-1 and dx<-3 and src=='984030':shade=shadow
+                el.putpixel((x,y),tuple(bytes.fromhex(shade))+(255,))
+        for row,marks in enumerate(crown):
+            for xx,mark in enumerate(marks):
+                if mark!='.':
+                    c={'x':ink,'b':shadow,'k':skin}[mark]
+                    el.putpixel((eye_x-7+xx,eye_y-8+row),tuple(bytes.fromhex(c))+(255,))
+        # Each cropped frame keeps Max's register and all of the body geometry.
+        # Apex is raised by the master; the pose retains its own tucked legs.
+        yield el.crop((7,4,31,36))
+
 def sheet():
     # The atlas contains only Eleven, her opponents, and the fire-door bar.
     # The original mixed sheet stays the source for every Max cel and effect.
@@ -87,96 +153,8 @@ def sheet():
         colors=[(0,0,0,0)]+[tuple(bytes.fromhex(c[1:]))+(255,) for c in SPRITE_INKS[pal]]
         rgba=Image.new('RGBA',cel.size);rgba.putdata([colors[v] for v in cel.getdata()])
         image.paste(rgba,(24*(i%8),32*(i//8)))
-    # The short hair, brow and profile are drawn once at their native size.
-    # The buried side of the face stays in shadow even against a pale wall.
-    head=(
-        "....ddddd...", "..dddddddd..", ".ddmmmddddd.", ".ddmmdddddd.",
-        "ddddddmhhhd.", "dddmhmhhhhd.", "ddmhmhhhmhhd",
-        "ddmhmhhhhdhh", ".dddmhhhhhhh", "..dddmhhmhd.",
-        "...dddmhhhd.", ".....ddmhd..",
-    )
-    def stamp(d,x,y,rows):
-        for yy,row in enumerate(rows):
-            for xx,c in enumerate(row):
-                if c!=".":d.point((x+xx,y+yy),".dmh".index(c))
-
-    for pose in range(8):
-        cel=Image.new('L',(24,32))
-        d=ImageDraw.Draw(cel)
-        crouch=pose==6
-        if crouch:
-            # Bent front knee and trailing shin leave space for the torso.
-            stamp(d,2,22,(
-                ".....dddddd........", "....dmmmmmmdd......",
-                "....dmmmddmmmdd....", "...dmmmdddmmmmmd...",
-                "..dmmmd...dmmmd....", ".dmmmdd...dmmdd....",
-                ".dmmddd...dmmmdddd.", "dmmd......dddmmmmhd",
-                "dhhdd........dddddd","ddddd.............."))
-            stamp(d,6,19,(
-                "...ddhhhddd.", "..dhhhmhhhd.", ".dhhhmhhhhh.",
-                ".dhhddhhdd..", "dhhdddhmhd..", "dddddddddd.."))
-            stamp(d,10,20,("..ddhhdd...", ".dhhhhmmdd.",
-                           "dmmmddhhmhd", "dddd..dddd."))
-        else:
-            # Far leg first. Its flexed knee can pass behind the planted leg.
-            legs=(
-                ((14,24,16,30),(8,25,6,30)),
-                ((15,24,18,29),(7,25,4,30)),
-                ((10,23,6,26),(12,25,14,30)),
-                ((17,18,20,22),(6,21,9,25)),
-                ((14,24,16,30),(8,25,6,30)),
-                ((15,24,18,30),(6,24,3,30)),
-                (),
-                ((15,23,19,29),(9,25,7,30)),
-            )
-            for hip,(kx,ky,ax,ay) in zip((13,9),legs[pose]):
-                d.line([(hip,20),(kx,ky),(ax,ay-1)],1,width=5)
-                d.line([(hip,20),(kx,ky),(ax,ay-1)],2,width=2)
-                d.line([(ax-1,ay),(ax+2,ay),(ax+3,ay+1)],1,width=2)
-                d.line([(ax,ay),(ax+2,ay)],3)
-            # Light thermal, warm neckline, short hem, then dark waistband.
-            stamp(d,5,10,(
-                "...ddddddd...", "..ddhmmhhdd..", ".dhhhhmhhhdd.",
-                ".dhhhhhmhhhd.", "dhhhmhhhhhhd.", "dhhhhdhhhhhd.",
-                ".dhhhdhhhhhd.", "..dhhhhhhhd..", "..dhhhhhhhd..",
-                "...dhhhhhhd..", "...dddddddd..", "...dmmmddmd..",
-                "....dddddd..."))
-            # Each limb ends in a small closed shape, including the thumb
-            # lifted in advance of the push. Keep the two hands distinct.
-            arms=(
-                (4,13,("..ddhdd.",".dhhhhd.",".dhhhd..","dhhhd...",
-                       "dhhdd...",".dmhd...",".dhhd...","..dd....")),
-                (2,12,("....ddd","...dhhd","..dhhhd",".dhhhd.",
-                       "dhhdd..","dmmhd..",".dhhd..","..dd...")),
-                (8,13,("ddhhdd.....","dhhhhdd....",".ddhhhd..md",
-                       "...dhhhddhd","....dhhhhmd",".....ddddd.")),
-                (2,9,("dm.......","dhm......",".dhhd....",".dhhddd..",
-                      "..dhhhhd.","...ddhhhd",".....ddd.")),
-                (8,10,("..........m.",".........dhm",".........mhd",
-                       "ddhdd...dhhd","dhhhdd.dhhdd",".dhhhhddhdd.",
-                       "..ddhhhhhd..","....ddddd...")),
-                (8,10,("............m..","...........mhm.",
-                       "...........dhhd","ddhdd.....dmhh.",
-                       "dhhhhdddddhhhdd",".ddhhhhhhhmmm..",
-                       "...dddddddd....")),
-                (),
-                (2,9,("dhm......","dhhd.....",".dhhd....","..dhhddd.",
-                      "...dhhhhd","....ddhdd","......dd.")),
-            )
-            ax,ay,arm=arms[pose];stamp(d,ax,ay,arm)
-            if pose==3:
-                stamp(d,14,11,(".....mh","dd..dhd","dhddhhd",".dhhdd.","..ddd.."))
-        hx=(5,5,5,5,5,6,7,3)[pose];hy=(0,0,1,0,0,1,11,1)[pose]
-        stamp(d,hx,hy,head)
-        if pose==7:
-            # Squeezed eye, drawn against the brow of the same tilted head.
-            d.line([(hx+8,hy+7),(hx+10,hy+7)],fill=1)
-        upper=[(0,0,0,0)]+[tuple(bytes.fromhex(c[1:]))+(255,) for c in SPRITE_INKS[0]]
-        denim=[(0,0,0,0)]+[tuple(bytes.fromhex(c[1:]))+(255,) for c in SPRITE_INKS[5]]
-        rgba=Image.new('RGBA',cel.size)
-        split=24 if crouch else 16
-        rgba.putdata([(denim if i//24>=split else upper)[v] for i,v in enumerate(cel.getdata())])
-        image.paste(rgba,(pose*24,0))
+    for pose,cel in enumerate(eleven_from_max()):
+        image.paste(cel,(pose*24,0))
     def petals(d,x,y,adult=False):
         # Five fleshy lobes seen three-quarter on, around a single dark throat.
         rows=("....22....", "...2332...", "22.2332.22", "2322222232",

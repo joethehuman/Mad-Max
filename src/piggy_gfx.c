@@ -10,6 +10,8 @@ extern const uint8_t pig_cameo_tiles[],pig_cameo_count;
 extern const uint8_t *const pig_cameos[];
 extern const uint8_t *const pig_parts[];
 extern const uint8_t pig_release_tiles[],pig_release_attrs[];
+extern const uint8_t pig_waffle_tiles[];
+extern const uint16_t pig_waffle_inks[];
 static const PigScene *scene;
 static uint8_t left_column, object_slot, last_variant, last_health, last_boss_hp, variant_count, room_covered;
 static uint8_t usage[134]; /* Scanlines -7..126 (partially clipped 8px OBJs). */
@@ -98,6 +100,10 @@ void pig_load(void) BANKED {
     set_sprite_palette(0,8,pig_room==FIRST_RUN?pal:pig_obj_colors);
     VBK_REG=0;
     if(pig_room!=FIRST_RUN)set_sprite_data(pig_obj_base,pig_health==RECAP_NO_HEARTS?pig_stand_count:pig_obj_count,pig_obj_tiles);
+    if(pig_room<=DIRECT){
+        set_sprite_palette(VECNA_INK,1,pig_waffle_inks);
+        VBK_REG=1;set_sprite_data(0,4,pig_waffle_tiles);VBK_REG=0;
+    }
     if(pig_room==BALLROOM){
         set_sprite_palette(DEMO_INK,2,pig_cameo_inks);
         set_sprite_palette(MAX_INK,1,pig_cameo_inks+8);
@@ -249,10 +255,13 @@ static void art(uint8_t pose, int16_t world, uint8_t bottom, uint8_t prop, uint8
     int16_t y=bottom-height;
     if(x<=-24 || x>=160)return;
     for(uint8_t i=0;i<n;++i,p+=3) {
-        uint8_t dx=prop&S_FLIPX?(width-8-p[0]):p[0];
+        uint8_t dx=p[0]&31;
+        if(prop&S_FLIPX)dx=width-8-dx;
         uint8_t ink=prop;
-        if(pose<=ELEVEN_HURT && (prop&7)==ELEVEN_INK && p[1]>=(pose==ELEVEN_CROUCH?24:16))
-            ink=(prop&S_FLIPX)|PSYCHIC_INK;
+        if(pose<=ELEVEN_HURT){
+            uint8_t palette=(prop&7)==ITEM_INK?HAZARD_INK:(p[0]&64)?PSYCHIC_INK:(p[0]&32)?ITEM_INK:ELEVEN_INK;
+            ink=(prop&S_FLIPX)|palette;
+        }
         object(x+dx,y+p[1],p[2],ink);
     }
 }
@@ -280,7 +289,16 @@ static void actors(void) {
     for(uint8_t i=0;i<ENEMY_LIMIT;++i) {
         const PigEnemy *a=pig_enemies+i;
         if(!a->hp && !a->timer)continue;
-        if(a->action==DORMANT){art(DOOR_EYES,a->x,105,DEMO_INK,1);continue;}
+        if(a->action==DORMANT){art(DOOR_EYES,a->x+5,103,DEMO_INK,1);continue;}
+        if(a->action==EMERGE && a->timer>=7){
+            /* The muzzle appears first inside the dark doorway. */
+            const uint8_t *part=pig_parts[SMALL_STEP];
+            uint8_t count=*part++;
+            for(uint8_t j=0;j<count;++j,part+=3){
+                if(part[0]==16)object(a->x-pig_camera+4,a->y-32+part[1],part[2],DEMO_INK);
+            }
+            continue;
+        }
         uint8_t pose,ink=a->kind==GUARD?GUARD_INK:DEMO_INK;
         if(!a->hp){
             art(a->kind==GUARD?GUARD_REST:SMALL_REST,a->x,a->y,ink|(a->left?S_FLIPX:0),0);
@@ -291,11 +309,16 @@ static void actors(void) {
              (a->action==RECOVER || a->action==STAGGER)?4:(pig_beat>>3)&1;
         pose+=a->kind==GUARD?GUARD_STAND:SMALL_STAND;
         uint8_t flip=a->left?S_FLIPX:0;
-        art(pose,a->x,a->action==CLING?108:a->action==EMERGE?a->y-(a->timer>>3):a->y,(a->flash && (a->flash&2)?HAZARD_INK:ink)|flip,0);
+        art(pose,a->x,a->action==CLING?108:a->y,(a->flash && (a->flash&2)?HAZARD_INK:ink)|flip,0);
         if(a->action==WINDUP)
             art(CLAW,a->x,a->y-(a->kind==GUARD?30:21),HAZARD_INK,1);
         if(a->flash>7)art(CRACK,a->x,a->y-15,PSYCHIC_INK,1);
         else if(a->action==RECOVER)art(STAR,a->x,a->y-26,PSYCHIC_INK,1);
+    }
+    if(pig_waffle_x){
+        int16_t x=(int16_t)pig_waffle_x-pig_camera-8;
+        for(uint8_t i=0;i<4;++i)
+            object(x+8*(i&1),pig_waffle_y-8+4*(i&2),i,VECNA_INK|S_BANK);
     }
     if(pig_barrier){
         art(PUSHBAR,pig_barrier_x-9,114,ITEM_INK,2);

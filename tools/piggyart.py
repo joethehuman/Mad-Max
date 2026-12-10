@@ -11,6 +11,7 @@ ART = ROOT / 'art/piggy'
 GEN = ROOT / 'build/gen'
 sys.path.insert(0, str(ART))
 from paint import ROOMS, SPRITE_INKS, palette
+from school_course import ELEVEN_SKIN, ELEVEN_CLOTH, ELEVEN_DENIM
 
 
 def data(name, values, kind='uint8_t'):
@@ -126,8 +127,18 @@ def sprites():
         if i in (13,14,15,16,30,32,40,41):
             parts.append([0]);continue
         sheet = fighters if i < 28 or i == 31 or i >= 43 else image
+        if i<8:
+            pixels={(x,y):bytes(rgba[:3]).hex()
+                    for y in range(32) for x in range(24)
+                    if (rgba:=sheet.getpixel((ox+x,oy+y)))[3]}
+            for y in range(0,32,8):
+                for x,y,material,indices in cameo.row(pixels,y,(ELEVEN_SKIN,ELEVEN_CLOTH,ELEVEN_DENIM),range(17)):
+                    idx=patterns.setdefault(tile(indices),len(patterns))
+                    pose += [x|(material<<5),y,OBJ_BASE+idx]
+            parts.append([len(pose)//3,*pose])
+            continue
         for y in range(0,32,8):
-            palette=5 if i<8 and y>=(24 if i==6 else 16) else ink
+            palette=ink
             colors=[(0,0,0,0)]+[tuple(bytes.fromhex(v[1:]))+(255,) for v in SPRITE_INKS[palette]]
             for x in range(0,24,8):
                 pixels = [colors.index(v) for v in sheet.crop((ox+x,oy+y,ox+x+8,oy+y+8)).getdata()]
@@ -141,12 +152,28 @@ def sprites():
     inks=list(SPRITE_INKS)
     inks[:4]=[('#262035','#bd806b','#ffe5c8'),('#231e2a','#936363','#ffd4aa'),
               ('#241d30','#aa646e','#ffe1b0'),('#281a32','#b05560','#ffc1a6')]
+    inks[0]=tuple('#'+c for c in ELEVEN_SKIN)
+    inks[7]=tuple('#'+c for c in ELEVEN_CLOTH)
     return [v for pattern in patterns for v in pattern],parts,[bgr(c) for p in inks for c in
               [(0,0,0),*[tuple(bytes.fromhex(v[1:])) for v in p]]]
 
 
+def waffle():
+    image,_=next(frames(ART/'Eggo waffle.aseprite'))
+    assert image.size==(16,16)
+    transparent=(0,0,0,0)
+    colors=[transparent,*sorted(set(image.getdata())-{transparent}, key=lambda c:sum(c[:3]))]
+    assert len(colors)==4
+    tiles=[]
+    for y in (0,8):
+        for x in (0,8):
+            tiles.extend(tile([colors.index(pixel) for pixel in image.crop((x,y,x+8,y+8)).getdata()]))
+    return data('pig_waffle_inks',[bgr(c) for c in colors],'uint16_t')+data('pig_waffle_tiles',tiles)
+
+
 def main():
     content = '#pragma bank 135\n#include "piggy.h"\n'
+    content += waffle()
     rooms = []
     masters=cameo.load(ROOT)
     for i,(kind,name,width,*_) in enumerate(ROOMS):
