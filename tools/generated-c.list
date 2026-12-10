@@ -141,6 +141,16 @@ sheet.c
 snowball_art.c
 snowball_tiles.c
 stone_art.c
+storm_edge_0.c
+storm_edge_1.c
+storm_edge_2.c
+storm_edge_3.c
+storm_edge_4.c
+storm_edge_5.c
+storm_edge_6.c
+storm_edge_7.c
+storm_edge_8.c
+storm_edge_9.c
 storm_sector_0.c
 storm_sector_1.c
 storm_sector_2.c

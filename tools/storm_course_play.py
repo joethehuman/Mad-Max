@@ -122,11 +122,25 @@ def drive(run,final,*,capture=None,alternate=False,stop_on=None):
             held=max(0,held-((run.byte('run_phase')-t)&255))
     raise AssertionError('course timeout')
 def storm_touches_rider(run):
-    """Check nontransparent OBJ pixels on the LCD, including the ten-per-line limit."""
+    """Intersect visible player pixels with the storm actually mapped to the LCD."""
+    import numpy as np
+    from export_ase import frames
+    im=next(frames(ROOT/"art/runner/Rolling thunderheads.aseprite"))[0]
+    mask=np.asarray(im)[:,:,3]!=0
+    # Mixed cells have fixed hardware slots in this order. Verify that the
+    # map contains the requested cell before testing its transparent portion.
+    full=[];mixed=[]
+    for y in range(0,104,8):
+        for x in range(0,64,8):
+            cell=mask[y:y+8,x:x+8]
+            if cell.all():full.append((x,y))
+            elif cell.any():mixed.append((x,y))
+    slots=([(1,n) for n in range(161+len(full),208)] + [(1,n) for n in range(120,128)]
+           +[(0,n) for n in range(123,128)]+[(0,n) for n in range(248,256)])
+    edge=dict(zip(slots,mixed))
     memory=run.g.memory
     objects=[memory[0xfe00+4*i:0xfe04+4*i] for i in range(40)]
-    for y in range(56,108):
-        rider=set()
+    for y in range(104):
         count=0
         for oy,ox,tile,attr in objects:
             row=y-(oy-16)
@@ -135,12 +149,15 @@ def storm_touches_rider(run):
             if count>10:break
             addr=0x8000+16*tile+2*(7-row if attr&64 else row)
             lo,hi=memory[(attr>>3)&1,addr:addr+2]
-            for col in range(8):
-                bit=(1<<col) if attr&32 else (128>>col)
-                if not ((lo|hi)&bit):continue
-                x=ox-8+col
-                if tile<64:rider.add(x)
-                elif x in rider:return True
+            for u in range(8):
+                x=ox-8+u
+                if not 0<=x<160 or not ((lo|hi)&((1<<u) if attr&32 else (128>>u))):continue
+                wx=(x+memory[0xff43])&255
+                at=0x9800+(y//8)*32+wx//8
+                bg=memory[0,at];bank=(memory[1,at]>>3)&1
+                if bank and 161<=bg<161+len(full):return True
+                offset=edge.get((bank,bg))
+                if offset and mask[offset[1]+y%8,offset[0]+wx%8]:return True
     return False
 
 def check_mechanics(run,track,out):
@@ -221,12 +238,13 @@ def run_checks(rom,out,tracks,alternate=False,mechanics=False,easy=False):
                     easy_retry(r,track);continue
                 # Miss the opening jump. Hold still on the second attempt.
                 for reason,keys in [(1,['right']),(2,[])]:
-                    touched=False
                     for _ in range(700):
                         if r.byte('run_state')==RETRY:break
                         r.step(1,*keys)
                     assert (r.byte('run_state'),r.byte('run_fail'))==(RETRY,reason)
-                    r.step(125);assert r.byte("run_state")==RETRY;r.press("a")
+                    r.step(6)
+                    if reason==2:assert storm_touches_rider(r), 'storm catch before visible contact'
+                    r.step(119);assert r.byte("run_state")==RETRY;r.press("a")
                     for _ in range(120):
                         r.step(1)
                         if r.byte('run_state')==CHASING:break

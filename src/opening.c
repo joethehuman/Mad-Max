@@ -6,9 +6,6 @@
 #include "menu_details.inc"
 
 enum { PAPER = 4, PENCIL, INK, BLUE_INK };
-static const char *const tracks[TRACK_COUNT] = {
-    "MAD MAX", "MAX'S MIND", "PIGGY BACK", "FIRST RUN", "VECNA'S MIND", "FINAL RUN"
-};
 static const char *const headings[] = {
     "", "", "NEW GAME", "CONTINUE", "", "TRACK LIST", "", "ERASE TAPE", "DEVELOPER", "TRACK LIST"
 };
@@ -42,7 +39,7 @@ static void print_at(uint8_t x, uint8_t y, uint8_t width, uint8_t palette, const
         const char *icons="abstlrud";
         const char *match=icons;
         while(*match && *match!=c)++match;
-        ids[i]=*match?160+(match-icons):font_id(c);
+        ids[i]=*match?(listing()?200:160)+(match-icons):font_id(c);
     }
     VBK_REG = 1; fill_bkg_rect(x, y, width, 1, palette | 8);
     VBK_REG = 0; set_bkg_tiles(x, y, width, 1, ids);
@@ -65,7 +62,6 @@ static void choice(uint8_t index) {
     uint8_t selected = index == opening_cursor;
     uint8_t y, x = 1, width = 18, enabled = 1;
     const char *label;
-    char track_label[] = "00                ";
     switch (opening_page) {
     case MAIN_MENU:
         x = 3; width = 14; y = 12 + 2*index;
@@ -79,16 +75,6 @@ static void choice(uint8_t index) {
     case ERASE_SLOT:
         y = 8 + 3*index; label = index ? "ERASE SLOT" : "KEEP SAVE";
         break;
-    case TRACK_PREVIEW: case DEV_TRACKS: case TRACK_LIST: {
-        uint8_t track = index + 1;
-        y = 3 + 2*index; enabled = opening_page==TRACK_PREVIEW ? track==1 : playable(track);
-        track_label[1] = '0' + track;
-        memcpy(track_label + 3, tracks[index], strlen(tracks[index]));
-        track_label[16] = !built(track) ? '-' :
-                          !enabled ? '#' : cleared(track) ? '*' : ' ';
-        track_label[17] = 0; label = track_label;
-        break;
-    }
     default:
         y = 13; label = "TRACK LIST"; break;
     }
@@ -98,7 +84,7 @@ static void choice(uint8_t index) {
     char row[19];
     memset(row, ' ', width); row[width] = 0;
     row[0] = selected ? '>' : ' ';
-    uint8_t offset = (opening_page == TRACK_LIST || opening_page==DEV_TRACKS || opening_page==TRACK_PREVIEW) ? 1 : (opening_page == MAIN_MENU ? 3 : 2);
+    uint8_t offset=opening_page==MAIN_MENU?3:2;
     memcpy(row + offset, label, strlen(label));
     print_at(x,y,width,palette,row);
     uint8_t base=opening_page==MAIN_MENU?INK:PAPER;
@@ -159,11 +145,11 @@ static void open_page(uint8_t page, uint8_t cursor) {
     else {
         opening_background(liner_shots,liner_pal);install_icons();
         if(listing()){
-            char count[]="00/06 COMPLETE";
-            if(page==TRACK_LIST)count[1]+=selected_save()->cleared;
-            print_at(1,1,15,PAPER,count);
+            track_card(1);
+            VBK_REG=1;set_bkg_data(200,8,control_icons);VBK_REG=0;
+            edge(0,17,20,BLUE_INK,208);
         }else print_at(2,1,13,PAPER,headings[page]);
-        if (page==TRACK_LIST || page==ERASE_SLOT) print_at(16,1,2,PAPER,active_slot ? "S2" : "S1");
+        if (page==ERASE_SLOT) print_at(16,1,2,PAPER,active_slot ? "S2" : "S1");
         if (page == NEW_SLOT || page == CONTINUE_SLOT) {
             for (uint8_t i = 0; i < SAVE_SLOTS; ++i) print_at(2,6+5*i,17,PAPER,summary(i));
 
@@ -173,8 +159,10 @@ static void open_page(uint8_t page, uint8_t cursor) {
 
         }
     }
-    for (uint8_t i = 0; i < choice_count(); ++i) choice(i);
-    choice(opening_cursor);
+    if(!listing()){
+        for(uint8_t i=0;i<choice_count();++i)choice(i);
+        choice(opening_cursor);
+    }
     footer(); DISPLAY_ON;
     last_keys = joypad();
 }
@@ -213,7 +201,13 @@ static uint8_t choose(void) {
         if (direct_list && !saves[0].occupied && !saves[1].occupied) {course_assist=MODE_MEDIUM;open_page(TRACK_PREVIEW,0);break;}
         if (opening_cursor) {
             if (!saves[0].occupied && !saves[1].occupied) break;
-            uint8_t slot = saves[active_slot].occupied ? active_slot : (saves[1].occupied ? 1 : 0);
+            uint8_t slot=last_played_slot();
+            if(!direct_list){
+                active_slot=slot;course_select_assist(slot);
+                uint8_t track=resume_track();
+                campaign_resume=!cleared(track);
+                return track;
+            }
             open_page(CONTINUE_SLOT,slot);
         } else {course_assist=MODE_MEDIUM;open_page(NEW_SLOT,saves[0].occupied && !saves[1].occupied);}
         break;
@@ -262,17 +256,20 @@ uint8_t opening_menu(uint8_t first_page) BANKED {
         } else if(difficulty_focus() && (hit&(J_LEFT|J_RIGHT|J_A))){
             uint8_t mode=(course_assist+((hit&J_LEFT)?2:1))%3;
             if(opening_page==TRACK_LIST)course_set_assist(mode);else course_assist=mode;
-            difficulty_label();
+            if(listing())track_card(0);else difficulty_label();
         } else if (hit & J_B) back();
         else if (hit & (J_A | J_START)) {
             if(difficulty_focus())continue;
             uint8_t track=choose();
-            if (track) { chime(5); return track; }
+            if (track) { remember_play(track); chime(5); return track; }
         } else if (hit & (J_UP | J_DOWN | J_SELECT)) {
             uint8_t count=choice_count(), old=opening_cursor;
             if (hit & J_UP) opening_cursor=old ? old-1 : count-1;
             else opening_cursor=old+1 == count ? 0 : old+1;
-            if (old != opening_cursor) { choice(old); choice(opening_cursor); footer(); }
+            if(old!=opening_cursor){
+                if(listing())track_card(0);else {choice(old);choice(opening_cursor);}
+                footer();
+            }
         }
     }
 }

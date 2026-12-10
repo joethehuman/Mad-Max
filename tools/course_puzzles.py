@@ -39,7 +39,7 @@ def resume(run):
     # On current builds Continue is preselected when a valid tape exists.
     assert run.byte("opening_page")==1
     if run.byte("opening_cursor")==0:run.press("down")
-    run.press("a");run.press("a");run.press("a")
+    run.press("a")
     run.step(75)
 
 

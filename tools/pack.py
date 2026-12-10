@@ -174,6 +174,8 @@ for mode,name in enumerate(("hard","easy","medium")):
     tiles=b"".join(tilebytes(np.asarray(band)[:,x:x+8]) for x in range(0,144,8))
     menu+="static "+array("mode_"+name,tiles)
 (GEN/"menu_details.inc").write_text(menu)
+from track_card import build_card
+build_card(GEN,array)
 rise, rise_palettes, rise_accents, rise_objects = encode_levitation()
 # An incremental build can still have banks from an earlier, longer timeline.
 for stale in GEN.glob('rise*.c'):

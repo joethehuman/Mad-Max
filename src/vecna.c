@@ -95,16 +95,16 @@ static uint8_t hint(void){
     switch(vecna_room){
     case JOURNEY_SHELTER:
         if(!(vecna_progress&J_TALKED))return close_to(vecna_x,56,26)?HOLLY:WAIT_HOLLY;
-        if(close_to(vecna_x,130,18))return SHELTER_DOOR;
+        if(close_to(vecna_x,130,22))return SHELTER_DOOR;
         break;
-    case JOURNEY_WOODS:if(close_to(vecna_x,101,16))return PINE;break;
-    case JOURNEY_CREEK:if(close_to(vecna_x,187,16))return FRONT_DOOR;break;
-    case JOURNEY_HOUSE:if(close_to(vecna_x,154,16))return (vecna_progress&J_SCOPE)?CASE:DRAWER;break;
+    case JOURNEY_WOODS:if(close_to(vecna_x,101,20))return PINE;break;
+    case JOURNEY_CREEK:if(close_to(vecna_x,187,21))return FRONT_DOOR;break;
+    case JOURNEY_HOUSE:if(close_to(vecna_x,154,20))return (vecna_progress&J_SCOPE)?CASE:DRAWER;break;
     case JOURNEY_SHELF:
         if(vecna_progress&J_SIGHT)return TRAIL_AHEAD;
         return (vecna_progress&J_SCOPE)?SCOPE_VIEW:SHELF_NO_GLASS;
-    case JOURNEY_BARRENS:if(close_to(vecna_x,206,18))return CAVE_DOOR;break;
-    case JOURNEY_CAVE:if(close_to(vecna_x,153,16))return (vecna_progress&J_OPEN)?SHAFT:ROCKS;break;
+    case JOURNEY_BARRENS:if(close_to(vecna_x,206,22))return CAVE_DOOR;break;
+    case JOURNEY_CAVE:if(close_to(vecna_x,153,20))return (vecna_progress&J_OPEN)?SHAFT:ROCKS;break;
     }
     return NO_HINT;
 }

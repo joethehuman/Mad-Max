@@ -67,7 +67,11 @@ def valley():
         x += w
     # A low meadow rolls into the creek. Let one bank travel smoothly
     # through the whole span. Groups of reflections sit above the railing.
-    edge = [(x,round(93+3*sin(x/106)+2*sin(x/49))) for x in range(0,WIDTH+6,4)]
+    edge = []
+    for x in range(0,WIDTH+6,4):
+        # The verge rises behind the wagon, keeping its saffron body in one palette.
+        rise = max(0,min(1,(x-2484)/36,(2608-x)/36))
+        edge.append((x,round(93+3*sin(x/106)+2*sin(x/49)-17*rise)))
     d.polygon(edge+[(WIDTH,HEIGHT),(0,HEIGHT)],fill=RIDGE)
     for x in range(3700,6180):
         taper = max(0,min(1,(x-3700)/340,(6180-x)/280))

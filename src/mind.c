@@ -33,11 +33,17 @@ static void actor(uint8_t pose){
 }
 static uint8_t nearby(void){
     const MazeRoom *r=rooms+mind_room;
+    uint8_t nearest=255, best=255;
     for(uint8_t i=r->first_door;i<r->first_door+r->count;++i){
-        uint8_t x=doors[i].x;
-        if(mind_x+7>=x && mind_x<=x+7)return i;
+        /* The porch spawn is on the open side of its wide double frame. */
+        int16_t center=doors[i].x;
+        uint8_t radius=19;
+        if(mind_room==MAZE_GRAVE){center-=8;radius=24;}
+        int16_t dx=(int16_t)mind_x-center;
+        uint8_t distance=dx<0?-dx:dx;
+        if(distance<=radius && distance<best){best=distance;nearest=i;}
     }
-    return 255;
+    return nearest;
 }
 static void command(const char *key,const char *name){
     char text[21];uint8_t i=0;

@@ -227,12 +227,19 @@ def school():
 
 
 def storms():
-    from storm_courses import pursuit
-    offsets,body,tips=pursuit()
-    front=unit("pursuit.inc",182)
-    assert np.array_equal(front["cloud_body"],body)
-    assert np.array_equal(front["lit_folds"],pursuit(1)[1][96:192])
-    edge=np.vstack([np.asarray(tile)[:,:,3] for tile in tips])
+    frames=master("runner/Rolling thunderheads")
+    alpha=np.asarray(frames[0])[:,:,3]
+    full=[];mixed=[]
+    for y in range(0,104,8):
+        for x in range(0,64,8):
+            mask=alpha[y:y+8,x:x+8]
+            if mask.all():full.append((x,y))
+            elif mask.any():mixed.append((x,y))
+    tiles=indices(unit("pursuit.inc",182)["rolling"]).reshape(-1,len(full),8,8)
+    for bank,cel in zip(tiles,frames,strict=True):
+        native=np.asarray(cel)[:,:,0]//85
+        for tile,(x,y) in zip(bank,full,strict=True):
+            compare("pursuit/body",tile,native[y:y+8,x:x+8])
     for final in (False, True):
         name = "Return" if final else "Outbound"
         pal = words(swatches("storm-" + ("return" if final else "outbound")))
@@ -240,18 +247,28 @@ def storms():
         for s, im in enumerate(skies):
             d = unit(f"storm_sector_{int(final)*5+s}.c")
             expected = cgb(im)
-            for mode in ("sky", "edge", "door") if s == 4 else ("sky", "edge"):
-                h, w = (13, 11) if mode == "door" else (8 if mode=="edge" else 10, 32)
-                idx = np.arange(w * h).reshape(w, h).T.ravel()
-                if mode=="edge":
-                    # Restore world-column order from the staggered lip upload.
-                    idx=np.array([((x+offsets[y])%32)*8+y for y in range(8) for x in range(32)])
+            edge=unit(f"storm_edge_{int(final)*5+s}.c")
+            attrs=edge["edge_inks"]
+            native=indices(edge["edge_bits"])
+            starts=([0,8,16,25,34] if final else [0,7,14,21,29])
+            start=(geometry(final)[0][starts[s]][0]+7)//8
+            heads=[*range(32),*(range(start,start+7) if s else ())]
+            previous=cgb(skies[s-1]) if s else expected
+            for j,head in enumerate(heads):
+                for i,(x,y) in enumerate(mixed):
+                    world=head+x//8-7
+                    sky=previous if j>=32 and world<start else expected
+                    tile=pal[attrs[j*len(mixed)+i]&7][native[j*len(mixed)+i]]
+                    bx=(world&31)*8
+                    back=sky[y:y+8,bx:bx+8] if y<80 else np.full((8,8),pal[3,0])
+                    compare("pursuit/exposed scenery",tile,back,alpha[y:y+8,x:x+8]==0)
+            for mode in ("sky", "door") if s==4 else ("sky",):
+                h,w=(13,11) if mode=="door" else (10,32)
+                idx=np.arange(w*h).reshape(w,h).T.ravel()
                 attrs = d[mode + "_inks"][idx]
                 got = raster(d[mode + "_bits"], idx, attrs, pal, w)
                 if mode == "sky":
                     compare(f"sky/{name}/{s}", got, expected)
-                elif mode == "edge":
-                    compare(f"pursuit/{name}/{s}", got, expected[:64], np.tile(edge == 0, (1, 32)))
                 else:
                     src = np.full(got.shape, pal[3, 0], dtype=np.uint16)
                     x = geometry(final)[0][-1][0] - 16

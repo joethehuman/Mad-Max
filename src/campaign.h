@@ -40,6 +40,9 @@ void save_piggy(uint16_t flags, uint8_t complete) BANKED;
 void dev_slot(uint8_t track) BANKED;
 
 void saves_load(void) BANKED;
+uint8_t last_played_slot(void) BANKED;
+uint8_t resume_track(void) BANKED;
+void remember_play(uint8_t track) BANKED;
 uint8_t save_create(uint8_t slot) BANKED;
 void save_erase(uint8_t slot) BANKED;
 void save_ride(uint8_t next_mark) BANKED;
@@ -49,6 +52,8 @@ uint8_t save_track_clear(uint8_t track) BANKED;
 void save_mind(uint8_t room, uint16_t x, uint8_t y) BANKED;
 
 enum { DEDICATION, MAIN_MENU, NEW_SLOT, CONTINUE_SLOT, TRACK_LIST=5, ERASE_SLOT=7, DEV_TRACKS, TRACK_PREVIEW };
+extern uint8_t opening_page,opening_cursor;
+void track_card(uint8_t fresh) BANKED;
 void opening_dedication(void) BANKED;
 uint8_t opening_menu(uint8_t first_page) BANKED;
 void opening_background(const Shot *shot, const uint16_t *colors);

@@ -9,11 +9,6 @@ from prepare import ROUTE
 from course_puzzles import old_tape, wait
 from storm_course_play import CHASING, drive
 
-def choose_continue(r,slot):
-    r.page(MAIN,1);r.press('a')
-    if r.byte('opening_cursor')!=slot:r.press('down')
-    r.press('a');r.page(LIST)
-
 def difficulty(r, key):
     page=r.byte('opening_page')
     original=r.byte('opening_cursor')
@@ -41,13 +36,13 @@ def storm_cold_start(rom,symbols,track,anchor):
     with tempfile.TemporaryDirectory() as folder:
         r=StormRun(folder,symbols,rom=rom,battery=old_tape(track-1))
         try:
-            r.title();choose_continue(r,0);difficulty(r,'right');r.press('a')
+            r.title();r.manage(0);difficulty(r,'right');r.press('a')
             enter_storm(r,track)
             r.watch=True
             try:drive(r,track==6)
             except CheckpointReached:pass
             else:raise AssertionError(('missed checkpoint',track,anchor))
-            r.step(16);r.restart();choose_continue(r,0);r.press('a')
+            r.step(16);r.restart();r.press('a')
             enter_storm(r,track)
             assert (r.byte('run_support'),r.byte('course_assist'))==(anchor,1)
             print('Easy cold Continue on track',track,'restored ledge',anchor)
@@ -78,13 +73,13 @@ def previous_review_journals(rom, symbols):
         try:
             r.title()
             assert_import(r,0,1); assert_import(r,1,4)
-            choose_continue(r,0)
+            r.manage(0)
             assert r.byte('course_assist')==1
             difficulty(r,'left')  # A legitimate tape write; only slot one's mode changed.
             mixed = r.restart()
             assert mixed[0x100:0x140] == tape[0x100:0x140]
             assert mixed[0x142] == 12 and mixed[0x180:0x200] == tape[0x180:0x200]
-            choose_continue(r,0)
+            r.manage(0)
             assert r.byte('course_assist')==0
             assert_import(r,1,4)
         finally: r.g.stop(save=False)
@@ -94,7 +89,7 @@ def previous_review_journals(rom, symbols):
         r = Run(folder,symbols,battery=interrupted,rom=rom)
         try:
             r.title(); assert_import(r,0,1)
-            choose_continue(r,0)
+            r.manage(0)
             assert r.byte('course_assist')==1
         finally: r.g.stop(save=False)
     print('Both prior-review slots imported. A torn first v12 record recovered the original Easy tape.')
@@ -109,7 +104,7 @@ def previous_review_journals(rom, symbols):
         with tempfile.TemporaryDirectory() as folder:
             r = Run(folder,symbols,battery=owed,rom=rom)
             try:
-                r.title(); choose_continue(r,slot); r.press('a')
+                r.title(); r.manage(slot); r.press('a')
                 for _ in range(2 if track==5 else 1):
                     wait(r,lambda:r.byte('story_holding'));r.press('a')
                 wait(r,lambda: r.byte('campaign_track') == track+1,limit=2200)
@@ -141,12 +136,13 @@ def check(rom):
             r.ride(9,fast=True)
             original=r.restart()
             assert original[64:93]==old
-            choose_continue(r,1);r.press('a');r.step(15)
+            r.press('a');r.step(15)
+            assert r.byte('active_slot')==1
             assert (r.byte('mark'),r.word('world_x'))==(9,ROUTE[8][0]+ROUTE[8][2]+16)
-            r.pause_and_exit();choose_continue(r,1);difficulty(r,'left')
-            r.restart();choose_continue(r,1);r.press('a')
+            r.pause_and_exit();r.manage(1);difficulty(r,'left')
+            r.restart();r.press('a')
             assert r.byte('course_assist')==0 and r.byte('mark')==0 and r.word('world_x')==34
-            r.pause_and_exit();choose_continue(r,0);r.press('a')
+            r.pause_and_exit();r.manage(0);r.press('a')
             for _ in range(300):
                 if r.byte('campaign_track')==5:break
                 r.step(1)

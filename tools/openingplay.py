@@ -133,7 +133,7 @@ class Run:
 
     def manage(self, slot):
         self.page(MAIN, 1)
-        self.press('a')
+        self.press('down'); self.press('a')
         self.page(CONTINUE)
         if self.byte('opening_cursor') != slot:
             self.press('down')

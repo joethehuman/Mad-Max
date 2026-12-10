@@ -171,7 +171,33 @@ static uint8_t read_pair(uint8_t slot, uint8_t journal) {
     return 1;
 }
 
+/* A single battery byte follows both journal pairs. The low nibble holds
+   slot + replay track (0 follows campaign progress), the high its complement.
+   One write commits the selection independently of either tape's checkpoint. */
+#define LAST_PLAY (*(volatile uint8_t *)0xa200u)
+static uint8_t played;
+uint8_t last_played_slot(void) BANKED {
+    uint8_t slot=(played>>3)&1;
+    if(((played^(played>>4))&15)==15 && (played&7)<=TRACK_COUNT && saves[slot].occupied)return slot;
+    return saves[0].occupied?0:1;
+}
+uint8_t resume_track(void) BANKED {
+    uint8_t replay=played&7;
+    if(((played^(played>>4))&15)==15 && ((played>>3)&1)==active_slot &&
+       replay && replay<=saves[active_slot].cleared)return replay;
+    uint8_t next=saves[active_slot].cleared+1;
+    return next>TRACK_COUNT?TRACK_COUNT:next;
+}
+void remember_play(uint8_t track) BANKED {
+    if(dev_mode || active_slot>=SAVE_SLOTS)return;
+    uint8_t low=(active_slot<<3)|(track<=saves[active_slot].cleared?track:0);
+    uint8_t stamp=low|((15-low)<<4);
+    if(stamp==played)return;
+    ENABLE_RAM; SWITCH_RAM(0); LAST_PLAY=stamp; DISABLE_RAM;
+    played=stamp;
+}
 void saves_load(void) BANKED {
+    ENABLE_RAM; SWITCH_RAM(0); played=LAST_PLAY; DISABLE_RAM;
     for (uint8_t slot = 0; slot < SAVE_SLOTS; ++slot) {
         if (!read_pair(slot, 10) && !read_pair(slot, 9) && slot == 0) read_pair(0, 2);
     }

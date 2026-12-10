@@ -2,15 +2,7 @@
    The ring is two columns wider than the renderer's full overscan. */
 void SECTOR_COLUMN(uint16_t world,uint8_t door,uint8_t edge,uint8_t *pairs) BANKED {
     uint8_t col=world&31;
-    if(edge){
-#if SEAM_WIDTH
-        if(world-SECTOR_START<SEAM_WIDTH)col=32+(uint8_t)(world-SECTOR_START);
-#endif
-        uint8_t slot=185+8*(world&1);
-        VBK_REG=1;set_bkg_data(slot,8,edge_bits+(uint16_t)col*128);VBK_REG=0;
-        for(uint8_t y=0;y<8;++y)pairs[y]=edge_inks[(uint16_t)col*8+y]|8;
-        return;
-    }
+    if(edge){EDGE_COLUMN(world,pairs);return;}
     uint8_t ring=world%24u, bank=ring>=12, slot=bank?(ring-12)*10:128+ring*10;
     const uint8_t *bits=sky_bits+160u*col,*inks=sky_inks+10u*col;
     uint8_t height=10;
