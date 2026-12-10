@@ -12,8 +12,8 @@ symbols = {name: int(value, 16) for name, value in re.findall(
 def require(ok, detail):
     if not ok:
         raise SystemExit("Invalid cartridge: " + detail)
-require(len(rom)==4*1024*1024, "not a 4 MiB image")
-require(rom[0x143] in (0x80,0xc0) and rom[0x147:0x14a]==bytes([0x1b,7,2]), "CGB/MBC5+RAM+battery header mismatch")
+require(len(rom) in (4*1024*1024, 8*1024*1024), "unexpected MBC5 image size")
+require(rom[0x143] in (0x80,0xc0) and rom[0x147:0x14a]==bytes([0x1b,7 if len(rom)==4*1024*1024 else 8,2]), "CGB/MBC5+RAM+battery header mismatch")
 require(rom[0x14d]==(-sum(rom[0x134:0x14d])-25)&255, "header checksum")
 require(int.from_bytes(rom[0x14e:0x150],"big")==((sum(rom)-sum(rom[0x14e:0x150]))&0xffff), "global checksum")
 for sect in ("CODE", "HOME", "INITIALIZER", "GSINIT", "GSFINAL"):

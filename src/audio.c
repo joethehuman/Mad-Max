@@ -1,3 +1,4 @@
+#include "story_apu.h"
 #include "game.h"
 
 /* Two answering cassette phrases. The creek resolves the bass to a held
@@ -10,15 +11,15 @@ static const uint8_t hooks[][16]={
     {13,0,11,0,8,0,7,0,5,0,7,0,8,0,0,0}
 };
 static uint8_t beat,wait,phrase;
-void silence(void){NR12_REG=0;NR22_REG=0;NR42_REG=0;}
+void silence(void){APU_WRITE(NR12_REG, 0);APU_WRITE(NR22_REG, 0);APU_WRITE(NR42_REG, 0);}
 void audio_init(void){NR52_REG=0x80;NR50_REG=0x66;NR51_REG=0xbb;silence();}
 static void high(uint8_t n,uint8_t env){
-    uint16_t hz=pitch[n];NR10_REG=0;NR11_REG=0x80;NR12_REG=env;NR13_REG=hz;NR14_REG=0x80|(hz>>8);
+    uint16_t hz=pitch[n];APU_WRITE(NR10_REG, 0);APU_WRITE(NR11_REG, 0x80);APU_WRITE(NR12_REG, env);APU_WRITE(NR13_REG, hz);APU_WRITE(NR14_REG, 0x80|(hz>>8));
 }
 static void low(uint8_t n,uint8_t env){
-    uint16_t hz=pitch[n];NR21_REG=0x40;NR22_REG=env;NR23_REG=hz;NR24_REG=0x80|(hz>>8);
+    uint16_t hz=pitch[n];APU_WRITE(NR21_REG, 0x40);APU_WRITE(NR22_REG, env);APU_WRITE(NR23_REG, hz);APU_WRITE(NR24_REG, 0x80|(hz>>8));
 }
-void grit(uint8_t reg,uint8_t level){NR41_REG=0x28;NR42_REG=level;NR43_REG=reg;NR44_REG=0xc0;}
+void grit(uint8_t reg,uint8_t level){APU_WRITE(NR41_REG, 0x28);APU_WRITE(NR42_REG, level);APU_WRITE(NR43_REG, reg);APU_WRITE(NR44_REG, 0xc0);}
 void chime(uint8_t n){low(n,0x85);high(n+6,0x74);}
 void music(uint8_t area){
     if(wait){--wait;return;}

@@ -17,6 +17,8 @@ typedef struct {
     const uint16_t *colors;
 } TapePlate;
 extern const TapePlate bedside_plate, boulders_plate;
+extern volatile uint8_t tape_shot;
+extern volatile uint16_t tape_score_frame, tape_elapsed;
 
 /* Hide the old shot during a color LCD transfer without blanking the panel. */
 void tape_dim_display(void) NONBANKED;

@@ -1,23 +1,32 @@
 #pragma bank 118
+#include "story_apu.h"
+#include "story_film.h"
 #include "reunion.h"
 #include "mind.h"
 #include "tape.h"
 #include <string.h>
 
 enum { CEL_WIDTH = 20, CEL_HEIGHT = 18, MAP_SIZE = CEL_WIDTH * CEL_HEIGHT };
-enum { FADE_DWELL = 6, BLACK_DWELL = 48, WIND_END = 42 };
-static uint16_t bedside_age;
-static uint8_t room_noise, room_voice;
+enum { FADE_DWELL = 6, BLACK_DWELL = 48 };
+static uint8_t room_noise, room_voice, noise_wait, gust_level;
 
 /* The same tape cue that plays in Chapter 5. The noise channel carries
    the last gust, then the room and transport sound. */
 static void bedside_audio(void) NONBANKED {
-    uint16_t age = bedside_age++;
     tape_music_tick(room_voice);
-    if (age < WIND_END && age % 14 == 0)
-        grit(0x64, (3 - age / 14) << 4 | 2);
-    if (room_noise && age >= WIND_END && (age - WIND_END) % 38 == 0)
-        grit(0x35, 0x12);
+    if (!noise_wait) {
+        if (gust_level) { grit(0x64, (gust_level-- << 4) | 2); noise_wait=14; }
+        else { if (room_noise) grit(0x35,0x12); noise_wait=38; }
+    }
+    --noise_wait;
+}
+
+void reunion_picture_audio(void) NONBANKED {
+    if (story_fade == 8) { APU_WRITE(NR50_REG, 0x22); room_voice = TAPE_HOSPITAL_FADE; }
+    if (story_fade == 15) APU_WRITE(NR50_REG, 0x11);
+    if (story_fade == 19) room_noise = 0;
+    if (story_fade == 20) APU_WRITE(NR50_REG, 0);
+    bedside_audio();
 }
 
 static void room_patterns(void) {
@@ -92,31 +101,34 @@ void reunion_play(void) BANKED {
        white field. Only light the fully composed hospital room at VBlank. */
     tape_dim_display();
     mind_map_count = 0;
-    room_patterns();
-    upload_cel(reunion_cels, 0);
-    vsync();
-    set_bkg_palette(0, 8, reunion_palette);
-    SHOW_BKG;
-    bedside_age = 0;
+    const uint8_t previous_volume = NR50_REG;
+    noise_wait = 0;
+    gust_level = 3;
     room_noise = 1;
     room_voice = TAPE_HOSPITAL;
-    const uint8_t previous_volume = NR50_REG;
     NR50_REG = 0x33;
+    uint8_t illustrated = story_play(STORY_REUNION, 0, 0);
+    room_patterns();
+    if (!illustrated) upload_cel(reunion_cels, 0);
+    vsync();
+    if (!illustrated) set_bkg_palette(0, 8, reunion_palette);
+    SHOW_BKG;
+
     __critical { add_VBL(bedside_audio); }
     DISPLAY_ON;
     vsync();
 
     uint8_t page = 0;
     uint16_t started = sys_time;
-    for (uint8_t i = 1; i < reunion_credit_index; ++i) {
+    for (uint8_t i = 1; !illustrated && i < reunion_credit_index; ++i) {
         upload_cel(reunion_cels + i, page ^ 1);
         hold_since(started, reunion_cels[i - 1].ticks);
         page ^= 1;
         show_page(page);
         started = sys_time;
     }
-    hold_since(started, reunion_cels[reunion_credit_index - 1].ticks + FADE_DWELL);
-    for (uint8_t step = 1; step <= REUNION_FADE_STEPS; ++step) {
+    if (!illustrated) hold_since(started, reunion_cels[reunion_credit_index - 1].ticks + FADE_DWELL);
+    for (uint8_t step = 1; !illustrated && step <= REUNION_FADE_STEPS; ++step) {
         if (step == 8) {
             NR50_REG = 0x22;
             room_voice = TAPE_HOSPITAL_FADE;

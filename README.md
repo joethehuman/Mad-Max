@@ -31,7 +31,7 @@ Run `./build.sh` with the local ModRetro GBDK, PyBoy and Aseprite tools installe
 To verify an exact build, use the ModRetro PyBoy interpreter. The adjacent matching linker `.noi` and matching `build/gen/` graphics are required. Use separate evidence directories. Tests use private battery files; they do not edit your games or cartridges.
 
 ```sh
-python tools/full_course_campaign.py 'build/Mad Max.gbc' /tmp/max-campaign
+python tools/full_course_campaign.py 'build/Mad Max.gbc' /tmp/max-campaign --films
 python tools/course_ride_play.py 'build/Mad Max.gbc' /tmp/max-ride
 python tools/course_puzzles.py 'build/Mad Max.gbc' --chapter 2
 python tools/course_puzzles.py 'build/Mad Max.gbc' --chapter 5
@@ -40,16 +40,17 @@ python tools/storm_course_play.py 'build/Mad Max.gbc' --alternate
 python tools/course_save_check.py 'build/Mad Max.gbc'
 ```
 
-The full-course replay follows a fresh tape through all six chapters and checks both credit cards on the emulator display. The earlier V1 scripts and material in the review folder document earlier releases.
+The full-course replay follows a fresh tape through all six chapters and checks both credit cards on the emulator display. The `--films` check also compares every LCD refresh of each film with its encoded RGB555 artwork while sound emulation runs. The earlier V1 scripts and material in the review folder document earlier releases.
 
 ## Editable sources
 
 `src/game.c` routes the campaign. The two-slot journal in `src/mind_save.c` alternates checksummed records per player in 8 KiB SRAM. `src/opening.c` owns the cassette screens. Max's approved [50-pose sheet](art/Max-FINAL-All-Poses.ase) is the playable character master. The editable opening plates are in `art/`, Chapter 2 in `art/mind/`, Eleven and the gym in `art/piggy/`, Vecna's rooms in `art/vecna/`, and the bedside/tape materials in `art/tape/`. The two storm courses share `src/first_run.c`; their geometry and skyline source are in art/storm_courses.py. The extended skate master is art/After School.aseprite. The Creel House and school layout lives in art/maze_map.py. The matching scenery is in art/Creel House and school.aseprite. Chapter 5’s walking scenery is in art/vecna/journey/, and its full-screen puzzle art is in art/holly_boards.py. Eleven and the school enemies have their own art/piggy/School fighters.aseprite master. Use Aseprite to edit saved art; avoid blindly regenerating hand-edited masters from old recipes.
 
-The cemetery uses LCD-timed palette changes and sprite accents. Other scenes use the technique appropriate to their own art (including standard tile palettes); not every still or gameplay element uses scanline high color.
+The six chapter endings and the short school arrival play from the editable 160 × 144 GIF timelines in `art/films/`. The school entrance and the gym release share a character drawing, and the tape scene and reunion share a bedside reference. The build compiles each exposure into background tiles and scanline palettes and embeds the films in the campaign cartridge. Dialogue in the films is lettered at native resolution. The original Aseprite scenes remain available as source artwork.
 
 ## Open-source credits
 
+- The film player adapts the CC0 GBDK-2020 high-color example. The build uses the SDK’s `png2hicolorgb` converter to prepare scanline palettes. [GBDK high-color example](https://github.com/gbdk-2020/gbdk-2020/tree/develop/gbdk-lib/examples/gb/hicolor) · [Converter credits](https://github.com/bbbbbr/png2hicolorgb)
 - The earlier character studies in `art/portrait/` and `art/witnesses/` adapt artwork by The Pixel Nook. Both artist packs are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [GB Studio Character Pack](https://the-pixel-nook.itch.io/gb-studio-character-pack) · [Retro RPG character pack](https://the-pixel-nook.itch.io/retro-rpg-character-pack)
 - The jump input buffer and grace period after stepping off a ledge adapt GBVM's platform controller to Max's fixed-point movement. The MIT notice is in `licenses/GBVM-MIT.txt`. [Upstream platform controller](https://github.com/chrismaltby/gbvm/blob/bd6f41cc5e05cbe6601dcc7f8e2db89bed527fe3/src/states/platform.c)
 - The alternating records inside each save slot and the CRC-CCITT code adapt Moonwake's save writer. Max's save format stores progress, room and safe footing. The MIT notice is in `licenses/Moonwake-MIT.txt`. [Upstream save writer](https://github.com/sdiaoune/moonwake/blob/0f45f5c53b5d054cc27ccb7c6f022188a952ed8c/src/save.c)

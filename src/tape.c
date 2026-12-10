@@ -1,4 +1,5 @@
 #pragma bank 123
+#include "story_film.h"
 #include "mind.h"
 #include "tape.h"
 #include "vecna.h"
@@ -230,7 +231,20 @@ static void hear_the_tape(void) {
     }
 }
 
+void tape_picture_audio(uint16_t tick) BANKED {
+    tape_elapsed = tick;
+    if (!tick) { tape_shot = 1; silence(); }
+    if (tick == 50) grit(0x56, 0x61);
+    if (tick == MINE_END) tape_shot = 2;
+    if (tick == MINE_END + BUTTON_DOWN) { tape_music_begin(); grit(0x24, 0xb1); }
+    if (tick == MINE_END + BED_END) tape_shot = 3;
+    if (tick >= MINE_END + BED_END + PART_FIRST) tape_music_tick(TAPE_MUSIC_OPENING);
+    else if (tick >= MINE_END + BED_END) tape_music_tick(TAPE_MUSIC_ROCK);
+    else if (tick >= MINE_END + BUTTON_DOWN + 5) tape_music_tick(TAPE_MUSIC_ROOM);
+}
+
 void tape_handoff(void) BANKED {
+    if (story_play(STORY_TAPE, 0, 0)) { tape_shot = 0; return; }
     tape_shot = 1;
     mine_wall();
     tape_shot = 2;

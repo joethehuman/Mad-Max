@@ -1,4 +1,5 @@
 #pragma bank 134
+#include "story_film.h"
 #include "piggy.h"
 #include "mind.h"
 #include "campaign.h"
@@ -513,6 +514,10 @@ static const char *release_line(void) {
    This is called only when Ch4 begins independently, never after a live or
    pending Ch3 handoff, and never for the already-earned Ch4 closing film. */
 void piggy_release_recap(void) BANKED {
+    if (story_play(STORY_RELEASE, J_A | J_START | J_RIGHT, 76)) {
+        pig_outro=0;
+        return;
+    }
     uint8_t last;
     pig_room=BALLROOM;pig_camera=0;pig_x=62;pig_left=pig_intro=0;
     pig_pose=ELEVEN_STAND;
@@ -569,6 +574,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
     if(entry==PIG_RELEASE)start=BALLROOM;
     pig_health=FULL_HEALTH;paused=pig_beat=0;
     pig_intro=start==HALL && entry!=PIG_RELEASE;
+    if (pig_intro && story_play(STORY_SCHOOL, J_A | J_START, 24)) pig_intro=0;
     enter(start);
     if(entry==PIG_RELEASE){
         pig_door_open=pig_outro=1;pig_boss_phase=4;
@@ -582,6 +588,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             if(++room_frames>115 || (room_frames>24 && e&(J_A|J_START))){pig_intro=0;room_frames=0;}
             ++pig_beat;
         }else if(pig_outro){
+            if (story_play(STORY_RELEASE, 0, 0)) { silence(); return 1; }
             /* Give Max a clear landing and an unobstructed run to the right. */
             if(pig_x>100 && pig_boss_ticks>RELEASE_END-RELEASE_LAND){
                 pig_x-=pig_x==101?1:2;

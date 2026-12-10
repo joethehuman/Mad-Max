@@ -1,3 +1,4 @@
+#include "story_film.h"
 #include "mind.h"
 #include "campaign.h"
 #include "piggy.h"
@@ -502,7 +503,13 @@ void main(void){
             if(timer==68)chime(1);
             if(++timer==101){
                 vsync();chapter_state=FILM;
-                cemetery_film();continue;
+                if (story_play(STORY_CEMETERY, 0, 0)) {
+                    wake_plate(other_shots, other_pal);
+                    set_bkg_palette(7, 1, sunsets[0] + 28); font_load();
+                    draw_max(33, 84, 128, 0); silence();
+                    end_card(); save_seen(1); last = joypad();
+                } else cemetery_film();
+                continue;
             }
         }
         follow();draw_max(pose(j),world_x-camera,pavement()-z,(uint8_t)camera);

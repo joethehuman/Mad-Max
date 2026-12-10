@@ -1,4 +1,5 @@
 #pragma bank 126
+#include "story_apu.h"
 #include "tape.h"
 
 void silence(void);
@@ -71,19 +72,19 @@ static void lead(uint8_t n, uint8_t voice) {
     /* Begin a little under the destination. Write frequency alone on the
        second tick, leaving phase and the initial envelope uninterrupted. */
     uint16_t start = destination - (n >= C5 ? 8 : 18);
-    NR10_REG = 0;
-    NR11_REG = voice == TAPE_MUSIC_ROCK ? 0x40 : 0x80;
-    NR12_REG = env;
-    NR13_REG = start;
-    NR14_REG = 0x80 | (start >> 8);
+    APU_WRITE(NR10_REG, 0);
+    APU_WRITE(NR11_REG, voice == TAPE_MUSIC_ROCK ? 0x40 : 0x80);
+    APU_WRITE(NR12_REG, env);
+    APU_WRITE(NR13_REG, start);
+    APU_WRITE(NR14_REG, 0x80 | (start >> 8));
     bent_ticks = 2;
 }
 static void beat(uint8_t root, uint8_t env) {
     uint16_t f = pitch[root];
-    NR21_REG = 0x80 | 39;
-    NR22_REG = env;
-    NR23_REG = f;
-    NR24_REG = 0xc0 | (f >> 8);
+    APU_WRITE(NR21_REG, 0x80 | 39);
+    APU_WRITE(NR22_REG, env);
+    APU_WRITE(NR23_REG, f);
+    APU_WRITE(NR24_REG, 0xc0 | (f >> 8));
 }
 
 uint8_t tape_music_tick(uint8_t voice) BANKED {
@@ -97,8 +98,8 @@ uint8_t tape_music_tick(uint8_t voice) BANKED {
         place = voice;
     }
     if (bent_ticks && !--bent_ticks) {
-        NR13_REG = destination;
-        NR14_REG = destination >> 8;
+        APU_WRITE(NR13_REG, destination);
+        APU_WRITE(NR14_REG, destination >> 8);
     }
     if (wait) { --wait; return 0; }
     uint8_t step = cell;
@@ -106,7 +107,7 @@ uint8_t tape_music_tick(uint8_t voice) BANKED {
     if (!step) phrase = bars[voice][bar];
     if (voice == TAPE_HOSPITAL_FADE || resolved) phrase = EMPTY;
     uint8_t n = line[phrase][step];
-    if (n == OFF) NR12_REG = 0;
+    if (n == OFF) APU_WRITE(NR12_REG, 0);
     else if (n) lead(n, voice);
 
     if (voice == TAPE_FALSE_LIGHT || voice == TAPE_FINAL_GATE) {

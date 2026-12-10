@@ -55,12 +55,14 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
         take(121,24);take(222,25);take(223,20);take(20,19)
     else:take(228,19)
     take(219,20);take(223,21);walk(65);capture('snow-ball-playable')
-    wait(run,lambda:run.byte('mind_room')==10,('right',));run.step(105)
+    wait(run,lambda:run.byte('mind_room')==10,('right',))
+    wait(run,lambda:run.byte('story_active')==2 and run.word('story_elapsed')>=40)
     capture('snow-ball-film')
-    wait(run,lambda:(run.byte('snow_frame') and run.byte('shown_pose')==37
-                     and run.byte('shown_x')==22 and run.byte('shown_y')==76),limit=750)
+    wait(run,lambda:run.byte('story_active')==2 and run.word('story_next')==0,limit=750)
+    run.step(2)
     capture('snow-ball-pinned')
-    wait(run,lambda:run.byte('chapter_state')!=9,limit=1800)
+    # The next track opens with the corridor film before loading its playable room.
+    wait(run,lambda:run.byte('campaign_track')==3 or run.byte('chapter_state')!=9,limit=1800)
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)

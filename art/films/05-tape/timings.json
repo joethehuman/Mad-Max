@@ -1,0 +1,382 @@
+{
+  "size": [
+    160,
+    144
+  ],
+  "duration_ms": 12080,
+  "keys": [
+    0,
+    14,
+    36,
+    38,
+    49
+  ],
+  "sound_cues_ms": {
+    "mine": 0,
+    "touches_rock": 840,
+    "bedside": 2920,
+    "press_play": 4320,
+    "release_key": 4560,
+    "back_to_rock": 6560,
+    "hears_music": 7040,
+    "boulders_part": 9000,
+    "opening_revealed": 9480,
+    "child_chooses": 10000,
+    "turns_to_leave": 10600,
+    "first_stride": 11020,
+    "alone": 11800,
+    "end": 12080
+  },
+  "frames": [
+    {
+      "start_ms": 0,
+      "source": "01-wall-wardrobe/1",
+      "original": 0,
+      "caption": "",
+      "hold_ms": 240
+    },
+    {
+      "start_ms": 240,
+      "source": "motion 01-wall-wardrobe/1 to 01-wall-wardrobe/2 at 0.33",
+      "original": null,
+      "caption": "",
+      "hold_ms": 80
+    },
+    {
+      "start_ms": 320,
+      "source": "motion 01-wall-wardrobe/1 to 01-wall-wardrobe/2 at 0.67",
+      "original": null,
+      "caption": "",
+      "hold_ms": 80
+    },
+    {
+      "start_ms": 400,
+      "source": "01-wall-wardrobe/2",
+      "original": 1,
+      "caption": "",
+      "hold_ms": 440
+    },
+    {
+      "start_ms": 840,
+      "source": "01-wall-wardrobe/3",
+      "original": 2,
+      "caption": "",
+      "hold_ms": 420
+    },
+    {
+      "start_ms": 1260,
+      "source": "motion 01-wall-wardrobe/3 to 01-wall-wardrobe/4 at 0.33",
+      "original": null,
+      "caption": "",
+      "hold_ms": 80
+    },
+    {
+      "start_ms": 1340,
+      "source": "motion 01-wall-wardrobe/3 to 01-wall-wardrobe/4 at 0.67",
+      "original": null,
+      "caption": "",
+      "hold_ms": 80
+    },
+    {
+      "start_ms": 1420,
+      "source": "01-wall-wardrobe/4",
+      "original": 3,
+      "caption": "",
+      "hold_ms": 1500
+    },
+    {
+      "start_ms": 2920,
+      "source": "02-play-revised/1",
+      "original": 4,
+      "caption": "",
+      "hold_ms": 1000
+    },
+    {
+      "start_ms": 3920,
+      "source": "motion 02-play-revised/1 to 02-play-revised/2 at 0.33",
+      "original": null,
+      "caption": "",
+      "hold_ms": 80
+    },
+    {
+      "start_ms": 4000,
+      "source": "motion 02-play-revised/1 to 02-play-revised/2 at 0.67",
+      "original": null,
+      "caption": "",
+      "hold_ms": 80
+    },
+    {
+      "start_ms": 4080,
+      "source": "02-play-revised/2",
+      "original": 5,
+      "caption": "",
+      "hold_ms": 80
+    },
+    {
+      "start_ms": 4160,
+      "source": "motion 02-play-revised/2 to 02-play-revised/3 at 0.33",
+      "original": null,
+      "caption": "",
+      "hold_ms": 80
+    },
+    {
+      "start_ms": 4240,
+      "source": "motion 02-play-revised/2 to 02-play-revised/3 at 0.67",
+      "original": null,
+      "caption": "",
+      "hold_ms": 80
+    },
+    {
+      "start_ms": 4320,
+      "source": "02-play-revised/3",
+      "original": 6,
+      "caption": "",
+      "hold_ms": 240
+    },
+    {
+      "start_ms": 4560,
+      "source": "02-play-revised/4",
+      "original": 7,
+      "caption": "",
+      "hold_ms": 180
+    },
+    {
+      "start_ms": 4740,
+      "source": "turning cassette reel artwork",
+      "original": null,
+      "caption": "",
+      "hold_ms": 180
+    },
+    {
+      "start_ms": 4920,
+      "source": "turning cassette reel artwork",
+      "original": null,
+      "caption": "",
+      "hold_ms": 180
+    },
+    {
+      "start_ms": 5100,
+      "source": "turning cassette reel artwork",
+      "original": null,
+      "caption": "",
+      "hold_ms": 180
+    },
+    {
+      "start_ms": 5280,
+      "source": "turning cassette reel artwork",
+      "original": null,
+      "caption": "",
+      "hold_ms": 180
+    },
+    {
+      "start_ms": 5460,
+      "source": "turning cassette reel artwork",
+      "original": null,
+      "caption": "",
+      "hold_ms": 180
+    },
+    {
+      "start_ms": 5640,
+      "source": "turning cassette reel artwork",
+      "original": null,
+      "caption": "",
+      "hold_ms": 180
+    },
+    {
+      "start_ms": 5820,
+      "source": "turning cassette reel artwork",
+      "original": null,
+      "caption": "",
+      "hold_ms": 180
+    },
+    {
+      "start_ms": 6000,
+      "source": "turning cassette reel artwork",
+      "original": null,
+      "caption": "",
+      "hold_ms": 180
+    },
+    {
+      "start_ms": 6180,
+      "source": "turning cassette reel artwork",
+      "original": null,
+      "caption": "",
+      "hold_ms": 180
+    },
+    {
+      "start_ms": 6360,
+      "source": "turning cassette reel artwork",
+      "original": null,
+      "caption": "",
+      "hold_ms": 200
+    },
+    {
+      "start_ms": 6560,
+      "source": "03-hear-wardrobe/1",
+      "original": 8,
+      "caption": "",
+      "hold_ms": 320
+    },
+    {
+      "start_ms": 6880,
+      "source": "motion 03-hear-wardrobe/1 to 03-hear-wardrobe/2 at 0.33",
+      "original": null,
+      "caption": "",
+      "hold_ms": 80
+    },
+    {
+      "start_ms": 6960,
+      "source": "motion 03-hear-wardrobe/1 to 03-hear-wardrobe/2 at 0.67",
+      "original": null,
+      "caption": "",
+      "hold_ms": 80
+    },
+    {
+      "start_ms": 7040,
+      "source": "03-hear-wardrobe/2",
+      "original": 9,
+      "caption": "MAX: I HEAR IT.",
+      "hold_ms": 400
+    },
+    {
+      "start_ms": 7440,
+      "source": "light pulses in rock fissure",
+      "original": null,
+      "caption": "MAX: I HEAR IT.",
+      "hold_ms": 160
+    },
+    {
+      "start_ms": 7600,
+      "source": "light pulses in rock fissure",
+      "original": null,
+      "caption": "MAX: I HEAR IT.",
+      "hold_ms": 460
+    },
+    {
+      "start_ms": 8060,
+      "source": "light pulses in rock fissure",
+      "original": null,
+      "caption": "MAX: I HEAR IT.",
+      "hold_ms": 180
+    },
+    {
+      "start_ms": 8240,
+      "source": "light pulses in rock fissure",
+      "original": null,
+      "caption": "MAX: I HEAR IT.",
+      "hold_ms": 390
+    },
+    {
+      "start_ms": 8630,
+      "source": "light pulses in rock fissure",
+      "original": null,
+      "caption": "MAX: I HEAR IT.",
+      "hold_ms": 160
+    },
+    {
+      "start_ms": 8790,
+      "source": "light pulses in rock fissure",
+      "original": null,
+      "caption": "MAX: I HEAR IT.",
+      "hold_ms": 210
+    },
+    {
+      "start_ms": 9000,
+      "source": "03-hear-wardrobe/3",
+      "original": 10,
+      "caption": "MAX: I HEAR IT.",
+      "hold_ms": 480
+    },
+    {
+      "start_ms": 9480,
+      "source": "03-hear-wardrobe/4",
+      "original": 11,
+      "caption": "MAX: I HEAR IT.",
+      "hold_ms": 520
+    },
+    {
+      "start_ms": 10000,
+      "source": "04-alone-wardrobe/1",
+      "original": 12,
+      "caption": "HOLLY: I'LL STAY.",
+      "hold_ms": 240
+    },
+    {
+      "start_ms": 10240,
+      "source": "motion 04-alone-wardrobe/1 to 04a-alone-breakdown-wardrobe/1 at 0.33",
+      "original": null,
+      "caption": "HOLLY: I'LL STAY.",
+      "hold_ms": 80
+    },
+    {
+      "start_ms": 10320,
+      "source": "motion 04-alone-wardrobe/1 to 04a-alone-breakdown-wardrobe/1 at 0.67",
+      "original": null,
+      "caption": "HOLLY: I'LL STAY.",
+      "hold_ms": 80
+    },
+    {
+      "start_ms": 10400,
+      "source": "04a-alone-breakdown-wardrobe/1",
+      "original": 13,
+      "caption": "HOLLY: I'LL STAY.",
+      "hold_ms": 120
+    },
+    {
+      "start_ms": 10520,
+      "source": "motion 04a-alone-breakdown-wardrobe/1 to 04-alone-wardrobe/2 at 0.50",
+      "original": null,
+      "caption": "HOLLY: I'LL STAY.",
+      "hold_ms": 80
+    },
+    {
+      "start_ms": 10600,
+      "source": "04-alone-wardrobe/2",
+      "original": 14,
+      "caption": "HOLLY: I'LL STAY.",
+      "hold_ms": 120
+    },
+    {
+      "start_ms": 10720,
+      "source": "motion 04-alone-wardrobe/2 to 04a-alone-breakdown-wardrobe/2 at 0.50",
+      "original": null,
+      "caption": "HOLLY: I'LL STAY.",
+      "hold_ms": 80
+    },
+    {
+      "start_ms": 10800,
+      "source": "04a-alone-breakdown-wardrobe/2",
+      "original": 15,
+      "caption": "HOLLY: I'LL STAY.",
+      "hold_ms": 220
+    },
+    {
+      "start_ms": 11020,
+      "source": "04-alone-wardrobe/3",
+      "original": 16,
+      "caption": "HOLLY: I'LL STAY.",
+      "hold_ms": 260
+    },
+    {
+      "start_ms": 11280,
+      "source": "04a-alone-breakdown-wardrobe/3",
+      "original": 17,
+      "caption": "HOLLY: I'LL STAY.",
+      "hold_ms": 320
+    },
+    {
+      "start_ms": 11600,
+      "source": "04-alone-wardrobe/4",
+      "original": 18,
+      "caption": "HOLLY: I'LL STAY.",
+      "hold_ms": 200
+    },
+    {
+      "start_ms": 11800,
+      "source": "04a-alone-breakdown-wardrobe/4",
+      "original": 19,
+      "caption": "",
+      "hold_ms": 280
+    }
+  ]
+}

@@ -21,13 +21,13 @@ def combat_controller():
     mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
     return mod.Run
 
-def campaign(rom,out):
+def campaign(rom,out,run_factory=Run):
     out.mkdir(exist_ok=True,parents=True)
     syms={k:int(v,16) for k,v in re.findall(r'^DEF _(\w+) 0x(\w+)',rom.with_suffix('.noi').read_text(),re.M)}
     credits=exact_credits(rom.parent,rom,rom.with_suffix('.noi'))
     report={'sha256':hashlib.sha256(rom.read_bytes()).hexdigest(),'events':[]}
     with tempfile.TemporaryDirectory() as folder:
-        r=Run(folder,syms,rom=rom)
+        r=run_factory(folder,syms,rom=rom)
         def snap(label):
             r.g.screen.image.convert('RGB').save(out/(label+'.png'))
             report['events'].append([label,r.g.frame_count,r.byte('campaign_track'),r.g.memory[syms['saves']+1]])
@@ -38,7 +38,11 @@ def campaign(rom,out):
         try:
             report['skate']=ride(r,out)
             chapter(2);maze(r,capture=snap)
-            chapter(3);driver=combat_controller().attach(r.g,syms,r.held)
+            chapter(3)
+            # Let the skippable arrival finish before the combat controller presses A.
+            wait(r,lambda:r.byte('story_active')==7)
+            wait(r,lambda:r.byte('story_active')==0)
+            driver=combat_controller().attach(r.g,syms,r.held)
             for _ in range(13000):
                 if r.byte('campaign_track')==4:break
                 if (r.byte('pig_wave')==4 and r.byte('pig_encounter_live') and not (out/'school-fight.png').exists()
@@ -64,6 +68,8 @@ def campaign(rom,out):
                 if r.byte('chapter_state')==0:break
                 r.step(1)
             assert observed==credits.frames and r.g.memory[syms['saves']+1]==6
+            if hasattr(r,'verify_films'):
+                r.verify_films(out)
             r.restart();assert r.g.memory[syms['saves']+1]==6
             assert r.g.memory[syms['saves']+13]==0
             print('Both exact credit cards observed. All six clears persisted across a cold restart.',flush=True)
@@ -72,4 +78,7 @@ def campaign(rom,out):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('rom',type=Path);p.add_argument('out',type=Path)
-    a=p.parse_args();campaign(a.rom.resolve(),a.out)
+    p.add_argument('--films',action='store_true',help='check every film refresh with audio emulation enabled')
+    a=p.parse_args()
+    from filmplay import FilmCheckRun
+    campaign(a.rom.resolve(),a.out,FilmCheckRun if a.films else Run)

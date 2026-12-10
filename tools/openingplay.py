@@ -79,11 +79,18 @@ class Run:
         self.g.set_emulation_speed(0)
         self.held = set()
 
+    def variable_byte(self, address):
+        # Linker symbols in switchable WRAM live in bank 1. During a raster
+        # film the CPU can briefly select a different bank for its sound queue.
+        if 0xd000 <= address < 0xe000:
+            return self.g.memory[1, address]
+        return self.g.memory[address]
+
     def byte(self, key):
-        return self.g.memory[self.symbols[key]]
+        return self.variable_byte(self.symbols[key])
 
     def word(self, key):
-        return self.byte(key) | self.g.memory[self.symbols[key]+1] << 8
+        return self.byte(key) | self.variable_byte(self.symbols[key]+1) << 8
 
     def step(self, n, *buttons):
         buttons = set(buttons)

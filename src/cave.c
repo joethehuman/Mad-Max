@@ -1,4 +1,6 @@
 #pragma bank 54
+#include "story_apu.h"
+#include "story_film.h"
 #include "cave.h"
 #include "campaign.h"
 #include "vecna.h"
@@ -38,18 +40,18 @@ static void stand(uint8_t pose, uint8_t x, uint8_t feet) {
 }
 
 static void sweep_tone(uint16_t frequency, uint8_t envelope, uint8_t sweep) {
-    NR10_REG = sweep;
-    NR11_REG = 0x80;
-    NR12_REG = envelope;
-    NR13_REG = (uint8_t)frequency;
-    NR14_REG = 0x80 | (frequency >> 8);
+    APU_WRITE(NR10_REG, sweep);
+    APU_WRITE(NR11_REG, 0x80);
+    APU_WRITE(NR12_REG, envelope);
+    APU_WRITE(NR13_REG, (uint8_t)frequency);
+    APU_WRITE(NR14_REG, 0x80 | (frequency >> 8));
 }
 
 static void cave_wind(void) {
-    NR41_REG = 0;
-    NR42_REG = 0x20;
-    NR43_REG = 0x97;
-    NR44_REG = 0x80;
+    APU_WRITE(NR41_REG, 0);
+    APU_WRITE(NR42_REG, 0x20);
+    APU_WRITE(NR43_REG, 0x97);
+    APU_WRITE(NR44_REG, 0x80);
 }
 
 static void cave_audio(uint8_t time) {
@@ -67,6 +69,26 @@ static void capture_audio(uint8_t time) {
     case 128: grit(0x35, 0x83); break;
     case 184: grit(0x46, 0xb3); chime(1); break;
     case 214: sweep_tone(1547, 0x73, 0); break;
+    }
+}
+
+void cave_picture_audio(uint16_t tick) BANKED {
+    /* The same recapture, hand-slip and shelter cues, timed to the illustrated
+       approach, ankle catch, closing light, cold stone and awakening. */
+    switch (tick) {
+    case 0: capture_audio(0); break;
+    case 25: capture_audio(24); break;
+    case 51: capture_audio(48); break;
+    case 77: capture_audio(72); break;
+    case 104: capture_audio(98); break;
+    case 130: capture_audio(128); break;
+    case 162: capture_audio(184); break;
+    case 203: capture_audio(214); break;
+    case 243: silence(); break;
+    case 265: grit(0x55, 0x63); break;
+    case 301: silence(); sweep_tone(1340, 0x42, 0); cave_wind(); break;
+    case 326: case 382: case 454: sweep_tone(1832, 0x42, 0x1a); break;
+    case 344: cave_wind(); break;
     }
 }
 
@@ -211,8 +233,9 @@ static void cave_checkpoint(uint8_t wake) {
 
 void cave_play(uint8_t from_opening) BANKED {
     if (!from_opening) silence();
-    if (from_opening) capture_scene();
-    cave_checkpoint(from_opening);
+    uint8_t illustrated = from_opening && story_play(STORY_CAPTURE, 0, 0);
+    if (from_opening && !illustrated) capture_scene();
+    cave_checkpoint(illustrated ? 0 : from_opening);
 
     uint8_t last = joypad(), phase = 0, time = 0;
     for (;;) {
@@ -260,7 +283,12 @@ void cave_play(uint8_t from_opening) BANKED {
 
 void cave_handoff_to_vecna(uint8_t replay) BANKED {
     chapter_state=11;
-    capture_scene();
-    cave_checkpoint(!replay && !dev_mode ? 2 : 1);
+    if (story_play(STORY_CAPTURE, 0, 0)) {
+        cave_x = replay || dev_mode ? CAVE_START_X : 32;
+        cave_state = CAVE_CONTROL;
+    } else {
+        capture_scene();
+        cave_checkpoint(!replay && !dev_mode ? 2 : 1);
+    }
     silence();
 }

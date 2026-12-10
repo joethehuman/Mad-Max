@@ -1,4 +1,6 @@
 #pragma bank 61
+#include "story_apu.h"
+#include "story_film.h"
 #include "snowball.h"
 #include "mind.h"
 enum {
@@ -55,11 +57,11 @@ static void caption_tiles(void) {
 
 static void pulse(uint8_t channel, uint16_t pitch, uint8_t envelope) {
     if (channel==1) {
-        NR10_REG=0; NR11_REG=0x40; NR12_REG=envelope;
-        NR13_REG=pitch; NR14_REG=0x80|(pitch>>8);
+        APU_WRITE(NR10_REG, 0); APU_WRITE(NR11_REG, 0x40); APU_WRITE(NR12_REG, envelope);
+        APU_WRITE(NR13_REG, pitch); APU_WRITE(NR14_REG, 0x80|(pitch>>8));
     } else {
-        NR21_REG=0x80; NR22_REG=envelope;
-        NR23_REG=pitch; NR24_REG=0x80|(pitch>>8);
+        APU_WRITE(NR21_REG, 0x80); APU_WRITE(NR22_REG, envelope);
+        APU_WRITE(NR23_REG, pitch); APU_WRITE(NR24_REG, 0x80|(pitch>>8));
     }
 }
 
@@ -97,6 +99,32 @@ static void film_audio(uint16_t tick) {
     case LIGHTS_OUT+60: silence(); break;
     case TITLE_AT: silence(); pulse(1,1617,0x64); pulse(2,989,0x64); break;
     }
+}
+
+/* Preserve the original APU choreography, placing its light failure, cast and
+   impact on their new illustrated cues. The chapter card owns the final chime. */
+void snowball_picture_audio(uint16_t tick) BANKED {
+    static const struct {uint16_t at; uint8_t original;} cues[] = {
+        {0, 0},
+        {24, 19},
+        {43, 34},
+        {53, 42},
+        {77, 53},
+        {107, 67},
+        {116, 71},
+        {157, 92},
+        {158, 93},
+        {168, 102},
+        {178, 111},
+        {209, 128},
+        {258, 151},
+        {358, 169},
+        {364, 174},
+    };
+    static uint8_t next;
+    if (!tick) next = 0;
+    if (next < sizeof(cues)/sizeof(cues[0]) && tick == cues[next].at)
+        film_audio(cues[next++].original);
 }
 
 static uint8_t light_at(uint16_t tick) {
@@ -138,6 +166,7 @@ static void hold_cast(void) {
 
 void snowball_film(uint8_t return_mode) BANKED {
     static const uint16_t black[32]={0};
+    uint8_t illustrated = story_play(STORY_SNOW_BALL, 0, 0);
     vsync();
     blanks();
     flags();
@@ -149,8 +178,18 @@ void snowball_film(uint8_t return_mode) BANKED {
     set_sprite_palette(0,8,pal);
     SHOW_BKG;
 
+    if (illustrated) {
+        if (!return_mode) title_rows(2);
+        else {
+            mind_face=0;
+            set_bkg_palette(0,8,snow_bg_pal+32u*3);
+            draw_max(37,22,76,0);
+            SHOW_SPRITES;
+            move_win(7,128);
+        }
+    }
     uint8_t light=255;
-    for (uint16_t tick=0; tick<TITLE_AT; ++tick) {
+    for (uint16_t tick=0; !illustrated && tick<TITLE_AT; ++tick) {
         uint8_t x=94, y=112, pose=(tick>>4)&3;
         mind_face=0;
         if (tick >= DOORWAY && tick < CAST) {
