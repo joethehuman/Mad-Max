@@ -1,149 +1,124 @@
 """Repaint the skate panorama from its native studies and matching course geometry."""
 from pathlib import Path
-from math import sin, cos, pi
+from math import sin, pi
 import struct
 import sys
 import random
 import zlib
-import numpy as np
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from gameplay_inks import swatches
+from gameplay_inks import exact_cells, swatches
 from lettering import GLYPHS
 from prepare import ROUTE, rise_at
 
 SIZE = (8384, 136)
 WIDTH, HEIGHT = SIZE
 STUDIES = ROOT / "art/ride"
-SKY, LIGHT, HAZE, RIDGE = "#dfab83", "#f9cf9c", "#bd8974", "#939381"
+SKY, LIGHT, RIDGE = "#dfab83", "#f9cf9c", "#939381"
 PINE, SHADE, INK = "#56635d", "#45484a", "#30343a"
 BARK, BRICK, ORANGE = "#765850", "#aa785f", "#df843e"
 
+TREE_POSITIONS = [269,476,657,973,1284,1459,1840,1912,2247,2488,2857,
+                          3205,3348,3528,3690,3935,4010,5970,6117,6240,6377,
+                          6553,6649,6800,6925,7120,7268,7422,7536,7720,7906]
+
 def layer():
     return Image.new("RGBA", SIZE)
-
-def cluster(d, x, y, w, h, rng, color):
-    # Asymmetric contour built from small connected leaf masses.
-    points = []
-    for n in range(22):
-        ang = n * 2*pi / 22
-        r = rng.uniform(.84, 1.08)
-        points.append((round(x+w*r*cos(ang)), round(y+h*r*sin(ang))))
-    d.polygon(points, fill=color)
 
 def atmosphere():
     rng = random.Random(43)
     im = Image.new("RGBA", SIZE, SKY)
     d = ImageDraw.Draw(im)
-    # Individual cloud banks have tapered edges and a broken sunlit top.
-    x = -54
+    x = -18
     while x < WIDTH:
-        w = rng.randint(36, 112)
-        y = rng.randint(9, 42)
-        for _ in range(w//8):
-            cx = x+rng.randrange(w)
-            bulge = sin(pi*(cx-x)/w)
-            r = rng.randint(4,12)
-            cy = y-round(5*bulge)+rng.randrange(-2,3)
-            cluster(d,cx,cy,r+3,1+int(4*bulge),rng,LIGHT)
-        for _ in range(w//17):
-            cx=x+rng.randrange(w)
-            d.line((cx,y+3,cx+rng.randrange(4,13),y+3),fill=HAZE)
-        x += w + rng.randint(25,110)
-    # Broken, low bands of haze knit the far ridge into the warmer horizon.
-    x=-30
-    while x<WIDTH:
-        w=rng.randrange(32,130);y=46+round(5*sin(x/260))+rng.randrange(-3,4)
-        for k in range(0,w,3):
-            yy=y+round(1.6*sin(k/15))
-            d.line((x+k,yy,x+k+3,yy),fill=HAZE)
-            if w*.2<k<w*.74 and (k//3)%8!=0:d.line((x+k,yy+1,x+k+3,yy+1),fill=HAZE)
-        x+=w+rng.randrange(40,145)
-    points=[(x,round(60+7*sin(x/113)+3*sin(x/37)+3*cos(x/61))) for x in range(-4,WIDTH+8,4)]
-    d.polygon(points+[(WIDTH,HEIGHT),(0,HEIGHT)],fill=RIDGE)
+        y = rng.randint(8, 40)
+        span = rng.randint(34, 80)
+        # Scalloped tops and one low shelf leave open sky behind the landmarks.
+        points = [(0, 4), (.13, 3), (.22, 0), (.36, 0), (.44, -4),
+                  (.63, -4), (.72, -1), (.81, -1), (.87, 2), (1, 3), (.94, 4)]
+        nearby = [101-(51+(i*17)%37) for i,cx in enumerate(TREE_POSITIONS)
+                  if x-48 <= cx <= x+span+48]
+        if nearby:
+            y = min(y, min(nearby)//8*8 - 6)
+        if y >= 4:
+            d.polygon([(x+round(t*span), y+h) for t,h in points], fill=LIGHT)
+        x += span + rng.randint(37, 122)
+    skyline = [(x,round(62 + 6*sin(x/119) + 2*sin(x/34))) for x in range(0,WIDTH+8,4)]
+    d.polygon(skyline+[(WIDTH,HEIGHT),(0,HEIGHT)],fill=RIDGE)
     return im
 
 def valley():
-    rng=random.Random(85);im=layer();d=ImageDraw.Draw(im)
-    yfun=lambda x: int(74+5*sin(x/87)+3*cos(x/26))
-    d.polygon([(x,yfun(x)) for x in range(0,WIDTH+8,4)]+[(WIDTH,HEIGHT),(0,HEIGHT)],fill=PINE)
-    for x in range(-6,WIDTH,7):
-        y=yfun(x);r=rng.randrange(4,9)
-        cluster(d,x,y,r,r*.76,rng,PINE)
-        d.line((x-r+2,y-r//2,x-r+5,y-r//2-1),fill=RIDGE)
-    # The creek is visible through the truss and from both approaching banks.
-    d.polygon([(3630,102),(3850,87),(4200,81),(4780,85),(5360,82),(5810,85),
-               (6080,92),(6250,104),(6250,135),(3630,135)],fill=RIDGE)
-    for x in range(3790,6140,7):
-        y=rng.randrange(88,104)
-        d.line((x,y,x+rng.randint(2,14),y),fill=PINE if rng.randrange(5) else SKY)
-    # Layer the valley into distant woodland, meadow banks and reflected water.
-    for x in range(-16,WIDTH,11):
-        h=rng.randrange(4,12); base=yfun(x)+h
-        cluster(d,x,base-h,8,h,rng,PINE)
-        for _ in range(9):
-            xx=x+rng.randrange(-7,7); yy=base-h+rng.randrange(-h//2,4)
-            d.line((xx,yy,xx+2,yy-1),fill=RIDGE)
-    for x in range(WIDTH):
-        horizon=int(89+4*sin(x/96)+2*sin(x/33))
-        d.line((x,horizon,x,103),fill=RIDGE)
-    for x in range(2,WIDTH,6):
-        yy=rng.randrange(88,102)
-        d.line((x,yy,x+rng.randrange(1,5),yy-1),fill=PINE)
-    for x in range(3710,6160):
-        factor=max(0,min(1,(x-3710)/320,(6160-x)/240))
-        top=101-round(factor*(26+3*sin(x/110)))
-        d.line((x,top,x,103),fill=RIDGE)
-        if factor>.2:
-            d.point((x,top),fill=SHADE)
-    for x in range(3800,6070,5):
-        cy=rng.randrange(82,103)
-        if cy>102-min(1,(x-3710)/320,(6160-x)/240)*(26+3*sin(x/110)):
-            d.line((x,cy,x+rng.randrange(2,13),cy),fill=rng.choice([PINE,PINE,SKY]))
-    # A grassy schoolyard rises gently behind the parked bus. The visible
-    # grass and its etched blades use colors shared with the bus palette.
-    for x in range(0,768):
-        taper=min(1,x/140,(768-x)/200)
-        top=round(103-taper*(39+2*sin(x/53)+sin(x/11)))
+    rng = random.Random(85)
+    im = layer()
+    d = ImageDraw.Draw(im)
+    x = -25
+    while x < WIDTH:
+        y = round(73+5*sin(x/111))
+        w = rng.randint(18,39)
+        d.rounded_rectangle((x,y,x+w+10,HEIGHT+10), radius=8, fill=PINE)
+        x += w
+    # A low meadow rolls into the creek. Let one bank travel smoothly
+    # through the whole span. Groups of reflections sit above the railing.
+    edge = [(x,round(87+4*sin(x/106)+2*sin(x/49))) for x in range(0,WIDTH+6,4)]
+    d.polygon(edge+[(WIDTH,HEIGHT),(0,HEIGHT)],fill=RIDGE)
+    for x in range(3700,6180):
+        taper = max(0,min(1,(x-3700)/340,(6180-x)/280))
+        bank = 102-round(taper*(30+3*sin(x/112)))
+        d.line((x,bank,x,103),fill=RIDGE)
+        if taper > .5:
+            d.point((x,bank),fill=PINE)
+    for x in range(4064,5920,39):
+        y = rng.randint(79,88)
+        d.line((x,y,x+rng.randrange(5,17),y),fill=PINE)
+        d.line((x+3,y+2,x+7,y+2),fill=PINE)
+    # Keep the bus against a single grassy bank so its yellow/glass palette fits.
+    for x in range(170,660):
+        taper = min(1,(x-170)/100,(660-x)/130)
+        top = 102-round(taper*(39+2*sin(x/53)))
         d.line((x,top,x,104),fill=RIDGE)
-        if x%9==0 and top<96:
-            y=rng.randint(top+1,100);d.line((x,y,x+2,y-1),fill=INK)
-    # The far touchline and low fence are deliberately well behind the bus.
-    for x in range(214,625):
-        y=69+round(2*sin(x/75))
+    for x in range(216,625):
+        y = 69+round(2*sin(x/75))
         d.point((x,y),fill=INK)
-        if x%23==0:d.line((x,y-2,x,y+3),fill=INK)
+        if x%23==0:
+            d.line((x,y-2,x,y+2),fill=INK)
     return im
 
 def tree(d,x,ground,height,seed):
-    rng=random.Random(seed);w=height*rng.uniform(.30,.47);crown=ground-height*.65
-    # A branching trunk passes behind the separate crowns. The branch forks
-    # remain visible through the gaps between the masses.
-    d.polygon([(x-5,ground),(x-2,crown-1),(x+1,crown-5),(x+3,ground-4),(x+6,ground)],fill=INK)
-    d.line((x-2,ground-2,x,crown+1),fill=BARK,width=2)
-    crowns=[]
-    for i in range(18):
-        dx=w*(i/17*2-1)*rng.uniform(.83,1.05)
-        cy=crown-height*(.30*(1-(dx/w)**2)+rng.uniform(-.08,.06))
-        cx=x+dx
-        bend=x+dx*rng.uniform(.3,.56)
-        d.line([(x,ground-7),(x+(bend-x)*.42,crown+16),(bend,cy+14),(cx,cy)],fill=INK,width=2)
-        d.line([(bend,cy+14),(cx-3,cy+6),(cx-7,cy+2)],fill=SHADE)
-        crowns.append((cx,cy,rng.uniform(.31,.50)*w))
-    # Draw the shaded canopy as a single mass before adding the lit leaf clusters.
-    for cx,cy,r in crowns:
-        cluster(d,cx,cy,r,r*.84,rng,SHADE)
-    for cx,cy,r in sorted(crowns,key=lambda c:-c[1]):
-        cluster(d,cx-1,cy-2,r*.91,r*.70,rng,PINE)
-        for _ in range(round(r*4)):
-            u,v=rng.uniform(-1,1),rng.uniform(-1,1)
-            if u*u+v*v>1:continue
-            xx=cx+u*r; yy=cy+v*r*.8
-            ink=RIDGE if v<-.2 and rng.random()<.6 else rng.choice([PINE,SHADE,INK])
-            d.line((xx,yy,xx+rng.choice([1,2,3]),yy-1),fill=ink)
-    d.line((x-6,ground,x+6,ground),fill=SHADE)
+    rng = random.Random(seed)
+    w = round(height*rng.uniform(.32,.44))
+    y = ground-height
+    # Distinct elm, oak and upright maple contours. The lit planes follow
+    # the outside profile and the branching trunk is visible below the crown.
+    profiles = [
+        [(-100,48),(-99,34),(-87,27),(-68,25),(-60,14),(-42,10),(-32,3),
+         (-8,0),(13,4),(28,1),(46,5),(52,13),(72,17),(77,25),(92,30),
+         (100,41),(94,51),(74,58),(49,56),(33,63),(5,60),(-13,66),(-35,58),(-65,59),(-88,55)],
+        [(-100,47),(-95,34),(-75,29),(-70,21),(-55,17),(-43,18),(-35,8),
+         (-18,1),(5,0),(25,6),(32,16),(47,12),(62,17),(69,27),(87,31),
+         (98,42),(92,52),(65,54),(43,60),(19,55),(0,61),(-23,56),(-43,62),(-65,54),(-81,56)],
+        [(-88,45),(-80,32),(-67,29),(-62,17),(-43,16),(-31,6),(-12,3),(0,0),
+         (16,4),(27,14),(46,17),(51,24),(66,24),(74,34),(85,39),(81,51),
+         (64,58),(39,57),(24,64),(7,61),(-13,66),(-34,59),(-54,62),(-75,54)]]
+    shape = profiles[seed % len(profiles)]
+    lean = (seed % 5)-2
+    def pt(u,v):
+        return (x+lean+round(w*u/100), y+round(height*v/100))
+    def leaf(points, ink):
+        d.polygon([pt(u,v) for u,v in points],fill=ink)
+    d.polygon([(x-5,ground),(x-2,ground-5),pt(-8,46),pt(6,43),
+               (x+2,ground-6),(x+5,ground)],fill=INK)
+    for side in (-1,1):
+        d.line([(x,ground-9),pt(12*side,72),pt(42*side,58),pt(62*side,37)],fill=INK,width=3)
+    leaf(shape, INK)
+    leaf([(u,round(v*.89)) for u,v in shape],PINE)
+    leaf([(-80,36),(-68,28),(-51,25),(-42,18),(-33,17),(-39,24),
+          (-55,31),(-65,31),(-72,38)],RIDGE)
+    leaf([(-26,12),(-15,6),(0,4),(12,7),(3,8),(-12,8),(-19,13)],RIDGE)
+    leaf([(13,44),(27,39),(43,40),(56,34),(64,33),(55,41),(40,45),(24,44)],INK)
+    d.line((x-4,ground,x+5,ground),fill=INK)
+
 
 def props():
     warm=layer();cool=layer()
@@ -151,38 +126,12 @@ def props():
     # the full silhouette and crown widths when placing street lamps.
     def place(name,x,bottom):
         obj=Image.open(STUDIES/(name+".png")).convert("RGBA")
-        if name=="School":
-            # Return the brick clock wing around a real corner at the end of
-            # the facade. Preserve its cast shadows and the front columns.
-            wide=Image.new("RGBA",(obj.width+9,obj.height))
-            wide.alpha_composite(obj);pen=ImageDraw.Draw(wide)
-            end=obj.width-1
-            pen.polygon([(end,2),(end+9,8),(end+9,obj.height-5),(end,obj.height-1)],fill=BARK)
-            pen.line((end,2,end,obj.height-2),fill=INK)
-            for yy in range(9,obj.height-4,5):
-                pen.line((end+1,yy,end+8,yy+3),fill=BRICK)
-            wide.paste(obj.crop((22,0,42,obj.height)),(0,0))
-            obj=wide
-        signs={"Records":[(38,12,"RECORDS")],"Arcade":[(41,19,"ARCADE")],
-               "Radio shop":[(36,18,"RADIO")],"Theater":[(42,36,"THE HAWK")],
-               "Hardware":[(30,20,"HARDWARE"),(87,20,"VARIETY")]}
-        for center,top,text in signs.get(name,()):
-            pen=ImageDraw.Draw(obj)
-            left=center-(len(text)*6-1)//2
-            for i,ch in enumerate(text):
-                for row,bits in enumerate(bytes.fromhex(GLYPHS[ch])):
-                    for col in range(5):
-                        if bits & (16>>col):pen.point((left+i*6+col,top+row),fill=INK)
-        # Register the entire surface in one material ramp. A tile crossing a
-        # neighboring material may share an ink, but cannot borrow its hue.
-        green=name in ("Shelter","Street lamp","Bench","Station wagon",
-                       "Pharmacy","Bicycle shop","Bleachers","Basketball")
-        material=[INK,PINE,RIDGE,SKY] if green else [INK,BARK,BRICK,SKY]
-        colors=np.array([tuple(bytes.fromhex(c[1:])) for c in material])
-        a=np.array(obj)
-        match=((a[:,:,:3,None].transpose(0,1,3,2)-colors)**2) @ np.array([2,3,2])
-        a[:,:,:3]=colors[match.argmin(2)]
-        (cool if green else warm).alpha_composite(Image.fromarray(a),(x,bottom-obj.height))
+        green = name in ("Shelter","Street lamp","Bench","Station wagon",
+                         "Pharmacy","Bicycle shop","Bleachers","Basketball")
+        if green:
+            cool.alpha_composite(obj,(x,bottom-obj.height))
+        else:
+            warm.alpha_composite(obj,(x//8*8,bottom+3-obj.height))
     for name,x in [
         ("School",0),("Shelter",557),
         ("Field house",726),("Basketball",871),("Bleachers",1042),
@@ -193,9 +142,7 @@ def props():
         ("Street lamp",3290),("Bench",3618)]:
         place(name,x,101)
     trees=layer();d=ImageDraw.Draw(trees)
-    for n,x in enumerate([269,476,657,973,1284,1459,1840,1912,2247,2488,2857,
-                          3205,3348,3528,3690,3935,4010,5970,6117,6240,6377,
-                          6553,6649,6800,6925,7120,7268,7422,7536,7720,7906]):
+    for n,x in enumerate(TREE_POSITIONS):
         tree(d,x,101,51+(n*17)%37,831+n)
     return trees,warm,cool
 
@@ -205,7 +152,7 @@ def steelwork():
     # Every pair of legs and every tank radius shares the same vertical axis.
     for side in (-1,1):
         for upper,lower in ((17,31),(10,18)):
-            d.line([(cx+side*upper,32),(cx+side*lower,98)],fill=INK,width=2)
+            d.line([(cx+side*upper,32),(cx+side*lower,98)],fill=INK,width=3)
         d.rectangle((cx+side*31-3,97,cx+side*31+3,100),fill=INK)
     for top,bottom in ((49,64),(64,80),(80,95)):
         a=17+(top-32)*14//66
@@ -223,17 +170,14 @@ def steelwork():
         if radius>11:
             d.point((cx-radius+3,y),fill=INK)
             d.point((cx+radius-3,y),fill=INK)
-    # Continuous central face with a darker turned side and horizontal rivet seams.
-    # The stipple follows the tank radius and its lower rolled seam.
-    for y in range(15,31):
-        for dx in (-25,-24,24,25):
-            if (dx+y)%3==0:d.point((cx+dx,y),fill=INK)
-    for dx in range(-23,24,5):
-        d.point((cx+dx,16),fill=INK)
-        d.point((cx+dx,29),fill=INK)
-    for y in (13,31,34):
-        d.line((cx-29,y,cx+29,y),fill=INK)
-    for dx in range(-27,28,6):d.line((cx+dx,31,cx+dx,34),fill=INK)
+    for y,r in [(9,14),(10,18),(11,22)]:
+        d.line((cx-r,y,cx+r,y),fill=INK)
+    for y in (14,31):
+        d.line((cx-28,y,cx+28,y),fill=INK,width=2)
+    d.rounded_rectangle((cx-31,33,cx+31,36),radius=2,fill=INK)
+    d.line((cx-25,34,cx+25,34),fill=RIDGE)
+    for dx in (-21,-8,8,21):
+        d.line((cx+dx,32,cx+dx,34),fill=INK)
     for i,ch in enumerate("HAWKINS"):
         for row,bits in enumerate(bytes.fromhex(GLYPHS[ch])):
             for col in range(5):
@@ -300,71 +244,78 @@ def school_bus():
     return im
 
 def pines():
-    gate=Image.open(STUDIES/'Cemetery gate.png').convert('RGBA')
-    pixels=np.asarray(gate).copy()
-    # Keep the original ironwork and masonry in the foreground. Separate the
-    # canopy with its actual alpha contour, including the sky holes between limbs.
-    yy,xx=np.indices(pixels.shape[:2])
-    inside = (yy < 72) & ((xx<177)|(xx>301))
-    # These are the two canopy inks in the original registered gate painting.
-    # The oaks between the left cypresses are rebuilt from the same foliage
-    # study as the road. Keep original iron crosses and tombstones below.
-    pixels[(xx>72)&(xx<145)&(yy<54),3]=0
-    pixels[(xx>291)&(xx<306)&(yy<47),3]=0
-    canopy=inside & (pixels[:,:,3]!=0) & (pixels[:,:,0]<=77)
-    leaves=Image.new('RGBA',SIZE)
-    a=np.zeros_like(pixels)
-    a[:,:,:3]=np.where((pixels[:,:,0]>50)[:,:,None],[147,147,129],[48,52,58])
-    a[:,:,3]=np.uint8(canopy)*255
-    leaves.alpha_composite(Image.fromarray(a),(WIDTH-gate.width-80,2))
-    pixels[canopy,3]=0
-    return leaves, Image.fromarray(pixels)
+    gate = Image.open(STUDIES / "Cemetery gate.png").convert("RGBA")
+    trees = layer()
+    d = ImageDraw.Draw(trees)
+    start = WIDTH - gate.width - 80
+    for offset, height, radius in [(15,85,14),(50,95,16),(146,65,10),(315,87,14)]:
+        cx, base = start+offset, 97
+        top = base-height
+        # Long tapered crowns with three layered skirts and a single lit shoulder.
+        for dy, half, bottom in [(height//3,radius,base-7),(height//6,radius-3,base-21),(0,radius-6,base-40)]:
+            d.polygon([(cx,top+dy),(cx+half-2,top+dy+16),(cx+half,bottom-5),
+                       (cx+half-2,bottom),(cx-half+1,bottom),(cx-half,bottom-5),
+                       (cx-half+2,top+dy+16)],fill=INK)
+        d.polygon([(cx-1,top+7),(cx-4,top+18),(cx-4,top+25),
+                   (cx-2,top+22),(cx-2,top+16)],fill=RIDGE)
+        for dy in (height//3,height//2):
+            yy=top+dy
+            d.line([(cx-radius//2,yy+6),(cx-3,yy+3),(cx-1,yy+4)],fill=RIDGE,width=2)
+        d.line((cx-radius+4,base-27,cx-radius+4,base-17),fill=RIDGE)
+    return trees, gate
 
 def architecture(gate):
     rng=random.Random(104);im=layer();d=ImageDraw.Draw(im)
     # School playing fields: diamond, chain-link backstop, grass stripes and a low dugout.
-    for x in range(582,1413):
-        y=90+round(3*sin((x-582)/194))
-        d.line((x,y,x,101),fill=PINE)
-    d.polygon([(879,96),(936,86),(1008,91),(948,102)],fill=BRICK)
-    d.line([(889,96),(938,88),(994,91)],fill=SKY)
+    d.polygon([(879,96),(936,86),(1008,91),(948,102)],fill=PINE)
+    d.line([(889,96),(938,88),(994,91)],fill=RIDGE,width=2)
     for x in range(833,1041,6):
         d.line((x,86,min(1040,x+14),99),fill=RIDGE)
         d.line((x,99,min(1040,x+14),86),fill=RIDGE)
-    for x in range(832,1041,26):d.line((x,84,x,100),fill=SHADE)
-    d.line((831,85,1041,85),fill=SHADE)
+    for x in range(832,1041,26):d.line((x,84,x,100),fill=INK)
+    d.line((831,85,1041,85),fill=INK)
     # Lower houses on the cross streets keep a second plane behind the shops.
     for x,y,w in [(438,84,36),(1198,79,52),(1334,83,41),(1798,80,47),
                   (3084,81,46),(3451,83,44),(3558,79,50)]:
-        d.rectangle((x,y,x+w,98),fill=RIDGE)
-        d.polygon([(x-3,y+1),(x+12,y-10),(x+w-9,y-10),(x+w+3,y+1)],fill=SHADE)
-        d.line((x+12,y-10,x+w-9,y-10),fill=BRICK)
-        for i in range(x+6,x+w-3,12):
+        d.rectangle((x,y,x+w,98),fill=PINE)
+        d.rectangle((x+2,y+2,x+w-2,96),fill=RIDGE)
+        d.rectangle((x+w-12,y+4,x+w-7,97),fill=PINE)
+        d.polygon([(x-3,y+1),(x+12,y-10),(x+w-9,y-10),(x+w+3,y+1)],fill=INK)
+        d.line((x+12,y-10,x+w-9,y-10),fill=RIDGE)
+        for i in range(x+6,x+w-15,12):
             d.rectangle((i,y+4,i+4,y+9),fill=PINE)
-            d.line((i-1,y+10,i+5,y+10),fill=SKY)
+            d.line((i-1,y+10,i+5,y+10),fill=RIDGE)
     campus=im;im=layer();d=ImageDraw.Draw(im)
-    # Low stone courses lead into the original wrought-iron cemetery gate.
     gate_x=WIDTH-gate.width-80
-    # Converge on the original stone wall; leave its gate opening clear.
-    # Continue the authored gate wall around the grounds. Its uneven courses
-    # and coping stones stay in register with the last section at the gate.
+    # Step the low wall up in complete stone courses as the road reaches the gate.
     for x in range(6016,WIDTH):
         if gate_x<=x<gate_x+gate.width:continue
-        h=min(23,1+(x-6016)//10)
-        offset=(x-gate_x)%96
-        material=gate.crop((offset,77,offset+1,100))
-        im.alpha_composite(material.resize((1,h),Image.Resampling.NEAREST),(x,102-h))
+        top = 96 if x < 6080 else 88 if x < 6160 else 80
+        offset = (x-gate_x) % 96
+        stone = gate.crop((offset,78,offset+1,78+102-top))
+        im.alpha_composite(stone,(x,top))
     for x in range(6210,WIDTH-12,8):
         if gate_x-4<=x<gate_x+gate.width:continue
         d.line((x,74,x,82),fill=INK)
-        d.line((x-1,74,x,72,x+1,74),fill=SHADE)
-        d.line((x,77,x+8,77),fill=SHADE)
+        d.line((x-1,74,x,72,x+1,74),fill=INK)
+        d.line((x,77,x+8,77),fill=INK)
     for x in range(6216,WIDTH-65,53):
         if gate_x-5<=x<gate_x+gate.width:continue
-        y=rng.randrange(59,72);w=rng.randrange(3,6)
-        d.rounded_rectangle((x-w,y,x+w,81),radius=w,fill=SHADE)
+        y=rng.randrange(56,70);w=rng.randrange(4,8)
+        d.rounded_rectangle((x-w,y,x+w,81),radius=w,fill=INK)
         d.line((x-w+1,y+4,x-w+1,78),fill=RIDGE)
-        d.line((x-2,y+6,x+2,y+6),fill=PINE)
+        d.line((x-2,y+7,x+2,y+7),fill=RIDGE)
+        if w>5:
+            d.rectangle((x-w-2,78,x+w+2,80),fill=INK)
+            d.arc((x-3,y+2,x+3,y+8),185,355,fill=RIDGE)
+    # Beyond the open leaves the gate path narrows towards two distant yews.
+    cx = gate_x+239
+    for dx, height in [(-19,18),(18,14)]:
+        d.polygon([(cx+dx,87-height),(cx+dx+5,84),(cx+dx+4,87),
+                   (cx+dx-4,87),(cx+dx-5,84)],fill=PINE)
+    d.polygon([(cx-2,83),(cx+2,83),(cx+17,101),(cx-20,101)],fill=RIDGE)
+    for y, half in [(86,2),(90,4),(96,9),(101,15)]:
+        d.line((cx-half,y,cx+half,y),fill=PINE)
     im.alpha_composite(gate,(WIDTH-gate.width-80,2))
     return campus,im
 
@@ -373,7 +324,7 @@ def pavement():
     for x in range(WIDTH):
         rise=rise_at(x)
         d.line((x,102-rise,x,135),fill=BRICK)
-        d.line((x,103-rise,x,106-rise),fill=RIDGE)
+        d.line((x,102-rise,x,106-rise),fill=RIDGE)
         d.point((x,107-rise),fill=BARK)
         if 4056<=x<5928:
             d.line((x,108-rise,x,131-rise),fill=BRICK)
@@ -382,7 +333,7 @@ def pavement():
                 d.line((x-1,108-rise,x-2,114-rise),fill=INK)
             if x%13==3:d.point((x,111-rise),fill=INK)
         else:
-            if x%57==0:d.line((x,105-rise,x+2,106-rise),fill=SHADE)
+            if x%57==0:d.line((x,105-rise,x+2,106-rise),fill=INK)
     for x in range(2,WIDTH-2,9):
         y=rng.randrange(110,131)-rise_at(x)
         if 4056<=x<5928:
@@ -393,9 +344,6 @@ def pavement():
     d.rectangle((4056,112,4087,127),fill=BRICK)
     for xx in (4060,4073,4086):
         d.line((xx,112,xx-2,127),fill=INK)
-    # A continuous, straight near curb leaves the actual skate line clear.
-    d.rectangle((0,132,WIDTH-1,135),fill=SHADE)
-    d.line((0,132,WIDTH-1,132),fill=RIDGE)
     return im
 
 def hazards():
@@ -414,10 +362,10 @@ def hazards():
             for a,b,yy in [(l-4,l+6,14),(l,l+10,10),(r-7,r+5,9),
                             (l-4,l+5,21),(r-12,r+1,22),(l+4,l+14,25)]:
                 d.polygon([(a,yy),(b,yy-3),(b-3,yy),(a,yy+2)],fill=BARK)
-                d.line((a,yy,b-1,yy-3),fill=SKY)
+                d.line((a,yy,b-1,yy-3),fill=BRICK)
             for i in range(max(2,w//9)):
                 ox=rng.randrange(l+5,r-4);oy=rng.randrange(15,21)
-                d.line((ox,oy,ox+3,oy-1),fill=PINE)
+                d.line((ox,oy,ox+3,oy-1),fill=BARK)
         elif kind=='cones':
             for off in (0,11,22):
                 a=l+off
@@ -435,68 +383,16 @@ def hazards():
                            (a+ww-2,22-h),(a+ww,20-h//3),(a+ww-1,22),(a+1,23)],fill=INK)
                 d.polygon([(a,20),(a+1,21-h//2),(crown,22-h),
                            (a+ww-3,22-h),(crown+1,20)],fill=RIDGE)
-                d.line((crown,22-h,crown+2,22-h),fill=SKY)
-            d.point((l-2,22),fill=INK);d.line((r,23,r+2,22),fill=SHADE)
+                d.line((crown,22-h,crown+2,22-h),fill=RIDGE)
+            d.point((l-2,22),fill=INK);d.line((r,23,r+2,22),fill=INK)
         else:
             for _ in range(2*w):
                 a=rng.randint(l,r);yy=22+round(rng.uniform(-4,4)*sin(pi*(a-l)/w))
-                d.line((a,yy,a+rng.randrange(1,3),yy),fill=rng.choice([BARK,SHADE,RIDGE]))
+                d.line((a,yy,a+rng.randrange(1,3),yy),fill=rng.choice([BARK,INK,RIDGE]))
         for col in range(obj.width):
             at=x+col-l
             im.alpha_composite(obj.crop((col,0,col+1,obj.height)),(at,98-rise_at(at)))
     return im
-
-def fit_layers(layers):
-    # Preserve every uncovered pixel during palette selection. At a silhouette
-    # edge, only rows containing ALL exposed background colors are candidates.
-    rows=np.asarray(swatches('ride'),dtype=np.int32)
-    def cells(a):
-        return a.reshape(17,8,WIDTH//8,8,-1).transpose(0,2,1,3,4).reshape(-1,64,a.shape[-1])
-    def canvas(a):
-        return a.reshape(17,WIDTH//8,8,8,3).transpose(0,2,1,3,4).reshape(136,WIDTH,3)
-    prev=np.zeros((17*(WIDTH//8),64,3),dtype=np.uint8)
-    result=[]
-    materials={"Sidewalk trees":[INK,RIDGE,PINE,SHADE],
-               "School and brick shopfronts":[INK,BARK,BRICK,SKY],
-               "Painted metal and green shopfronts":[INK,PINE,RIDGE,SKY]}
-    for name,im,allowed,exact in layers:
-        options=rows[allowed]
-        permitted=materials.get(name)
-        if permitted:
-            pigment=np.asarray([tuple(bytes.fromhex(c[1:])) for c in permitted])
-            valid=(options[:,:,None,:]==pigment[None,None,:,:]).all(axis=3).any(axis=2)
-        a=cells(np.asarray(im))
-        for start in range(0,len(a),128):
-            before=prev[start:start+128];src=a[start:start+128];mask=src[:,:,3]>127
-            target=np.where(mask[:,:,None],src[:,:,:3],before)
-            dist=(((target[:,None,:,None,:]-options[None,:,None,:,:])**2)*[2,3,2]).sum(4)
-            if permitted:
-                dist=np.where(mask[:,None,:,None] & ~valid[None,:,None,:],2**36,dist)
-            near=dist.argmin(3);err=dist.min(3)
-            cost=err.sum(2)
-            cost[np.any((err!=0)&~mask[:,None,:],axis=2)]=2**60
-            owner=cost.argmin(1)
-            assert np.all(cost[np.arange(len(owner)),owner]<2**60)
-            before[:]=options[owner[:,None],near[np.arange(len(owner)),owner]]
-            if exact:
-                if not np.array_equal(before[mask],src[:,:,:3][mask]):
-                    raise ValueError(f"{name}: protected material changed in tile batch {start}")
-        img=Image.fromarray(canvas(prev).copy()).convert('RGBA')
-        img.putalpha(im.getchannel('A'))
-        result.append((name,img))
-    # The bottom four rows cross every tile column, including the timber span.
-    # Match those pixels exactly, retaining the shape of plank ends above them.
-    curb=Image.new("RGBA",SIZE)
-    finished=Image.new("RGBA",SIZE)
-    for _,part in result:finished.alpha_composite(part)
-    strip=np.array(finished.crop((0,128,WIDTH,136)).convert("RGB"),dtype=int)
-    ramp=rows[4]
-    nearest=((strip[:,:,None,:]-ramp)**2).sum(3).argmin(2)
-    strip=ramp[nearest].astype("uint8")
-    strip[4]=ramp[2];strip[5:]=ramp[3]
-    curb.paste(Image.fromarray(strip),(0,128))
-    result.append(("Unbroken near curb",curb))
-    return result
 
 def save(layers):
     def chunk(kind,data):
@@ -514,22 +410,36 @@ def save(layers):
     (ROOT/'art/After School.aseprite').write_bytes(head.ljust(128,b'\0')+frame)
 
 
-if __name__=="__main__":
-    trees,warm,cool=props()
-    crowns,gate=pines()
-    campus,masonry=architecture(gate)
-    outside=[0,1,2,3]
-    all_rows=list(range(8))
-    save(fit_layers([
-        ("Clouds and distant ridge",atmosphere(),outside,False),
-        ("River valley",valley(),outside,False),
-        ("Riveted water tower and bridge",steelwork(),outside,True),
-        ("Cemetery canopies",crowns,outside,True),
-        ("School bus",school_bus(),[0,1,2,3,7],True),
-        ("Playing field and cross streets",campus,all_rows,False),
-        ("Sidewalk trees",trees,all_rows,False),
-        ("Cemetery masonry and gate",masonry,all_rows,False),
-        ("School and brick shopfronts",warm,all_rows,False),
-        ("Painted metal and green shopfronts",cool,all_rows,False),
-        ("Skate deck and curb",pavement(),all_rows,False),
-        ("Rubble, gravel, cones and broken boards",hazards(),all_rows,False)]))
+def scene_layers():
+    trees, warm, cool = props()
+    crowns, gate = pines()
+    campus, masonry = architecture(gate)
+    curb = layer()
+    d = ImageDraw.Draw(curb)
+    d.rectangle((0,132,WIDTH-1,135), fill=INK)
+    d.line((0,132,WIDTH-1,132), fill=RIDGE)
+    return [
+        ("Clouds and distant ridge", atmosphere()),
+        ("River valley", valley()),
+        ("Riveted water tower and bridge", steelwork()),
+        ("Cemetery canopies", crowns),
+        ("School bus", school_bus()),
+        ("Playing field and cross streets", campus),
+        ("Sidewalk trees", trees),
+        ("Cemetery masonry and gate", masonry),
+        ("School and brick shopfronts", warm),
+        ("Painted metal and green shopfronts", cool),
+        ("Skate deck and curb", pavement()),
+        ("Rubble, gravel, cones and broken boards", hazards()),
+        ("Unbroken near curb", curb),
+    ]
+
+
+if __name__ == "__main__":
+    layers = scene_layers()
+    finished = layer()
+    for _, part in layers:
+        finished.alpha_composite(part)
+    # Reject the specific cell if it cannot encode the artist's exact colors.
+    exact_cells(finished.convert("RGB"), swatches("ride"), "After School")
+    save(layers)

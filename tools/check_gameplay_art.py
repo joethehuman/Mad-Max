@@ -6,7 +6,7 @@ import re
 import sys
 
 import numpy as np
-from export_ase import frames, layered_frames
+from export_ase import frames
 from gameplay_inks import swatches
 from palette import ROOT
 from pack_journey import SOURCES
@@ -102,35 +102,18 @@ def ride():
 
 def ride_materials(actual):
     """Check source ink identities in the linked pixels, including tile boundaries."""
-    from after_school import steelwork, school_bus, pines, INK, RIDGE, PINE, SHADE, SKY, BARK, BRICK
+    from after_school import scene_layers
     from prepare import rise_at
 
-    steel = steelwork()
-    fixed = {"Riveted water tower and bridge": steel, "School bus": school_bus(),
-             "Cemetery canopies": pines()[0]}
-    ramps = {"Sidewalk trees": (INK, RIDGE, PINE, SHADE),
-             "School and brick shopfronts": (INK, BARK, BRICK, SKY),
-             "Painted metal and green shopfronts": (INK, PINE, RIDGE, SKY)}
-    size, _, layers = next(layered_frames(ROOT / "art/After School.aseprite"))
+    fixed = dict(scene_layers())
+    steel = fixed["Riveted water tower and bridge"]
     visible = np.ones(actual.shape, dtype=bool)
-    checked = set()
-    for name, x, y, cel in reversed(layers):
-        area = np.s_[y:y+cel.height, x:x+cel.width]
-        opaque = np.asarray(cel)[:, :, 3] != 0
-        exposed = visible[area] & opaque
-        if name in fixed:
-            expected = cgb(fixed[name])[area]
-            compare("ride materials/" + name, actual[area], expected, exposed)
-            checked.add(name)
-        elif name in ramps:
-            inks = words([list(bytes.fromhex(c[1:])) for c in ramps[name]])
-            valid = np.isin(actual[area], inks)
-            compare("ride materials/" + name, valid, np.ones_like(valid), exposed)
-            checked.add(name)
-        visible[area] &= ~opaque
-    assert checked == fixed.keys() | ramps.keys()
+    for name, surface in reversed(fixed.items()):
+        opaque = np.asarray(surface)[:, :, 3] != 0
+        compare("ride materials/" + name, actual, cgb(surface), visible & opaque)
+        visible &= ~opaque
     assert not visible.any()
-    for y in range(132, size[1]):
+    for y in range(132, actual.shape[0]):
         assert np.all(actual[y] == actual[y, 0]), f"broken curb at row {y}"
     # Inspect the visible lower face all the way across the rising timber deck.
     x = np.arange(4056,5929)
