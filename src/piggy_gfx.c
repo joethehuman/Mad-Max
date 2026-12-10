@@ -310,8 +310,6 @@ static void actors(void) {
         pose+=a->kind==GUARD?GUARD_STAND:SMALL_STAND;
         uint8_t flip=a->left?S_FLIPX:0;
         art(pose,a->x,a->action==CLING?108:a->y,(a->flash && (a->flash&2)?HAZARD_INK:ink)|flip,0);
-        if(a->action==WINDUP)
-            art(CLAW,a->x,a->y-(a->kind==GUARD?30:21),HAZARD_INK,1);
         if(a->flash>7)art(CRACK,a->x,a->y-15,PSYCHIC_INK,1);
         else if(a->action==RECOVER)art(STAR,a->x,a->y-26,PSYCHIC_INK,1);
     }
