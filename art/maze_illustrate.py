@@ -276,7 +276,8 @@ def paint(r):
     elif r==m.GYM:
         for x in (15,68,118):stars(d,x,33)
         for x in (0,148):d.polygon([(x,0),(x+13,0),(x+12,74),(x+1,96)],fill=22)
-    for x,to,arr,style,label in info.doors:
+    for entrance in info.doors:
+        x,style=entrance.x,entrance.style
         y=info.feet(x);door(d,x,y,style,school)
         if r==m.LOBBY and style=='blocked':
             # A wide glazed double door leaves both the top row of Snow Ball
@@ -325,8 +326,8 @@ def paint_hall(r):
     d.line((0,113,159,113),fill=14)
     d.line((0,119,159,119),fill=10)
     for scene in (m.FOYER,m.WEST,m.EAST):
-        for x,to,arr,style,label in m.rooms[scene].doors:
-            door(d,x,m.rooms[scene].floor,style,scene==m.EAST)
+        for entrance in m.rooms[scene].doors:
+            door(d,entrance.x,m.rooms[scene].floor,entrance.style,scene==m.EAST)
     # Three distinct silhouettes identify the west-side routes at a glance.
     # The back stair is recessed, the library has paired wooden panels,
     # and the nursery keeps a warm half-moon window.

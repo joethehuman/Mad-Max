@@ -4,8 +4,8 @@ from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 from openingplay import Run
-from course_puzzles import move, old_tape, resume, wait
 from holly_boards_play import caption
+from course_puzzles import check_door_hint, move, old_tape, resume, wait
 
 def maze(run,capture=lambda name:None,detours=False,cold=None):
     wait(run,lambda:run.byte('chapter_state')==9)
@@ -30,41 +30,46 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
     run.check_prompt()
     assert run.word('mind_x')==48
     run.press('a')
-    visible=lambda:bool(run.g.memory[0xff40]&0x20)
-    def hint_is(label):
-        assert visible() and not run.byte('field_pending')
-        assert caption(run,1).endswith(label),(run.word('mind_x'),caption(run,1),label)
-    wait(run,visible,('right',))
-    run.step(300)
-    hint_is('CREEL HOUSE')
-    wait(run,lambda:run.word('mind_x')<192,('left',))
-    left_at=run.g.frame_count
-    run.step(55)
-    hint_is('CREEL HOUSE')
-    wait(run,lambda:not visible(),limit=10)
-    assert 59<=run.g.frame_count-left_at<=61
-    wait(run,visible,('right',))
-    take(224,1)
+    def hint_at(x,label=None):
+        check_door_hint(run,'mind_x',x,label,wide=True)
+
+    # The wide porch frame is at 200..232. Both sides include three extra pixels.
+    hint_at(196)
+    run.press('up');assert run.byte('mind_room')==0
+    hint_at(197,'CREEL HOUSE')
+    run.step(300);hint_at(197,'CREEL HOUSE')
+    hint_at(196)
+    hint_at(197,'CREEL HOUSE')
+    hint_at(235,'CREEL HOUSE')
+    hint_at(236)
+    hint_at(235,'CREEL HOUSE')
+    take(235,1)
     capture('creel-foyer')
-    # Cross the gap before the porch hint expires. Its deadline cannot hide the stairs.
-    wait(run,lambda:run.word('mind_x')>=40,('right',));hint_is('PORCH')
-    wait(run,lambda:run.word('mind_x')>=47,('right',));hint_is('GRAND STAIRS')
-    run.step(80);hint_is('GRAND STAIRS')
+    hint_at(32,'PORCH')
+    hint_at(33)
+    hint_at(46)
+    hint_at(47,'GRAND STAIRS')
+    run.step(80);hint_at(47,'GRAND STAIRS')
     if detours:
         take(18,0);take(224,1)
         take(65,9);take(225,11);walk(112);capture('parlor-window')
         take(218,1,'down')
     take(141,2);take(219,3);walk(136);capture('kitchen-stairs')
     take(224,4);capture('creel-west-balcony')
-    # Three overlapping hotspots. Hold a direction through each boundary.
-    for x,label in ((16,'BACK STAIRS'),(18,'LIBRARY'),(41,'LIBRARY'),(43,'NURSERY'),(61,'NURSERY')):
-        wait(run,lambda:run.word('mind_x')>=x,('right',));hint_is(label)
-    for x,label in ((56,'NURSERY'),(54,'LIBRARY'),(32,'LIBRARY'),(30,'BACK STAIRS')):
-        wait(run,lambda:run.word('mind_x')<=x,('left',));hint_is(label)
+    # The same pixel selects the same balcony door from either direction.
+    for x,label in ((22,'BACK STAIRS'),(23,'LIBRARY'),(47,'LIBRARY'),(48,'NURSERY'),(61,'NURSERY'),
+                    (48,'NURSERY'),(47,'LIBRARY'),(23,'LIBRARY'),(22,'BACK STAIRS')):
+        hint_at(x,label)
+    # Keep the D-pad held the whole way past the close doors, then reverse.
+    for direction,stops in (('right',((28,'LIBRARY'),(54,'NURSERY'))),
+                            ('left',((42,'LIBRARY'),(16,'BACK STAIRS')))):
+        for x,label in stops:
+            wait(run,lambda:run.word('mind_x')==x,(direction,))
+            assert run.g.memory[0xff40]&0x20 and caption(run,1).endswith(label)
     if detours:
         run.step(80,'right');assert run.word('mind_x')==62
         take(36,12);take(24,2,'down');take(219,3);take(224,4)
-    take(43,5);take(222,6)  # Up uses the new Nursery hint inside the overlap.
+    take(48,5);take(222,6)  # Up uses the Nursery door at its leftmost pixel.
     if detours:
         take(133,13);take(202,5,'down');take(222,6)
     take(225,7);capture('creel-rafters')
@@ -77,6 +82,9 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
     take(142,14)
     if detours:
         take(76,22);blocked(145);capture('locker-bay');take(219,15);take(22,14)
+        walk(120)  # Acknowledge Max's one-time thought before testing the door.
+        hint_at(127);hint_at(128,'JAMMED GYM DOORS')
+        hint_at(175,'JAMMED GYM DOORS');hint_at(176)
         blocked(152);capture('school-jammed-doors')
     take(228,15);take(223,16);capture('school-art-room')
     if detours:

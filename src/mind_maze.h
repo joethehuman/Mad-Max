@@ -9,7 +9,7 @@ enum {
     MAZE_BOOKS, MAZE_BOOTHS, MAZE_STORE, MAZE_ROOM_COUNT
 };
 enum { MZ_DOOR, MZ_STAIRS, MZ_DROP, MZ_BLOCKED, MZ_ARCH, MZ_BAR, MZ_CURTAIN };
-typedef struct {uint8_t x, destination, arrival, kind; const char *label;} MazeDoor;
+typedef struct {uint8_t x, left, right, destination, arrival, kind; const char *label;} MazeDoor;
 typedef struct {
     const char *name;
     uint8_t width, left, right, floor, stair_start, rise, first_door, count, group, plate;

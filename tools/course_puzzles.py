@@ -4,6 +4,7 @@ from binascii import crc_hqx
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
+from holly_boards_play import caption
 from openingplay import Run
 
 
@@ -17,13 +18,26 @@ def wait(run, test, buttons=(), limit=1000):
                           run.byte("vecna_x"),run.byte("vecna_y")))
 
 
-def move(run, symbol, target, *, wide=False):
+def move(run, symbol, target, *, wide=False, settle=3):
     get = run.word if wide else run.byte
     x=get(symbol)
     if x!=target:
         delta=1 if target>x else -1
         wait(run,lambda:(get(symbol)-target)*delta>=0,("right" if delta==1 else "left",))
-    run.step(3)
+    if settle:
+        run.step(settle)
+
+
+def check_door_hint(run, symbol, x, label=None, *, wide=False):
+    move(run, symbol, x, wide=wide, settle=0)
+    # Movement updates world X before the sprite and its camera scroll reach the LCD.
+    wait(run, lambda: run.byte("shown_x") + run.g.memory[0xff43] == x, limit=4)
+    visible = bool(run.g.memory[0xff40] & 0x20)
+    assert not run.byte("field_pending")
+    assert visible == (label is not None), (symbol, x, label, visible)
+    if visible:
+        text = caption(run, 1)
+        assert text.endswith(label), (symbol, x, label, text)
 
 
 def old_tape(cleared):

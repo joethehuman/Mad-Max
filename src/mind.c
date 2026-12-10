@@ -30,36 +30,27 @@ static uint8_t camera_at(const MazeRoom *r,uint8_t x){
 static void actor(uint8_t pose){
     draw_max(pose,(uint8_t)mind_x-room_view,mind_y,room_view);
 }
-static uint8_t nearby(uint8_t previous_x){
+static uint8_t nearby(void){
     const MazeRoom *r=rooms+mind_room;
-    uint8_t nearest=255,best=255,retained=255;
+    uint8_t nearest=255,best=DOOR_MARGIN+1;
     for(uint8_t i=r->first_door;i<r->first_door+r->count;++i){
-        /* The porch spawn is on the open side of its wide double frame. */
-        int16_t center=doors[i].x;
-        uint8_t radius=19;
-        if(mind_room==MAZE_GRAVE){center-=8;radius=24;}
-        int16_t dx=(int16_t)mind_x-center;
-        uint8_t distance=dx<0?-dx:dx;
-        if(distance>radius)continue;
-        /* A door just crossed takes priority even where two hotspots overlap. */
-        if(previous_x<center-radius || previous_x>center+radius)return i;
-        if(i==prompt_id)retained=i;
+        uint8_t distance=door_frame_distance((uint8_t)mind_x,doors[i].left,doors[i].right);
         if(distance<best){best=distance;nearest=i;}
     }
-    return retained!=255?retained:nearest;
+    return nearest;
 }
 static void command(const char *key,const char *name){
     char text[21];uint8_t i=0;
     while(*key && i<20)text[i++]=*key++;
     while(*name && i<20)text[i++]=*name++;
-    text[i]=0;field_hint(FIELD_ACTION,text);
+    text[i]=0;field_card(FIELD_ACTION,text,"");
 }
 static void hud(uint8_t at,uint8_t redraw){
-    if(field_pending)return;
-    if(at==255)field_linger_hint();
-    else if(redraw || at!=prompt_id){
+    if(field_pending || (!redraw && at==prompt_id))return;
+    if(at==255)HIDE_WIN;
+    else{
         const MazeDoor *d=doors+at;
-        if(d->kind==MZ_BLOCKED)field_hint(FIELD_CLUE,d->label);
+        if(d->kind==MZ_BLOCKED)field_card(FIELD_CLUE,d->label,"");
         else command(d->kind==MZ_DROP?"d ":"u ",d->label);
     }
     prompt_id=at;
@@ -96,14 +87,14 @@ static void enter(uint8_t room,uint8_t x,uint8_t fresh){
         tape_dim_display();SPRITES_8x8;
         mind_map_count=0;mind_mask=0;
         upload(r->group,r->plate);font_load();move_win(7,128);set_sprite_palette(0,8,pal);
-        SCX_REG=room_view;hud(nearby(mind_x),1);SHOW_BKG;DISPLAY_ON;
+        SCX_REG=room_view;hud(nearby(),1);SHOW_BKG;DISPLAY_ON;
         actor(0);
         /* Reveal the new map, scroll position and Max on the same field. */
         uint16_t dusk[28];
         for(uint8_t i=0;i<28;++i)dusk[i]=(maze_room_colors[i]&0x7bde)>>1;
         vsync();set_bkg_palette(0,7,dusk);SHOW_SPRITES;
         vsync();set_bkg_palette(0,7,maze_room_colors);set_bkg_palette(7,1,hud_ink);
-    }else{hud(nearby(mind_x),1);actor(0);}
+    }else{hud(nearby(),1);actor(0);}
     save_room();last_keys=joypad();
 }
 static uint8_t pause_maze(void){
@@ -111,7 +102,7 @@ static uint8_t pause_maze(void){
     for(;;){
         vsync();uint8_t k=joypad(),edge=k&~last_keys;last_keys=k;
         if(edge&J_B){save_room();return 1;}
-        if(edge&J_START){HIDE_WIN;hud(nearby(mind_x),1);return 0;}
+        if(edge&J_START){HIDE_WIN;hud(nearby(),1);return 0;}
     }
 }
 static uint8_t use_exit(uint8_t index,uint8_t edge){
@@ -155,7 +146,7 @@ void mind_play(uint8_t resume) BANKED {
     for(;;){
         uint8_t k=joypad(),e=k&~last_keys;last_keys=k;
         if(field_pending){
-            if(e&J_A){field_dismiss();hud(nearby(mind_x),1);}
+            if(e&J_A){field_dismiss();hud(nearby(),1);}
             mind_music();actor((++mind_step>>4)&3);continue;
         }
         if(e&(J_START|J_SELECT)){if(pause_maze())break;continue;}
@@ -180,7 +171,7 @@ void mind_play(uint8_t resume) BANKED {
             mind_face=0;actor(0);mind_flags|=FINISHED;save_room();mind_room=CONTACT;
             snowball_film(dev_mode?2:s->cleared>=2);break;
         }
-        hud(nearby(previous_x),0);mind_music();actor(pose);
+        hud(nearby(),0);mind_music();actor(pose);
     }
     mind_face=0;silence();
 }

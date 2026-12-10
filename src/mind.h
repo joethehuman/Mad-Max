@@ -28,6 +28,11 @@ enum FieldRole { FIELD_ACTION, FIELD_CLUE, FIELD_PAUSE, FIELD_RETRY, FIELD_MAX,
     FIELD_HOLLY, FIELD_ELEVEN, FIELD_VECNA, FIELD_LUCAS, FIELD_CASE, FIELD_GOAL, FIELD_VOICE };
 void field_fade(void) BANKED;
 extern uint8_t field_pending;
+enum { DOOR_MARGIN = 3 };
+static inline uint8_t door_frame_distance(uint8_t x,uint8_t left,uint8_t right) {
+    if(x<left)return left-x;
+    return x>right?x-right:0;
+}
 void field_hint(uint8_t role,const char *text) NONBANKED;
 void field_linger_hint(void) BANKED;
 void field_prompt(uint8_t role,const char *first,const char *second) NONBANKED;

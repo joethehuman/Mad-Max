@@ -91,20 +91,26 @@ static void light_plate(void){
 }
 enum { NO_HINT, HOLLY, WAIT_HOLLY, SHELTER_DOOR, PINE, FRONT_DOOR, DRAWER, CASE,
        SHELF_NO_GLASS, SCOPE_VIEW, TRAIL_AHEAD, CAVE_DOOR, ROCKS, SHAFT };
+static uint8_t at_door(uint8_t left,uint8_t right){
+    return door_frame_distance(vecna_x,left,right)<=DOOR_MARGIN;
+}
 static uint8_t hint(void){
     switch(vecna_room){
     case JOURNEY_SHELTER:
         if(!(vecna_progress&J_TALKED))return close_to(vecna_x,56,26)?HOLLY:WAIT_HOLLY;
-        if(close_to(vecna_x,130,22))return SHELTER_DOOR;
+        if(at_door(115,144))return SHELTER_DOOR;
         break;
-    case JOURNEY_WOODS:if(close_to(vecna_x,101,20))return PINE;break;
-    case JOURNEY_CREEK:if(close_to(vecna_x,187,21))return FRONT_DOOR;break;
+    case JOURNEY_WOODS:if(at_door(95,130))return PINE;break;
+    case JOURNEY_CREEK:if(at_door(176,200))return FRONT_DOOR;break;
     case JOURNEY_HOUSE:if(close_to(vecna_x,154,20))return (vecna_progress&J_SCOPE)?CASE:DRAWER;break;
     case JOURNEY_SHELF:
         if(vecna_progress&J_SIGHT)return TRAIL_AHEAD;
         return (vecna_progress&J_SCOPE)?SCOPE_VIEW:SHELF_NO_GLASS;
-    case JOURNEY_BARRENS:if(close_to(vecna_x,206,22))return CAVE_DOOR;break;
-    case JOURNEY_CAVE:if(close_to(vecna_x,153,20))return (vecna_progress&J_OPEN)?SHAFT:ROCKS;break;
+    case JOURNEY_BARRENS:if(at_door(201,219))return CAVE_DOOR;break;
+    case JOURNEY_CAVE:
+        if(vecna_progress&J_OPEN)return at_door(131,165)?SHAFT:NO_HINT;
+        if(close_to(vecna_x,153,20))return ROCKS;
+        break;
     }
     return NO_HINT;
 }
@@ -114,12 +120,12 @@ static const char *const prompts[]={"","u  TALK TO HOLLY","HOLLY IS WAITING","u 
 static void hud(uint8_t request){
     if(field_pending)return;
     uint8_t h=hint();
-    if(h==NO_HINT)field_linger_hint();
-    else if(h==WAIT_HOLLY || h==TRAIL_AHEAD || h==SHELF_NO_GLASS){
-        if(request)field_prompt(FIELD_CLUE,prompts[h],"");
+    if(h==NO_HINT || h==WAIT_HOLLY || h==TRAIL_AHEAD || h==SHELF_NO_GLASS){
+        if(request && h!=NO_HINT)field_prompt(FIELD_CLUE,prompts[h],"");
+        else if(last_hint==SHELTER_DOOR || last_hint==PINE || last_hint==FRONT_DOOR ||
+                last_hint==CAVE_DOOR || last_hint==SHAFT)field_dismiss();
         else field_linger_hint();
-    }
-    else if(request || h!=last_hint)field_hint(FIELD_ACTION,prompts[h]);
+    }else if(request || h!=last_hint)field_hint(FIELD_ACTION,prompts[h]);
     last_hint=h;
 }
 /* Holly's four-bar question leaves space around the walking and the objects.
@@ -141,6 +147,7 @@ static void journey_music(void){
 }
 static void frame(uint8_t moving){
     uint8_t pose;
+    hud(0);
     scroll=camera_at(vecna_x);
     if(vecna_room==JOURNEY_SHELF && current_view!=shelf_view(vecna_x)){
         uint8_t next=shelf_view(vecna_x);
@@ -267,7 +274,6 @@ uint8_t vecna_play(uint8_t resume) BANKED {
     if(room==JOURNEY_BOTTOM){bottom();save_track_clear(VECNA_TRACK);return VECNA_THRESHOLD;}
     enter(room,port);
     for(;;){
-        hud(0);
         if(field_pending){
             /* A held on arrival belongs to the preceding action. */
             last_keys=field_wait();continue;

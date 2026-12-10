@@ -38,8 +38,9 @@ def make_layout(assign):
     for index,room in enumerate(m.rooms):
         if room is None:rs.append('{0}');continue
         first=len(ds)
-        for x,to,arr,style,label in room.doors:
-            ds.append('{%d,%d,%d,MZ_%s,"%s"}'%(x,to,arr,style.upper(),label))
+        for door in room.doors:
+            ds.append('{%d,%d,%d,%d,%d,MZ_%s,"%s"}' %
+                      (door.x,door.left,door.right,door.destination,door.arrival,door.style.upper(),door.label))
         g,p=assign[m.FOYER if index in (m.WEST,m.EAST,m.RAFTERS) else index]
         rs.append('{"%s",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d}'%(room.title,room.width,room.left,room.right,room.floor,room.stair_start,room.rise,first,len(room.doors),g,p))
     return 'static const MazeDoor doors[]={\n'+',\n'.join(ds)+'\n};\nstatic const MazeRoom rooms[]={\n'+',\n'.join(rs)+'\n};\n'

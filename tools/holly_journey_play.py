@@ -1,5 +1,5 @@
 """Walk Chapter 5 and exercise the three boards with actual controller input."""
-from course_puzzles import move, wait
+from course_puzzles import check_door_hint, move, wait
 from holly_boards_play import clock, scope, rocks
 
 SHELTER, WOODS, CREEK, HOUSE, SHELF, BARRENS, CAVE, BOTTOM = range(8)
@@ -13,6 +13,8 @@ def journey(run, capture=lambda label:None):
         run.step(5)
     def at(x):
         move(run,'vecna_x',x)
+    def hint_at(x,label=None):
+        check_door_hint(run,'vecna_x',x,label)
     def cross(target,direction):
         wait(run,lambda: room()==target,(direction,))
         settled(target)
@@ -39,18 +41,19 @@ def journey(run, capture=lambda label:None):
     run.step(60,'a');assert progress()==0  # One press cannot dismiss both pages.
     tap('a')
     wait(run,lambda:progress()==1);run.step(48)
-    at(130);run.step(320)
-    assert run.g.memory[0xff40]&0x20 and not run.byte('field_pending')
-    at(107);run.step(40);at(112);run.step(80)
-    assert run.g.memory[0xff40]&0x20  # Stepping back in cancels the pending hide.
-    at(107);run.step(48)
-    assert run.g.memory[0xff40]&0x20
-    run.step(16)
-    assert not run.g.memory[0xff40]&0x20
-    at(130)
-    assert run.g.memory[0xff40]&0x20
-    door(WOODS);at(102);capture('forked-pine')
-    cross(CREEK,'right');at(188);capture('creel-porch');door(HOUSE)
+    hint_at(111)
+    hint_at(112,'WOODLAND PATH')
+    run.step(320);hint_at(112,'WOODLAND PATH')
+    hint_at(111)
+    tap('up');assert room()==SHELTER
+    hint_at(112,'WOODLAND PATH')
+    hint_at(147,'WOODLAND PATH');hint_at(148);hint_at(147,'WOODLAND PATH')
+    door(WOODS)
+    hint_at(91);hint_at(92,'RIDGE PATH');hint_at(133,'RIDGE PATH');hint_at(134)
+    at(102);capture('forked-pine')
+    cross(CREEK,'right')
+    hint_at(172);hint_at(173,'ENTER HOUSE');hint_at(203,'ENTER HOUSE');hint_at(204)
+    at(188);capture('creel-porch');door(HOUSE)
     at(154);capture('clock-in-the-house');board_open(1)
     clock(run,capture)
     board_closed();assert progress()==3
@@ -60,11 +63,14 @@ def journey(run, capture=lambda label:None):
     at(119);capture('pine-and-peak');board_open(2)
     scope(run,True,capture)
     board_closed();assert progress()==7
-    cross(BARRENS,'right');at(206);capture('white-ledge')
+    cross(BARRENS,'right')
+    hint_at(197);hint_at(198,'ENTER CAVE');hint_at(222,'ENTER CAVE');hint_at(223)
+    at(206);capture('white-ledge')
     door(CAVE);at(153);capture('covered-shaft');board_open(3)
     rocks(run,capture)
     board_closed();assert progress()==15
-    capture('open-shaft');tap('down')
+    hint_at(127);hint_at(128,'CLIMB THROUGH');hint_at(168,'CLIMB THROUGH');hint_at(169)
+    at(153);capture('open-shaft');tap('down')
     wait(run,lambda:room()==BOTTOM)
     for _ in range(2):
         wait(run,lambda:run.byte('story_holding'));run.press('a')

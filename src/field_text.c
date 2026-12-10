@@ -29,7 +29,7 @@ void field_hint(uint8_t role,const char *text) NONBANKED {
     hint_state=HINT_AT_HOTSPOT;
 }
 
-/* Start the grace period on exit, even after a long stay at the door. */
+/* Repeatable object hints can linger after leaving an interactable. */
 void field_linger_hint(void) BANKED {
     if(hint_state==HINT_AT_HOTSPOT){
         hint_left_at=sys_time;

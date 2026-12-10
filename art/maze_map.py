@@ -1,5 +1,17 @@
 """Room geometry shared by the illustrated plates, controller and route checks."""
 from dataclasses import dataclass, field
+from typing import NamedTuple
+
+
+class Door(NamedTuple):
+    x: int
+    destination: int
+    arrival: int
+    style: str
+    label: str
+    left: int
+    right: int
+
 
 @dataclass
 class Room:
@@ -32,44 +44,48 @@ rooms = [
     Room('SCHOOL LIBRARY'), Room('PRACTICE BOOTHS'), Room('INSTRUMENT STORE')]
 GRAVE,FOYER,DINING,KITCHEN,WEST,NURSERY,ATTIC,RAFTERS,EAST,PORTRAIT,CONTACT,PARLOR,LIBRARY,TRUNK,LOBBY,SOUTH,ART,YARD,WALK,BAND,STAGE,GYM,LOCKER,BOOKS,BOOTH,STORE=range(len(rooms))
 # Each door has a permanent destination and a physical arrival point at its far end.
-def door(room,x,to,landing,style,label):
-    rooms[room].doors.append((x,to,landing,style,label))
-def pair(r,x,s,y,first,back,style='door',reverse='door'):
-    door(r,x,s,y,style,first);door(s,y,r,x,reverse,back)
+def door(room,x,to,landing,style,label,frame=None):
+    # Inclusive world pixels on the editable room plate. Most wooden and
+    # metal jambs share this width. The walk-in point can be off center.
+    left,right=frame if frame is not None else (x-15,x+14)
+    rooms[room].doors.append(Door(x,to,landing,style,label,left,right))
+def pair(r,x,s,y,first,back,style='door',reverse='door',*,frame=None,back_frame=None):
+    door(r,x,s,y,style,first,frame)
+    door(s,y,r,x,reverse,back,back_frame)
 def drop(r,x,s,y,label):
     door(r,x,s,y,'drop',label)
 
-pair(GRAVE,224,FOYER,18,'CREEL HOUSE','PORCH')
-pair(FOYER,141,DINING,16,'DINING ROOM','FOYER')
-pair(FOYER,65,PORTRAIT,16,'GRAND STAIRS','FOYER','stairs')
+pair(GRAVE,224,FOYER,18,'CREEL HOUSE','PORCH',frame=(200,232),back_frame=(5,29))
+pair(FOYER,141,DINING,16,'DINING ROOM','FOYER',frame=(128,152))
+pair(FOYER,65,PORTRAIT,16,'GRAND STAIRS','FOYER','stairs',frame=(50,75))
 pair(PORTRAIT,225,PARLOR,28,'PARLOR','LANDING')
 drop(PARLOR,218,FOYER,104,'WINDOW SILL')
 pair(DINING,219,KITCHEN,16,'KITCHEN','DINING ROOM')
-pair(KITCHEN,224,WEST,12,'BALCONY','BACK STAIRS')
-pair(WEST,61,NURSERY,21,'NURSERY','WEST BALCONY')
-pair(WEST,36,LIBRARY,225,'LIBRARY','BALCONY')
+pair(KITCHEN,224,WEST,12,'BALCONY','BACK STAIRS',back_frame=(2,19))
+pair(WEST,61,NURSERY,21,'NURSERY','WEST BALCONY',frame=(51,68))
+pair(WEST,36,LIBRARY,225,'LIBRARY','BALCONY',frame=(26,44))
 drop(LIBRARY,24,DINING,106,'STAIR WELL')
 pair(NURSERY,222,ATTIC,16,'ATTIC STAIR','NURSERY')
 pair(ATTIC,133,TRUNK,20,'TRUNK ROOM','STAIR')
 drop(TRUNK,202,NURSERY,133,'LAUNDRY CHUTE')
-pair(ATTIC,225,RAFTERS,17,'RAFTERS','STAIR')
+pair(ATTIC,225,RAFTERS,17,'RAFTERS','STAIR',back_frame=(8,25))
 drop(RAFTERS,48,WEST,46,'OPENING')
 drop(RAFTERS,116,EAST,111,'OPENING')
-pair(EAST,142,LOBBY,24,'SCHOOL','HOUSE')
+pair(EAST,142,LOBBY,24,'SCHOOL','HOUSE',frame=(132,150))
 pair(LOBBY,76,LOCKER,28,'LOCKER BAY','LOBBY')
-door(LOBBY,152,255,0,'blocked','JAMMED GYM DOORS')
+door(LOBBY,152,255,0,'blocked','JAMMED GYM DOORS',frame=(131,172))
 pair(LOBBY,228,SOUTH,22,'SOUTH HALL','LOBBY')
 pair(LOCKER,219,SOUTH,112,'SOUTH HALL','LOCKER BAY')
 door(LOCKER,145,255,0,'blocked','NO DOOR HANDLE')
 pair(SOUTH,223,ART,20,'ART ROOM','SOUTH HALL')
 pair(ART,124,BOOKS,23,'LIBRARY','ART ROOM')
-pair(ART,228,YARD,20,'COURTYARD','ART ROOM','arch','arch')
+pair(ART,228,YARD,20,'COURTYARD','ART ROOM','arch','arch',back_frame=(4,33))
 pair(BOOKS,223,YARD,85,'COURTYARD','LIBRARY')
-pair(YARD,226,WALK,20,'AROUND THE FENCE','COURTYARD','arch','arch')
+pair(YARD,226,WALK,20,'AROUND THE FENCE','COURTYARD','arch','arch',frame=(211,239),back_frame=(4,33))
 pair(WALK,121,BOOTH,20,'PRACTICE BOOTHS','COVERED WALK')
 pair(WALK,228,BAND,25,'BAND ROOM','COVERED WALK')
 pair(BOOTH,222,STORE,20,'INSTRUMENT STORE','PRACTICE BOOTHS')
 door(STORE,118,LOCKER,145,'bar','PUSH BAR')
 pair(BAND,219,STAGE,20,'BACKSTAGE','BAND ROOM')
 pair(STORE,223,STAGE,114,'BACKSTAGE','INSTRUMENT STORE')
-door(STAGE,223,GYM,20,'curtain','DANCE FLOOR')
+door(STAGE,223,GYM,20,'curtain','DANCE FLOOR',frame=(209,236))
