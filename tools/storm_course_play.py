@@ -111,10 +111,14 @@ def drive(run,final,*,capture=None,alternate=False,stop_on=None):
                 elif approach<=1:
                     held=42
 
-        if held>0:buttons.add('a');held-=1
+        if held>0:buttons.add('a')
         if capture and support!=NONE and x>44 and support not in snap and (support in (0,5,9,17,26,34) or support>=64):
             run.g.screen.image.save(capture/f'{6 if final else 4}-{support}.png');snap.add(support)
         run.step(1,*buttons)
+        # The arc solver counts physics updates. A tile upload can span a
+        # display refresh, during which Max has not yet advanced the jump.
+        if held:
+            held=max(0,held-((run.byte('run_phase')-t)&255))
     raise AssertionError('course timeout')
 def check_mechanics(run,track,out):
     main,_=get_rocks(track==6)

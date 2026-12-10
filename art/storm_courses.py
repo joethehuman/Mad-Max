@@ -74,15 +74,12 @@ def surfaces():
     art=master('Storm surfaces')
     def indexed(im):
         a=np.asarray(im);return Image.fromarray(np.uint8((a[:,:,0]//85)*(a[:,:,3]>127)))
-    _,_,fine,split,opened,edge,_,_=map(indexed,art)
+    _,_,fine,split,opened,_,_,_=map(indexed,art)
     cells={};macros=[]
     def add(im,x=0,y=0):
         bits=pack_tile(im.crop((x,y,x+8,y+8)));return cells.setdefault(bits,len(cells))
     def name(key,im,x=0,y=0):macros.append(f'#define {key} {add(im,x,y)}')
     name('VOID_TILE',Image.new('L',(8,8)))
-    name('STORM_EDGE',edge)
-    body=Image.new('L',(8,8),1);body.paste(edge.crop((0,0,4,8)).resize((8,8),Image.Resampling.NEAREST))
-    name('STORM_BODY',body)
     for label,img in [('FINE',fine),('SPLIT',split),('OPEN',opened)]:
         name('CRACK_'+label+'_L',img);name('CRACK_'+label+'_R',img,8)
     # Each eight-pixel face joins two depth marks. The course map chooses
@@ -122,7 +119,7 @@ def surfaces():
     (GEN/'storm_mover.inc').write_text('static '+array('moving_cells',motion)
         +'static '+array('face_cells',faces)+'static '+array('rock_profiles',columns)
         +'static '+array('first_faces',starts[0],'uint16_t')+'static '+array('last_faces',starts[1],'uint16_t'))
-    return b''.join(cells),art[5].crop((0,0,8,8))
+    return b''.join(cells)
 
 def composite(background,over,palettes):
     # Choose among ramps that preserve EVERY uncovered native background pixel.
@@ -141,13 +138,32 @@ def composite(background,over,palettes):
     _,ink,indices=min(candidates,key=lambda v:(v[0],v[1]))
     return tilebytes(indices),ink
 
-def sector_data(final,sector,sky,edge,rows):
+def pursuit(frame=0):
+    im=master("Pursuit front")[frame]
+    offsets=[];body=[];tips=[];wake=[]
+    for y in range(0,64,8):
+        band=im.crop((0,y,64,y+8))
+        edge=(band.getbbox()[2]-1)//8
+        offsets.append(7-edge)
+        tips.append(band.crop((edge*8,0,edge*8+8,8)))
+        for distance in (1,2,3):
+            x=max(0,edge-distance)*8
+            cell=band.crop((x,0,x+8,8))
+            gray=np.asarray(cell)[:,:,0]//85
+            body.extend(tilebytes(gray))
+        # Far behind the three billows, continue their last vertical contour.
+        # Stretching one column into the distance avoids a repeated texture.
+        wake.extend(tilebytes(np.repeat(gray[:,:1],8,axis=1)))
+    return offsets,body,tips,wake
+
+def sector_data(final,sector,skies,tips,offsets,rows):
+    sky=skies[sector]
     last=geometry(final)[0][-1][0]//8-2
     door=master('Ward opening' if final else 'Empty opening')[0]
     key=int(final)*5+sector
     bg=exact_cells(sky,rows[:2],'sky')
     sections={}
-    for mode,width,height in [('sky',32,10),('edge',32,10)]+([('door',11,13)] if sector==4 else []):
+    for mode,width,height in [('sky',32,10),('edge',32,8)]+([('door',11,13)] if sector==4 else []):
         patterns=[];attrs=[]
         for x in range(width):
             col=((last+x)%32 if mode=='door' else x)*8
@@ -155,13 +171,35 @@ def sector_data(final,sector,sky,edge,rows):
                 if mode=='sky':tile,ink=bg[y*32+x]
                 else:
                     base=sky.crop((col,y*8,col+8,y*8+8)) if y<10 else Image.new('RGB',(8,8),rows[3][0])
-                    over=door.crop((x*8,y*8,x*8+8,y*8+8)) if mode=='door' else edge
+                    over=door.crop((x*8,y*8,x*8+8,y*8+8)) if mode=='door' else tips[y]
                     tile,ink=composite(base,over,rows)
                 patterns.extend(tile);attrs.append(ink)
-        sections[mode]=(patterns,attrs)
+        if mode=='edge':
+            # One contiguous upload for the eight staggered lip cells. At a
+            # district boundary, the trailing rows still see the previous sky.
+            def strip(head, seam=False):
+                bits=[];inks=[]
+                for y,delta in enumerate(offsets):
+                    x=(head-delta)%32
+                    if seam and head-delta<start:
+                        base=skies[sector-1].crop((x*8,y*8,x*8+8,y*8+8))
+                        tile,ink=composite(base,tips[y],rows)
+                    else:
+                        at=x*8+y;tile=patterns[16*at:16*at+16];ink=attrs[at]
+                    bits.extend(tile);inks.append(ink)
+                return bits,inks
+            starts=[0,8,16,25,34] if final else [0,7,14,21,29]
+            start=(geometry(final)[0][starts[sector]][0]+7)//8
+            strips=[strip(x) for x in range(32)]
+            if sector:
+                strips.extend(strip(start+x,True) for x in range(max(offsets)))
+            sections[mode]=([v for bits,_ in strips for v in bits],[v for _,inks in strips for v in inks])
+        else:
+            sections[mode]=(patterns,attrs)
     code=f'#pragma bank {184+key}\n#include "storm_landscape.h"\n'
     for mode,(bits,attrs) in sections.items():
         code+='static '+array(mode+'_bits',bits)+'static '+array(mode+'_inks',attrs)
+    code+=f'#define SECTOR_START {start}\n#define SEAM_WIDTH {max(offsets) if sector else 0}\n'
     code+=f'#define SECTOR_COLUMN storm_sector_{key}\n'
     if sector==4:code+='#define WITH_OPENING\n'
     (GEN/f'storm_sector_{key}.c').write_text(code+'#include "storm_sector.inc"\n')
@@ -169,15 +207,20 @@ def sector_data(final,sector,sky,edge,rows):
 def main():
     course_headers()
     GEN.mkdir(exist_ok=True,parents=True)
-    tiles,edge=surfaces();colors=[]
+    tiles=surfaces();colors=[]
+    offsets,body,tips,wake=pursuit()
+    (GEN/"pursuit.inc").write_text("static "+array("cloud_body",body)+"static "+array("cloud_wake",wake)
+        +"static "+array("lit_folds",pursuit(1)[1][96:192]))
+    (GEN/"pursuit_shape.inc").write_text("static "+array("cloud_inset",offsets))
     for final in (False,True):
         rows=swatches('storm-'+('return' if final else 'outbound'));colors+=sum(rows,[])
         skies=master('Return skies' if final else 'Outbound skies')
-        tinted=edge.copy();pix=tinted.load()
-        for y in range(8):
-            for x in range(8):
-                v=pix[x,y];pix[x,y]=(*rows[2][v[0]//85],v[3])
-        for n,sky in enumerate(skies):sector_data(final,n,sky,tinted,rows)
+        colored=[]
+        for tile in tips:
+            painted=tile.copy()
+            painted.putdata([(*rows[2][v[0]//85],v[3]) for v in tile.getdata()])
+            colored.append(painted)
+        for n in range(len(skies)):sector_data(final,n,skies,colored,offsets,rows)
     (GEN/'storm_solid.inc').write_text(f'#define SURFACE_COUNT {len(tiles)//16}\nstatic '+array('surface_tiles',tiles))
     (GEN/'storm_inks.inc').write_text('static '+array('storm_inks',[r//8+(g//8)*32+(b//8)*1024 for r,g,b in colors],'uint16_t'))
 if __name__=='__main__':main()

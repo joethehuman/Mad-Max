@@ -58,7 +58,7 @@ void road_bird_draw(uint16_t camera_x) BANKED {
         int16_t left=x-8+(i%3)*8;
         OAM_item_t *o=&shadow_OAM[34+i];
         o->y=active && left>-8 && left<160?top+16+(i/3)*8:0;
-        o->x=(uint8_t)(left+8);o->tile=68+frame*6+i;o->prop=3;
+        o->x=(uint8_t)(left+8);o->tile=68+frame*6+i;o->prop=6;
     }
 }
 

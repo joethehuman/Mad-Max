@@ -37,6 +37,14 @@ static uint8_t crack_time[COUNT(last_steps)];
 uint8_t run_phase;
 static uint8_t clear_walk;
 static int16_t edge_col;
+#include "pursuit_shape.inc"
+/* The ring always retains the undisturbed sky, including the far rift. */
+static uint8_t clear_inks[24][8], lip_inks[8];
+static int16_t cloud_position(void){
+    uint8_t gap=run_gap>>4;
+    uint8_t head=run_x-view_x;
+    return (int16_t)(view_x + 25 + (92-gap)*(head>22?head-22:0)/85)>>3;
+}
 #include "storm_inks.inc"
 static const char *const places[2][5]={
     {"SCHOOLYARD","ROOFTOPS","WATER TOWER","THE QUARRY","THE OPENING"},
@@ -125,11 +133,16 @@ static void scenery(uint16_t col,uint8_t edge,uint8_t *p){
     }
 }
 static void column(uint16_t col,uint8_t queued){
-    uint8_t p[36];scenery(col,(int16_t)col==edge_col,p);
+    uint8_t p[36];scenery(col,0,p);
     rock_overlay(p,col);
     for(uint8_t y=0;y<18;++y){
-        if((int16_t)col<edge_col && y<10){
-            p[2*y]=STORM_BODY;p[2*y+1]=2;
+        if(y<8){
+            clear_inks[col%24][y]=p[2*y+1];
+            int16_t behind=edge_col-cloud_inset[y]-(int16_t)col;
+            if(behind==0){p[2*y]=185+8*(edge_col&1)+y;p[2*y+1]=lip_inks[y];}
+            else if(behind>0){
+                p[2*y]=behind>=4?120+y:161+3*y+behind-1;p[2*y+1]=10;
+            }
         }
         if(queued)enqueue(col,y,p[2*y],p[2*y+1]);
     }
@@ -180,30 +193,40 @@ static void render(void){
     uint8_t redraw=left_col!=next;
     uint16_t exposed=next<left_col?next:next+21;
     left_col=next;
-    int16_t edge=((int16_t)run_x-(int16_t)(run_gap>>4))>>3;
-    if(run_state==CLEAR)edge=edge_col-1;
+    int16_t edge=cloud_position();
+    if(run_state==CLEAR)edge=(int16_t)left_col-1;
     if(redraw)column(exposed,1);
     uint8_t lo=front>2?front-2:0;
     for(uint8_t i=lo;i<course->count && course->rocks[i].x<view_x+194;++i)animated(i);
     for(uint8_t i=0;i<course->extras;++i)if(course->shelves[i].kind==MOVER)animated(EXTRA+i);
-    /* Repaint the edge on alternate ticks. It is well behind any destination. */
-    if(edge!=edge_col && !(run_phase&1) && mind_map_count<=PATCH_LIMIT-20){
-        int16_t old=edge_col;
-        edge_col+=edge>edge_col?1:-1;
-        if(old>=0 && visible(old)){
-            if(old<edge_col){
-                for(uint8_t y=0;y<10;y++)enqueue(old,y,STORM_BODY,2);
-            }else{
-                uint8_t p[36];
-                scenery(old,0,p);
-                for(uint8_t y=0;y<10;y++)enqueue(old,y,p[2*y],p[2*y+1]);
+    /* Each row has its own lip. Shift only the lip and its three painted
+       folds. The last fold continues into the offscreen bank of cloud. */
+    if(edge!=edge_col && mind_map_count<=PATCH_LIMIT-40){
+        int8_t direction=edge>edge_col?1:-1;
+        edge_col+=direction;
+        if(edge_col>=0)scenery(edge_col,1,lip_inks);
+        for(uint8_t y=0;y<8;++y){
+            int16_t lip=edge_col-cloud_inset[y];
+            for(int8_t depth=direction>0?0:-1;depth<=(direction>0?4:3);++depth){
+                int16_t col=lip-depth;
+                if(col<0 || !visible(col))continue;
+                uint8_t pair[2];
+                if(depth<0){
+                    uint8_t ring=col%24;
+                    pair[0]=(ring>=12?(ring-12)*10:128+ring*10)+y;
+                    pair[1]=clear_inks[ring][y];
+                }else if(!depth){
+                    pair[0]=185+8*(edge_col&1)+y;pair[1]=lip_inks[y];
+                }else{
+                    pair[0]=depth>=4?120+y:161+3*y+depth-1;pair[1]=10;
+                }
+                enqueue(col,y,pair[0],pair[1]);
             }
         }
-        if(edge_col>=0 && visible(edge_col)){
-            uint8_t p[36];scenery(edge_col,1,p);
-            for(uint8_t y=0;y<10;++y)enqueue(edge_col,y,p[2*y],p[2*y+1]);
-        }
     }
+    /* An occasional internal copper flash lights only the moving cloud mass. */
+    uint8_t beat=age&63;
+    if(beat==7 || beat==10 || beat==13 || beat==15)storm_flash(beat==7 || beat==13);
     uint8_t pose=run_support==NONE ? (vy < -10 ? 21 : vy<10 ? 22 : 23)
                 : vx || (clear_walk && clear_walk<20) ? 12+((stride>>2)%7) : ((age>>4)&3);
     if(run_state==RETRY && run_fail==OVERTAKEN)pose=40;
@@ -226,8 +249,9 @@ static void restart(uint8_t coda){
     memset(crack_time,0,sizeof(crack_time));
     cursor();previous_sector=sector;
     view_x=cam();left_col=view_x>>3;
-    edge_col=((int16_t)run_x-(int16_t)(run_gap>>4))>>3;
+    edge_col=coda?(int16_t)left_col-1:cloud_position();
     storm_surfaces();
+    if(edge_col>=0)scenery(edge_col,1,lip_inks);
     font_load();set_sprite_palette(0,8,pal);set_bkg_palette(0,8,storm_inks+(finale?32:0));
     for(uint8_t i=0;i<22;i++)column(left_col+i,0);
     SCX_REG=view_x;run_state=coda?CLEAR:CHASING;

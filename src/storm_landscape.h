@@ -11,5 +11,6 @@ void storm_sector_6(uint16_t col,uint8_t door,uint8_t edge,uint8_t *pairs) BANKE
 void storm_sector_7(uint16_t col,uint8_t door,uint8_t edge,uint8_t *pairs) BANKED;
 void storm_sector_8(uint16_t col,uint8_t door,uint8_t edge,uint8_t *pairs) BANKED;
 void storm_sector_9(uint16_t col,uint8_t door,uint8_t edge,uint8_t *pairs) BANKED;
+void storm_flash(uint8_t lit) BANKED;
 void storm_surfaces(void) BANKED;
 #endif

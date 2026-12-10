@@ -25,6 +25,7 @@ volatile uint8_t chapter_state,mark,shown_pose,shown_x,shown_y;
 volatile uint16_t world_x,camera;
 static uint16_t next_col,timer;
 static uint8_t sub,speed,phase,push_time,z,air,last,granted;
+static uint8_t clean_jumps, jump_clear;
 uint8_t loaded=255,slot; /* Read by the course-only bank selector. */
 static uint8_t previous_count;
 static uint8_t jump_buffer,ride_anchor;
@@ -373,7 +374,7 @@ static void begin_ride(void){
     world_x=pending_tracks[active_slot]==1 ? FINISH : checkpoint_x(mark);
     camera=world_x>54?world_x-54:0;next_col=camera>>3;
     sub=speed=phase=air=z=granted=push_time=jump_buffer=0;
-    rough_time=0;
+    rough_time=clean_jumps=jump_clear=0;
     height=lift=0;palette_stage=ride_palette();last_tip=255;
     for(uint8_t i=0;i<22;i++)column(next_col+i);
     road_birds_init();road_light(palette_stage);set_sprite_palette(0,8,pal);
@@ -397,13 +398,15 @@ static void ride(uint8_t j,uint8_t hit){
     uint16_t before=world_x;
     ++phase;
     if(rough_time)--rough_time;
-    uint8_t cap=PUSH_SPEED;
+    /* Three clean obstacle landings earn each additional cruising gear. */
+    if(!(j&J_RIGHT) || (j&J_LEFT)){clean_jumps=0;jump_clear=0;}
+    uint8_t cap=PUSH_SPEED+4*(clean_jumps/3);
     if(j&J_LEFT){speed=speed>4?speed-4:0;push_time=0;}
     else if((j&J_RIGHT)&&!air && !(j&(J_DOWN|J_B))){
         if(!push_time){push_time=30;grit(0x23,0x21);}
         if(speed<cap)speed=(cap-speed<3)?cap:speed+3;
         else if(speed>cap && !(phase&7))--speed;
-    }else if(!(phase&15)&&speed)--speed;
+    }else if(!(j&J_RIGHT) && speed)--speed;
     if(push_time)--push_time;
 
     if(hit&J_A)jump_buffer=6;
@@ -415,7 +418,9 @@ static void ride(uint8_t j,uint8_t hit){
         // A quick pop clears a single drain. Holding through the rise carries a wide bed of roots.
         if(!(j&J_A)&&air>3&&lift>12)lift=12;
         height+=lift;lift-=2;
-        if(height<=0){height=lift=0;air=0;grit(0x43,0x52);}else ++air;
+        if(height<=0){height=lift=0;air=0;
+            if(jump_clear && clean_jumps<9)++clean_jumps;
+            jump_clear=0;grit(0x43,0x52);}else ++air;
     }
     z=height>>4;sub+=speed;world_x+=sub>>5;sub&=31;
     if(mark<MARK_COUNT){
@@ -439,6 +444,8 @@ static void ride(uint8_t j,uint8_t hit){
             if(speed>ROLL_SPEED)speed=(speed-ROLL_SPEED>7)?speed-7:ROLL_SPEED;
         }
         if(world_x>=far+(m->kind==GAP?3:0)){
+            if(air && !granted && (j&J_RIGHT) && !(j&J_LEFT) &&
+               (m->kind==ROUGH || m->kind==RUBBLE || m->kind==CONES || m->kind==GAP))jump_clear=1;
             ++mark;granted=0;
             if(course_assist && (mark==11 || mark==24)){ride_anchor=mark;save_ride(mark);}
         }

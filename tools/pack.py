@@ -7,7 +7,7 @@ shadow_bytes=b''.join(tilebytes(np.asarray(shadow.crop((x,0,x+8,8)))[:,:,3].asty
 # and sky fields choose all palettes lost letters and cut holes in the clouds.
 from gameplay_inks import exact_cells, swatches
 pals = np.array(swatches('ride'))
-road = exact_cells(Image.open(BUILD/'ride.png'),pals,'After School')
+road = exact_cells(Image.open(BUILD/'ride.png'),[*pals,*swatches('ride-tank')],'After School')
 width=len(road)//17
 registry=''
 roadnames=[]
@@ -18,7 +18,11 @@ for start in range(0,width,48):
     chunks=bytearray()
     for i in range(0,len(cols),17):
         chunks.extend(b''.join(t for t,p in cols[i:i+17]))
-        chunks.extend(p for t,p in cols[i:i+17])
+        for _,p in cols[i:i+17]:
+            x=(start+i//17)*8
+            if p==8: assert 3760<=x<3856
+            if p==7: assert x+8<=27*128-54 or x>=34*128+106
+            chunks.append(min(7,p))
     name='road'+str(bank);roadnames.append(name)
     file(bank,name,array(name,chunks));registry+=f'extern const uint8_t {name}[];\n'
 registry+='const uint8_t *const road_banks[]={'+','.join(roadnames)+'};\n'
@@ -29,19 +33,19 @@ registry+='const uint8_t *const road_banks[]={'+','.join(roadnames)+'};\n'
 lighting = json.loads((ROOT/'art/ride/lighting.json').read_text())
 dusk_words = []
 for stage in range(64):
-    for row in pals:
+    for row in [*pals[:7], swatches("ride-tank")[0] if 27<=stage<=33 else pals[7]]:
         for color in row:
-            key = bytes(color.astype("uint8")).hex()
+            key = bytes(map(int,color)).hex()
             day, evening = (np.array(list(bytes.fromhex(c))) >> 3 for c in lighting[key])
             channels = ((63-stage)*day + stage*evening + 31)//63
             dusk_words.append(rgb555(channels*8))
 (GEN/'ride_dusk.inc').write_text('static '+array('ride_dusk',dusk_words,'uint16_t'))
 registry += array('tape_font_colors',[rgb555(bytes.fromhex(c)) for c in ('222537','727d87','f0b167','fce5ba')],'uint16_t')
-# Six 8x8 objects per pose, in row order. Use Max's ink/slate/cream palette.
+# Six 8x8 objects per pose, in row order. Use the copper-winged bird's ink, rust and buff.
 bird = np.asarray(Image.open(ROOT/'art/ride/Swallow.png').convert('RGBA'))
 assert bird.shape == (16,72,4)
 indices = np.zeros(bird.shape[:2], dtype=np.uint8)
-for index, value in enumerate(('282038','384860','f0e8d8'),1):
+for index, value in enumerate(('282038','d87840','e4c345'),1):
     indices[np.all(bird[:,:,:3] == list(bytes.fromhex(value)),axis=2)] = index
 assert np.array_equal(indices != 0,bird[:,:,3] == 255)
 bits = b''.join(tilebytes(indices[y:y+8,frame*24+x:frame*24+x+8])

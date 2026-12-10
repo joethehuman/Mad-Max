@@ -18,6 +18,7 @@ WIDTH, HEIGHT = SIZE
 STUDIES = ROOT / "art/ride"
 SKY, LIGHT, RIDGE = "#dfab83", "#f9cf9c", "#939381"
 PINE, DISTANT_GREEN, INK = "#56635d", "#45484a", "#30343a"
+STEEL = "#aaa9a6"
 BARK, BRICK, ORANGE = "#765850", "#aa785f", "#df843e"
 
 TREE_POSITIONS = [269,476,657,973,1284,1459,1840,1912,2247,2488,2857,
@@ -165,11 +166,11 @@ def steelwork():
         d.line((cx-b,bottom,cx+b,bottom),fill=INK)
     # The standpipe is visible between the four supports.
     d.rectangle((cx-2,36,cx+2,97),fill=INK)
-    d.line((cx-1,36,cx-1,96),fill=RIDGE)
+    d.line((cx-1,48,cx-1,96),fill=RIDGE)
     # Curved bottom, a narrow gallery and a low weather cap, in strict bilateral pairs.
     for y,radius in enumerate([1,2,5,11,17,22,25,27,28]+[28]*18+[28,27,26,24,21,17,12,7,3],5):
         d.line((cx-radius,y,cx+radius,y),fill=INK)
-        if radius>4:d.line((cx-radius+2,y,cx+radius-2,y),fill=RIDGE)
+        if radius>4:d.line((cx-radius+2,y,cx+radius-2,y),fill=STEEL)
         if radius>11:
             d.point((cx-radius+3,y),fill=INK)
             d.point((cx+radius-3,y),fill=INK)
@@ -178,7 +179,7 @@ def steelwork():
     for y in (14,31):
         d.line((cx-28,y,cx+28,y),fill=INK,width=2)
     d.rounded_rectangle((cx-31,33,cx+31,36),radius=2,fill=INK)
-    d.line((cx-25,34,cx+25,34),fill=RIDGE)
+    d.line((cx-25,34,cx+25,34),fill=STEEL)
     for dx in (-21,-8,8,21):
         d.line((cx+dx,32,cx+dx,34),fill=INK)
     for i,ch in enumerate("HAWKINS"):
@@ -281,17 +282,21 @@ def architecture(gate):
     for x,y,w in [(438,84,36),(1198,79,52),(1334,83,41),(1798,80,47),
                   (3084,81,46),(3451,83,44),(3558,79,50)]:
         # A gabled porch and a grounded step distinguish the house from the lawn.
-        d.rectangle((x+1,y,x+w-1,97),fill=PINE)
-        d.rectangle((x+3,y+1,x+w-3,95),fill=RIDGE)
-        d.polygon([(x-3,y+1),(x+10,y-9),(x+w-9,y-9),(x+w+3,y+1)],fill=INK)
-        d.line((x+11,y-8,x+w-10,y-8),fill=PINE)
-        door_x=x+w-12
-        d.polygon([(door_x-4,y+4),(door_x+1,y-1),(door_x+7,y+4)],fill=INK)
-        d.rectangle((door_x-2,y+5,door_x+4,96),fill=PINE)
-        d.line((door_x-4,97,door_x+6,97),fill=INK)
-        for pane in range(x+6,door_x-6,10):
-            d.rectangle((pane,y+4,pane+4,y+8),fill=PINE)
-            d.line((pane,y+9,pane+4,y+9),fill=INK)
+        left=(x+4)//8*8
+        right=(x+w)//8*8-1
+        sill=95
+        d.rectangle((left,80,right,sill),fill=BRICK)
+        d.line((left,81,right,81),fill=BARK)
+        d.line((left,sill,right,sill),fill=BARK)
+        d.polygon([(left-3,79),(left+7,y-10),(right-7,y-10),(right+3,79)],fill=INK)
+        d.line((left+8,y-9,right-8,y-9),fill=PINE)
+        door=right-9
+        d.rectangle((door,84,door+5,sill),fill=BARK)
+        d.point((door+4,90),fill=RIDGE)
+        for pane in range(left+4,door-4,9):
+            d.rectangle((pane,85,pane+4,90),fill=INK)
+            d.line((pane+1,86,pane+3,86),fill=RIDGE)
+            d.line((pane,91,pane+4,91),fill=BARK)
     campus=im;im=layer();d=ImageDraw.Draw(im)
     gate_x=WIDTH-gate.width-80
     # Step the low wall up in complete stone courses as the road reaches the gate.
@@ -452,5 +457,5 @@ if __name__ == "__main__":
     for _, part in layers:
         finished.alpha_composite(part)
     # Reject the specific cell if it cannot encode the artist's exact colors.
-    exact_cells(finished.convert("RGB"), swatches("ride"), "After School")
+    exact_cells(finished.convert("RGB"), swatches("ride") + swatches("ride-tank"), "After School")
     save(layers)

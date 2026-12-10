@@ -90,9 +90,11 @@ def ride():
         bank = n + 6 if n < 17 else n - 17 + 162
         key = f"road{bank}"
         source = unit(key + ".c")[key].reshape(-1, 289)
-        for column in source:
+        for j,column in enumerate(source):
+            pals=swatches("ride")
+            if 3760 <= (n*48+j)*8 < 3856:pals[7]=swatches("ride-tank")[0]
             strips.append(
-                raster(column[:272], np.arange(17), column[272:], words(swatches("ride")), 1)
+                raster(column[:272], np.arange(17), column[272:], words(pals), 1)
             )
     actual = np.concatenate(strips, axis=1)
     compare("ride/whole route", actual, cgb(master("After School")[0]))
@@ -124,12 +126,22 @@ def ride_materials(actual):
     dusk = unit("ride_dusk.inc",148)["ride_dusk"].reshape(64,32).astype(int)
     # Every occurrence of a source ink must have one display color per stage,
     # even across neighboring tiles assigned to different hardware palettes.
-    source_inks = words(swatches("ride")).ravel()
-    for ink in np.unique(source_inks):
-        slots = dusk[:, source_inks == ink]
-        assert np.all(slots == slots[:, :1]), f"ride palette seam at ink {ink}"
+    import json
+    lighting=json.loads((ROOT/'art/ride/lighting.json').read_text())
+    for stage,table in enumerate(dusk):
+        rows=swatches("ride")
+        if 27<=stage<=33:rows[7]=swatches("ride-tank")[0]
+        expected=[]
+        for row in rows:
+            for rgb in row:
+                day,night=[np.array(list(bytes.fromhex(c)))>>3 for c in lighting[bytes(rgb).hex()]]
+                expected.append(words(((63-stage)*day+stage*night+31)//63*8))
+        assert np.array_equal(table,expected),f"lighting at stage {stage}"
     for shift in (0,5,10):
-        assert np.abs(np.diff((dusk >> shift) & 31, axis=0)).max() <= 1
+        diffs=np.abs(np.diff((dusk >> shift) & 31, axis=0))
+        # Only the bus/tower slot changes owner while both are offscreen.
+        diffs[[26,33],28:]=0
+        assert diffs.max()<=1
 
 
 def maze():
@@ -212,7 +224,9 @@ def school():
 
 
 def storms():
-    edge = np.asarray(master("runner/Storm surfaces")[5])[:8, :8, 3]
+    from storm_courses import pursuit
+    offsets,_,tips,_=pursuit()
+    edge=np.vstack([np.asarray(tile)[:,:,3] for tile in tips])
     for final in (False, True):
         name = "Return" if final else "Outbound"
         pal = words(swatches("storm-" + ("return" if final else "outbound")))
@@ -221,14 +235,17 @@ def storms():
             d = unit(f"storm_sector_{int(final)*5+s}.c")
             expected = cgb(im)
             for mode in ("sky", "edge", "door") if s == 4 else ("sky", "edge"):
-                h, w = (13, 11) if mode == "door" else (10, 32)
+                h, w = (13, 11) if mode == "door" else (8 if mode=="edge" else 10, 32)
                 idx = np.arange(w * h).reshape(w, h).T.ravel()
+                if mode=="edge":
+                    # Restore world-column order from the staggered lip upload.
+                    idx=np.array([((x+offsets[y])%32)*8+y for y in range(8) for x in range(32)])
                 attrs = d[mode + "_inks"][idx]
                 got = raster(d[mode + "_bits"], idx, attrs, pal, w)
                 if mode == "sky":
                     compare(f"sky/{name}/{s}", got, expected)
                 elif mode == "edge":
-                    compare(f"pursuit/{name}/{s}", got, expected, np.tile(edge == 0, (10, 32)))
+                    compare(f"pursuit/{name}/{s}", got, expected[:64], np.tile(edge == 0, (1, 32)))
                 else:
                     src = np.full(got.shape, pal[3, 0], dtype=np.uint16)
                     x = geometry(final)[0][-1][0] - 16

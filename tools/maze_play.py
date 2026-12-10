@@ -42,7 +42,7 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
     if cold:cold(run,8)
     take(142,14)
     if detours:
-        take(76,22);blocked(145);take(219,15);take(22,14)
+        take(76,22);blocked(145);capture('locker-bay');take(219,15);take(22,14)
         blocked(152);capture('school-jammed-doors')
     take(228,15);take(223,16);capture('school-art-room')
     if detours:
