@@ -207,10 +207,11 @@ async function fetchResource(file, kind) {
 
 function checkCartridge(buffer) {
   const bytes = new Uint8Array(buffer);
-  if (bytes.length !== 4 * 1024 * 1024 ||
+  const sizeCode = bytes[0x148];
+  if (![7, 8].includes(sizeCode) || bytes.length !== (32 * 1024 << sizeCode) ||
       ![0x80, 0xc0].includes(bytes[0x143]) || bytes[0x147] !== 0x1b ||
-      bytes[0x148] !== 7 || bytes[0x149] !== 2)
-    throw new Error("not the expected 4 MiB color cartridge");
+      bytes[0x149] !== 2)
+    throw new Error("invalid color cartridge header or ROM size");
   let header = 0, sum = 0;
   for (let i = 0x134; i < 0x14d; ++i) header = (header - bytes[i] - 1) & 255;
   for (const b of bytes) sum += b;
