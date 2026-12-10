@@ -20,10 +20,11 @@ def cels(art,inks):
 def objects(cels,tile,data,cameo_count,base_tiles,obj_base):
     pools=[{},{}]
     poses=[]
-    borrowed={tuple(base_tiles[i:i+16]):obj_base+i//16 for i in range(0,len(base_tiles),16)}
+    banks=[{tuple(raw[i:i+16]):obj_base+i//16 for i in range(0,len(raw),16)} for raw in base_tiles]
     for i,cel in enumerate(cels):
         hall=9<=i<=12
         pool=pools[int(hall)]
+        borrowed=banks[int(hall)]
         parts=[]
         for y in range(0,32,8):
             occupied={x for x in range(32) if any(cel[32*j+x] for j in range(y,y+8))}

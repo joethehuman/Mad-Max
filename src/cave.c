@@ -248,12 +248,10 @@ void cave_play(uint8_t from_opening) BANKED {
                 cave_wind();
             } else {
                 /* The playfield stays resident while the pause window is open. */
-                static const uint16_t pause_colors[] = {RGB(3,5,8),0,0,RGB_WHITE};
+                static const uint16_t pause_colors[] = {RGB(3,5,8),0,RGB(22,21,17),RGB_WHITE};
                 set_bkg_palette(7, 1, pause_colors);
                 font_load();
-                line(0, "PAUSED B TITLE");
-                move_win(7, 136);
-                SHOW_WIN;
+                field_card(FIELD_PAUSE,"START  RESUME","B  BACK TO TITLE");
                 cave_state = CAVE_PAUSED;
                 silence();
             }

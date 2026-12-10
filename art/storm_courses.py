@@ -147,7 +147,9 @@ def pursuit(frame=0):
         offsets.append(7-edge)
         tips.append(band.crop((edge*8,0,edge*8+8,8)))
         for distance in (1,2,3):
-            x=max(0,edge-distance)*8
+            x=(edge-distance)*8
+            # Outside the painted master the storm is solid shadow. PIL
+            # pads out-of-bounds pixels with zero instead of repeating its rim.
             cell=band.crop((x,0,x+8,8))
             gray=np.asarray(cell)[:,:,0]//85
             body.extend(tilebytes(gray))
@@ -209,9 +211,22 @@ def main():
     GEN.mkdir(exist_ok=True,parents=True)
     tiles=surfaces();colors=[]
     offsets,body,tips=pursuit()
+    tail=master('Descending storm')[0]
+    cells=[];pieces=[]
+    for y in range(0,tail.height,8):
+        for x in range(0,tail.width,8):
+            cel=tail.crop((x,y,x+8,y+8))
+            if cel.getbbox():
+                pieces.extend((x,y))
+                cells.extend(tilebytes(np.asarray(cel)[:,:,0]//85))
+    assert len(pieces)//2<=17
+    bounds=[tail.crop((0,y,24,y+1)).getbbox() for y in range(tail.height)]
+    (GEN/"storm_tail.inc").write_text('static '+array('storm_tail',cells))
     (GEN/"pursuit.inc").write_text("static "+array("cloud_body",body)
         +"static "+array("lit_folds",pursuit(1)[1][96:192]))
-    (GEN/"pursuit_shape.inc").write_text("static "+array("cloud_inset",offsets))
+    (GEN/"pursuit_shape.inc").write_text("static "+array("cloud_inset",offsets)
+        +"static "+array("tail_parts",pieces)+"static "+array("tail_left",[b[0] for b in bounds])
+        +"static "+array("tail_right",[b[2]-1 for b in bounds]))
     for final in (False,True):
         rows=swatches('storm-'+('return' if final else 'outbound'));colors+=sum(rows,[])
         skies=master('Return skies' if final else 'Outbound skies')

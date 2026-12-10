@@ -32,7 +32,7 @@ volatile uint16_t run_x,run_gap,run_elapsed;
 uint16_t view_x,left_col;
 static int16_t foot_y;
 static int8_t vx,vy;
-static uint8_t fraction,pressed_age,air,stride,age,checkpoint,front,sector,previous_sector;
+static uint8_t fraction,pressed_age,air,stride,age,checkpoint,front,sector;
 static uint8_t crack_time[COUNT(last_steps)];
 uint8_t run_phase;
 static uint8_t clear_walk;
@@ -43,13 +43,31 @@ static uint8_t clear_inks[24][8], lip_inks[8];
 static int16_t cloud_position(void){
     uint8_t gap=run_gap>>4;
     uint8_t head=run_x-view_x;
-    return (int16_t)(view_x + 25 + (92-gap)*(head>22?head-22:0)/85)>>3;
+    uint8_t advance=gap>=48?0:48-gap;
+    return (view_x+24+(uint16_t)advance*(head+38)/48)>>3;
 }
 #include "storm_inks.inc"
-static const char *const places[2][5]={
-    {"SCHOOLYARD","ROOFTOPS","WATER TOWER","THE QUARRY","THE OPENING"},
-    {"MINE MOUTH","BROKEN BRIDGE","CLOCK TOWER","SPLIT RIDGE","HOSPITAL LIGHT"}
-};
+/* The same ink bounds used to place the rolling front govern contact. */
+static uint8_t storm_contact;
+static void lower_storm(uint8_t feet){
+    int16_t x=(edge_col-6)*8-(int16_t)view_x;
+    uint8_t show=run_state!=CLEAR;
+    for(uint8_t n=0;n<sizeof(tail_parts)/2;++n){
+        OAM_item_t *o=shadow_OAM+40-sizeof(tail_parts)/2+n;
+        int16_t left=x+tail_parts[2*n];
+        o->y=show && left>-8 && left<160 ? 76+tail_parts[2*n+1]:0;
+        o->x=left+8;o->tile=64+n;o->prop=0;
+    }
+    storm_contact=0;
+    if(run_state!=CHASING)return;
+    int16_t body=run_x-view_x;
+    for(uint8_t dy=12;dy<=28;dy+=4){
+        int16_t y=(int16_t)feet-dy;
+        if(y<0)continue;
+        if(y<64 && (edge_col-cloud_inset[y>>3])*8-(int16_t)view_x>=body)storm_contact=1;
+        if(y>=60 && y<108 && x+tail_left[y-60]<=body && x+tail_right[y-60]>=body)storm_contact=1;
+    }
+}
 static const Rock *rock(uint8_t i){
     return i&EXTRA?course->shelves+(i-EXTRA):course->rocks+i;
 }
@@ -68,11 +86,6 @@ static void cursor(void){
     while(sector<4 && front>=course->sectors[sector+1])++sector;
     while(sector && front<course->sectors[sector])--sector;
 }
-static void caption(const char *s){line(0,s);move_win(7,136);SHOW_WIN;}
-static void status(void){
-    if(front==0)caption("RIGHT RUN  A JUMP");
-    else caption(places[finale][sector]);
-}
 static void enqueue(uint16_t col,uint8_t y,uint8_t tile,uint8_t attr){
     MapWrite *w=mind_map_writes+mind_map_count++;
     uint16_t addr=0x9800u+(col&31)+((uint16_t)y<<5);
@@ -80,6 +93,23 @@ static void enqueue(uint16_t col,uint8_t y,uint8_t tile,uint8_t attr){
 }
 static uint8_t fracture_flip(const Rock *r,uint8_t column){
     return ((0x69u>>(column&7))^(r->x>>4))&1?0x20:0;
+}
+static uint8_t fall_rows(uint8_t clock,uint8_t column){
+    if(clock<37)return 0;
+    uint8_t elapsed=clock-37+(column*3%5);
+    if(elapsed<4)return 0;
+    if(elapsed<9)return 1;
+    if(elapsed<13)return 2;
+    return 3+((elapsed-13)>>1);
+}
+/* Fragments disappear behind a lower shelf when the two routes overlap. */
+static uint8_t fall_limit(uint16_t x,uint8_t y){
+    uint8_t row=18;
+    for(uint8_t i=0;i<course->extras;++i){
+        const Rock *s=course->shelves+i;
+        if(s->kind==SOLID && s->y>y && x>=s->x && x<s->x+s->width && s->y/8<row)row=s->y/8;
+    }
+    return row;
 }
 static uint8_t crumble_tile(uint8_t column,uint8_t age){
     if(age>=24)return column&1?CRACK_OPEN_R:CRACK_OPEN_L;
@@ -89,10 +119,12 @@ static uint8_t crumble_tile(uint8_t column,uint8_t age){
 /* Both the initial fill and scrolling take their geometry from these spans. */
 static void paint_rock(uint8_t *p,const Rock *r,uint16_t col,uint8_t i){
     uint16_t x=col<<3;
-    if(r->kind==MOVER || gone(i) || x<r->x || x>=r->x+r->width)return;
+    if(r->kind==MOVER || x<r->x || x>=r->x+r->width)return;
     uint8_t y=r->y>>3;
     uint8_t offset=(x-r->x)>>3;
     if(r->kind==CRUMBLE){
+        y+=fall_rows(crack_time[i],offset);
+        if(y>=18 || (gone(i) && y>=fall_limit(x,r->y)))return;
         p[2*y]=crumble_tile(offset,crack_time[i]);p[2*y+1]=5|fracture_flip(r,offset);
         return;
     }
@@ -179,12 +211,18 @@ static void animated(uint8_t i){
     if(r->kind==MOVER){moving_strip(r);return;}
     if(r->kind!=CRUMBLE || !crack_time[i])return;
     uint8_t t=crack_time[i];
-    if(t!=12 && t!=24 && t!=37)return;
-    uint8_t width=r->width>>3;
-    for(uint8_t j=0;j<width;++j){
+    if(t!=12 && t!=24 && (t<37 || t>=64))return;
+    for(uint8_t j=0;j<(r->width>>3);++j){
         uint16_t col=(r->x>>3)+j;
-        if(visible(col))enqueue(col,r->y>>3,t==37?VOID_TILE:crumble_tile(j,t),
-                                t==37?3:(5|fracture_flip(r,j)));
+        if(!visible(col))continue;
+        uint8_t base=r->y>>3;
+        uint8_t old=base+fall_rows(t-1,j),row=base+fall_rows(t,j);
+        if(t>=37 && row==old)continue;
+        uint8_t limit=t>=37?fall_limit(col<<3,r->y):18;
+        if(row!=old && old<limit){
+            enqueue(col,old,VOID_TILE,3);
+        }
+        if(row<limit)enqueue(col,row,crumble_tile(j,t),5|fracture_flip(r,j));
     }
 }
 static void render(void){
@@ -232,6 +270,7 @@ static void render(void){
     if(run_state==RETRY && run_fail==OVERTAKEN)pose=40;
     uint8_t feet=foot_y<0?0:(foot_y>>4)>168?168:foot_y>>4;
     uint8_t shake=run_support<EXTRA && crack_time[run_support] && (crack_time[run_support]&4);
+    lower_storm(feet);
     draw_max(pose,run_x-view_x+!!shake,feet,view_x);
 }
 static uint8_t coyote;
@@ -247,7 +286,7 @@ static void restart(uint8_t coda){
     vx=vy=fraction=pressed_age=air=coyote=stride=age=run_phase=clear_walk=0;
     run_gap=84u*16;run_elapsed=0;run_fail=0;
     memset(crack_time,0,sizeof(crack_time));
-    cursor();previous_sector=sector;
+    cursor();
     view_x=cam();left_col=view_x>>3;
     edge_col=coda?(int16_t)left_col-1:cloud_position();
     storm_surfaces();
@@ -255,7 +294,7 @@ static void restart(uint8_t coda){
     font_load();set_sprite_palette(0,8,pal);set_bkg_palette(0,8,storm_inks+(finale?32:0));
     for(uint8_t i=0;i<22;i++)column(left_col+i,0);
     SCX_REG=view_x;run_state=coda?CLEAR:CHASING;
-    if(coda)caption(finale?"LUCAS / MAX?":"THE LIGHT IS HERE");else status();
+    if(coda)field_card(finale?FIELD_LUCAS:FIELD_MAX,finale?"MAX?":"THE LIGHT IS HERE.","");else {HIDE_WIN;}
     SHOW_BKG;DISPLAY_ON;
     render();SHOW_SPRITES;
 }
@@ -267,14 +306,14 @@ static void run_noise(uint8_t tone,uint8_t volume){
 }
 static void miss(uint8_t why){
     run_state=RETRY;run_fail=why;age=0;
-    caption(why==FALL?"FELL / A RETRY":"STORM / A RETRY");
+    field_card(FIELD_RETRY,why==FALL?"MISSED THE LEDGE":"CAUGHT BY THE STORM","A  TRY AGAIN");
     silence();run_noise(0x67,0x94);
 }
 static void finish(void){
     save_track_clear(finale?FINAL_RUN_TRACK:FIRST_RUN_TRACK);
     run_state=CLEAR;run_fail=0;age=0;clear_walk=0;
     vx=0;run_noise(0x34,0x52);
-    caption(finale?"LUCAS / MAX?":"THE LIGHT IS HERE");
+    field_card(finale?FIELD_LUCAS:FIELD_MAX,finale?"MAX?":"THE LIGHT IS HERE.","");
 }
 static uint8_t overlaps(const Rock *r){
     uint16_t l=rock_x(r,run_phase);
@@ -291,7 +330,7 @@ static void motion(uint8_t keys,uint8_t newly){
     uint16_t before=run_x;
     uint8_t lo=front>2?front-2:0;
     uint8_t hi=front+4<course->count?front+4:course->count;
-    for(uint8_t i=lo;i<hi;++i)if(crack_time[i] && crack_time[i]<38)++crack_time[i];
+    for(uint8_t i=lo;i<hi;++i)if(crack_time[i] && crack_time[i]<64)++crack_time[i];
     if(run_support!=NONE){
         const Rock *r=rock(run_support);
         if(r->kind==MOVER)run_x+=drift(r,run_phase)-drift(r,run_phase-1);
@@ -345,16 +384,11 @@ static void motion(uint8_t keys,uint8_t newly){
         if(run_support==NONE){++air;if(vy<80)vy+=2;}
     }
     cursor();
-    if((!before || front==1 || sector!=previous_sector) && previous_sector!=255){
-        if(front!=0 && (sector!=previous_sector || before<course->rocks[1].x)){
-            status();previous_sector=sector;
-        }
-    }
     int16_t gap=(int16_t)run_gap+((int16_t)run_x-(int16_t)before)*16-(finale?15:13);
     run_gap=gap>92*16?92*16:gap>0?gap:0;
     ++run_elapsed;
     if(foot_y>=152*16)miss(FALL);
-    else if(run_gap<=7*16)miss(OVERTAKEN);
+    else if(storm_contact)miss(OVERTAKEN);
 }
 static void score(void){
     if(run_state==RETRY)return;
@@ -386,13 +420,13 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
                 run_state=OUTSIDE;tape_music_end();
                 return FIRST_RUN_EXIT;
             }
-            if(newly&J_START){run_state=CHASING;status();}
+            if(newly&J_START){run_state=CHASING;HIDE_WIN;}
             vsync();continue;
         }
         ++age;
         if(run_state==CHASING){
             if(newly&J_START){
-                run_state=RUN_PAUSE;silence();caption("START RESUME  B EXIT");vsync();continue;
+                run_state=RUN_PAUSE;silence();field_card(FIELD_PAUSE,"RIGHT RUN / A JUMP","START RESUME  B EXIT");vsync();continue;
             }
             motion(keys,newly);
         }else if(run_state==RETRY){
@@ -403,7 +437,7 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
             ++run_phase;
             if(clear_walk<20 && ((keys&J_RIGHT) || age>26)){
                 ++clear_walk;++run_x;++stride;
-                if(clear_walk==20){age=0;caption(finale?"MAX / LUCAS?":"MAX / I MADE IT");}
+                if(clear_walk==20){age=0;field_card(FIELD_MAX,finale?"LUCAS?":"I MADE IT.","");}
             }
             if(clear_walk==20 && (age>=72 || (age>28 && (newly&(J_A|J_START))))){
                 run_state=STORY;if(!finale)tape_music_end();return FIRST_RUN_OPENING_REACHED;

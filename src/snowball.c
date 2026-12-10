@@ -50,9 +50,7 @@ static void caption_tiles(void) {
     VBK_REG=1;
     fill_win_rect(0,0,20,2,15);
     VBK_REG=0;
-    line(0,"    VECNA / MAX...");
-    line(1,"");
-    move_win(7,128);
+    field_card(FIELD_VECNA,"MAX...","");
 }
 
 static void pulse(uint8_t channel, uint16_t pitch, uint8_t envelope) {

@@ -28,8 +28,8 @@ def clock(run, capture=lambda label: None):
     ready(run, 1)
     capture("clock-drawer")
     run.press("select")
-    assert caption(run, 0) == "EXACT: RIGHT SLOT"
-    assert caption(run, 2) == "ICON IN WRONG SLOT"
+    assert caption(run, 1) == "EXACT / RIGHT SLOT"
+    assert caption(run, 2) == "ELSE / WRONG SLOT"
     run.press("select")
     run.press("a")  # One / one / one, only the middle copy counts.
     assert caption(run, 2) == "1 EXACT  0 ELSEWHERE", caption(run, 2)
@@ -48,7 +48,7 @@ def clock(run, capture=lambda label: None):
 def scope(run, aligned=True, capture=lambda label: None):
     ready(run, 2)
     if not aligned:
-        assert "BRANCHES" in caption(run, 0)
+        assert "BRANCHES" in caption(run, 1)
         capture("telescope-branches")
         run.press("b")
         finish(run, 2)
@@ -57,12 +57,12 @@ def scope(run, aligned=True, capture=lambda label: None):
         run.press("right")
     capture("telescope-1x")
     run.press("up")
-    assert caption(run, 0).endswith("2X"), caption(run, 0)
+    assert caption(run, 1).endswith("2X"), caption(run, 1)
     run.step(36)
     assert run.byte("holly_board") == 2  # Right zoom, wrong cap orientation.
     capture("telescope-cap")
     run.press("up")
-    assert caption(run, 0).endswith("3X"), caption(run, 0)
+    assert caption(run, 1).endswith("3X"), caption(run, 1)
     run.press("a")
     run.step(36)
     assert run.byte("holly_board") == 2  # Right cap, wrong zoom.
@@ -91,6 +91,6 @@ def rocks(run, capture=lambda label: None):
     key_for = {"L":"left", "R":"right", "U":"up", "D":"down"}
     for key in path:
         run.press(key_for[key])
-    assert caption(run, 0) == "THE SHAFT IS OPEN", caption(run, 0)
+    assert caption(run, 1) == "A LADDER DROPS AWAY", caption(run, 1)
     capture("cave-uncovered")
     finish(run, 3)

@@ -79,14 +79,21 @@ static uint8_t test_lock(const uint8_t *wheel) {
     line(2, result);
     return exact == 3;
 }
+static void clue_key(void){
+    uint8_t key[10];const char *s="SEL / CLUE";
+    for(uint8_t i=0;i<10;++i)key[i]=font_id(s[i]);
+    set_win_tiles(10,0,10,1,key);
+}
+static void clock_controls(void){
+    field_card(FIELD_ACTION,"L/R PICK  U/D TURN","A PULL  B BACK");
+    clue_key();
+}
 uint8_t holly_clock(void) BANKED {
     uint8_t selected = 0, help = 0, wheel[3] = {0, 0, 0};
     open_board();
     holly_lid_load();
     clock_wheels(wheel, selected);
-    line(0, "L/R PICK  U/D TURN");
-    line(1, "A PULL  B BACK");
-    line(2, "SELECT: CLUE KEY");
+    clock_controls();
     DISPLAY_ON;
     holly_board = HOLLY_BOARD_CLOCK;
     for (;;) {
@@ -95,22 +102,16 @@ uint8_t holly_clock(void) BANKED {
         if (edge & J_SELECT) {
             help = !help;
             if (help) {
-                line(0, "EXACT: RIGHT SLOT");
-                line(1, "ELSEWHERE: RIGHT");
-                line(2, "ICON IN WRONG SLOT");
+                field_card(FIELD_CLUE,"EXACT / RIGHT SLOT","ELSE / WRONG SLOT");
             } else {
-                line(0, "L/R PICK  U/D TURN");
-                line(1, "A PULL  B BACK");
-                line(2, "SELECT: CLUE KEY");
+                clock_controls();
             }
             continue;
         }
         if (edge & J_B) return leave_board(0);
         if (help && edge) {
             help = 0;
-            line(0, "L/R PICK  U/D TURN");
-            line(1, "A PULL  B BACK");
-            line(2, "SELECT: CLUE KEY");
+            clock_controls();
         }
         if (edge & J_A) {
             if (test_lock(wheel)) break;
@@ -126,9 +127,7 @@ uint8_t holly_clock(void) BANKED {
         clock_wheels(wheel, selected);
     }
     mind_sound(3);
-    line(0, "THE DRAWER SLIDES");
-    line(1, "A BRASS TELESCOPE!");
-    line(2, "CASE: FORKED PINE");
+    field_card(FIELD_CLUE,"A BRASS TELESCOPE!","CASE / FORKED PINE");
     for (uint8_t y = 0; y != 15; ++y) {
         holly_drawer_row(y);
         vsync();
@@ -167,16 +166,15 @@ static void view(uint8_t zoom, uint8_t load, uint8_t pan) {
 static void scope_controls(uint8_t zoom) {
     char text[] = "L/R AIM  U/D ZOOM 1X";
     text[18] += zoom;
-    line(0, text);
-    line(1, "A TURN CAP   B LOWER");
-    line(2, "BIG FORK / SMALL PIN");
+    field_card(FIELD_ACTION,text,"A TURN CAP / B LOWER");
+    clue_key();
 }
 uint8_t holly_scope(uint8_t aligned) BANKED {
     static const uint16_t reticle_colors[] = {
         RGB(0,0,0), RGB(3,4,6), RGB(21,16,10), RGB(31,28,16),
         RGB(0,0,0), RGB(3,4,6), RGB(17,12,10), RGB(31,18,10)
     };
-    uint8_t pan = 10, zoom = 0, angle = 0, steady = 0;
+    uint8_t pan = 10, zoom = 0, angle = 0, steady = 0, clue = 0;
     open_board();
     set_bkg_palette(0, 8, scope_colors);
     set_sprite_palette(0, 2, reticle_colors);
@@ -185,9 +183,7 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
     turn_cap(angle);
     if (aligned) scope_controls(zoom);
     else {
-        line(0, "BRANCHES IN THE WAY");
-        line(1, "B  LOWER THE GLASS");
-        line(2, "WALK ALONG THE SHELF");
+        field_card(FIELD_CLUE,"BRANCHES BLOCK VIEW","B LOWER / MOVE ALONG");
     }
     SHOW_SPRITES;
     DISPLAY_ON;
@@ -197,6 +193,13 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
         uint8_t keys = joypad(), edge = pressed(keys);
         if (edge & J_B) return leave_board(0);
         if (!aligned) continue;
+        if (edge & J_SELECT) {
+            clue=!clue;
+            if(clue)field_card(FIELD_CLUE,"BIG FORK / SMALL PIN","MATCH THE RIDGE");
+            else scope_controls(zoom);
+            continue;
+        }
+        if(clue && edge){clue=0;scope_controls(zoom);}
         uint8_t move = direction(keys, edge, 6);
         uint8_t old_zoom = zoom, old_pan = pan;
         if (move == J_RIGHT && pan > 0) --pan;
@@ -223,9 +226,7 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
     }
     mind_sound(3);
     view(1, 0, 6);
-    line(0, "THROUGH THE LAST EYE");
-    line(1, "A CAVE UNDER THE");
-    line(2, "WHITE ROCK SHELF!");
+    field_card(FIELD_HOLLY,"A CAVE UNDER THE","WHITE ROCK SHELF!");
     for (uint8_t t = 0; t != 30; ++t) vsync();
     HIDE_SPRITES;
     DISPLAY_OFF;holly_confirm_view(1,0);DISPLAY_ON;
@@ -311,9 +312,7 @@ uint8_t holly_rocks(void) BANKED {
     open_board();
     holly_stones_load();
     for (uint8_t cell = 0; cell != 56; ++cell) draw_cell(cell);
-    line(0, "D-PAD  WALK / PUSH");
-    line(1, "B UNDO   START BACK");
-    line(2, "UNCOVER THE SHAFT");
+    field_card(FIELD_GOAL,"UNCOVER THE SHAFT","B UNDO / START BACK");
     DISPLAY_ON;
     holly_board = HOLLY_BOARD_ROCKS;
     while (stones[2] == CAP_START) {
@@ -329,9 +328,7 @@ uint8_t holly_rocks(void) BANKED {
         }
     }
     mind_sound(3);
-    line(0, "THE SHAFT IS OPEN");
-    line(1, "A LADDER DROPS AWAY");
-    line(2, "BELOW THE STONE.");
+    field_card(FIELD_CLUE,"A LADDER DROPS AWAY","BELOW THE STONE.");
     win_hold();
     return leave_board(1);
 }

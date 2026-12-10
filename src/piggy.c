@@ -29,7 +29,8 @@ static uint8_t rafter, drops_left, next_attack;
 static uint8_t punch_connected, vine_motion, leap_start;
 static int8_t wall_push;
 PigEnemy pig_enemies[ENEMY_LIMIT];
-char pig_lines[3][21];
+char pig_lines[2][21];
+uint8_t pig_role;
 uint8_t pig_dirty;
 
 static int16_t fx, fy, vy;
@@ -37,7 +38,7 @@ static int8_t knock;
 static uint8_t grounded, jump_buffer, cooldown, strike_gap, message_time, pulse_hits;
 static uint8_t failure, paused, assist_room, damage_face;
 static uint16_t room_frames, walk_limit;
-static const char *captions[3];
+static const char *captions[2];
 enum { RECOIL_AIR=16, RECOIL_PLANT=5 };
 static uint8_t impact_height[ENEMY_LIMIT];
 
@@ -57,9 +58,6 @@ static const Encounter bouts[]={
     {926,963,GUARD,SMALL,PATROL}, {1381,1431,GUARD,SMALL,PATROL}
 };
 static const uint8_t first_bout[]={0,3,6}, end_bout[]={3,6,10};
-static const char *const room_names[]={
-    "SCHOOL HALL", "CLASSROOMS", "GYM CORRIDOR", "", "", "", "SNOW BALL"
-};
 
 static uint16_t distance(int16_t a,int16_t b) {return a>b?a-b:b-a;}
 
@@ -506,7 +504,7 @@ static void camera_follow(void) {
 
 static const char *release_line(void) {
     return pig_boss_ticks<=RELEASE_END-RELEASE_LAND && pig_boss_ticks>RELEASE_END-RELEASE_RUN
-        ? "ELEVEN: MAX. RUN!" : "";
+        ? "MAX. RUN!" : "";
 }
 
 /* Display the actual open-door gym, native Eleven and approved Max cameo.
@@ -524,8 +522,8 @@ void piggy_release_recap(void) BANKED {
     pig_health=RECAP_NO_HEARTS;pig_door_open=pig_outro=1;
     pig_boss_phase=4;pig_boss_action=BOSS_DOWN;
     pig_load();
-    strcpy(pig_lines[0],"SNOW BALL");
-    pig_lines[2][0]=0;
+    pig_role=FIELD_ELEVEN;
+    pig_lines[1][0]=0;
     pig_dirty=7;
     last=joypad();
     /* Faster cold loads buy two visible exit fields without moving the
@@ -536,7 +534,7 @@ void piggy_release_recap(void) BANKED {
         last=keys;
         pig_boss_ticks=RELEASE_END-RELEASE_LAND-tick;
         if(!tick || tick==RELEASE_RUN-RELEASE_LAND){
-            strcpy(pig_lines[1],release_line());pig_dirty|=2;
+            strcpy(pig_lines[0],release_line());pig_dirty=1;
         }
         pig_draw();
     }
@@ -546,19 +544,16 @@ void piggy_release_recap(void) BANKED {
 static const char *caption(void) {
     if(paused)return "START  RESUME";
     if(failure)return assist_room?"A  RETRY THIS WING":"A  RETRY FROM HALL";
-    if(pig_intro)return "ELEVEN: MAX?";
+    if(pig_intro)return "MAX?";
     if(pig_outro)return release_line();
     if(message_time){
         if(pig_cause==WAFFLE_HEAL)return "EGGO!";
         if(pig_cause==BAR_CLEAR)return "FIRE DOOR OPEN";
     }
-    if(pig_room==BALLROOM){
-        if(pig_boss_action==BOSS_OPEN)return distance(pig_x,pig_boss_x)>48?"CLOSE IN AND PUSH":"PUSH VECNA";
-        return "REACH MAX";
-    }
+    if(pig_room==BALLROOM && pig_boss_action==BOSS_OPEN)return "B  PUSH VECNA";
     if(pig_x==walk_limit && pig_encounter_live)return "CLEAR THE HALL";
-    if(pig_room==HALL && pig_wave==0 && pig_encounter_live)return "DOWN TO CROUCH";
-    if(pig_room==HALL && pig_x<144)return "A JUMP   B PUSH";
+
+    if(pig_room==HALL && room_frames<90 && pig_x<144)return "A JUMP   B PUSH";
     return "";
 }
 
@@ -612,6 +607,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
         }
         else{
             ++pig_beat;
+            if(room_frames<90)++room_frames;
             if(pig_fx_ticks)--pig_fx_ticks;
             if(pig_invincible)--pig_invincible;
             if(message_time)--message_time;
@@ -630,12 +626,12 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             camera_follow();
             pig_score();
         }
-        const char *labels[]={room_names[pig_room],caption(),
-            paused?"B  RETURN TO TITLE":failure?"START  TO TITLE":pig_intro?"HER VOICE. THE GYM.":pig_room==BALLROOM && !pig_outro?"VECNA":""};
-        for(uint8_t i=0;i<3;++i){
+        uint8_t role=paused?FIELD_PAUSE:failure?FIELD_RETRY:pig_intro||pig_outro?FIELD_ELEVEN:FIELD_ACTION;
+        if(role!=pig_role){pig_role=role;pig_dirty=1;}
+        const char *labels[]={caption(),paused?"B  RETURN TO TITLE":failure?"START  TO TITLE":""};
+        for(uint8_t i=0;i<2;++i){
             if(captions[i]==labels[i])continue;
-            captions[i]=labels[i];
-            strcpy(pig_lines[i],labels[i]);pig_dirty|=1u<<i;
+            captions[i]=labels[i];strcpy(pig_lines[i],labels[i]);pig_dirty=1;
         }
         pig_draw();
     }

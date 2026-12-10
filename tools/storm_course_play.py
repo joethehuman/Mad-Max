@@ -120,6 +120,28 @@ def drive(run,final,*,capture=None,alternate=False,stop_on=None):
         if held:
             held=max(0,held-((run.byte('run_phase')-t)&255))
     raise AssertionError('course timeout')
+def storm_touches_rider(run):
+    """Check nontransparent OBJ pixels on the LCD, including the ten-per-line limit."""
+    memory=run.g.memory
+    objects=[memory[0xfe00+4*i:0xfe04+4*i] for i in range(40)]
+    for y in range(56,108):
+        rider=set()
+        count=0
+        for oy,ox,tile,attr in objects:
+            row=y-(oy-16)
+            if not 0<=row<8:continue
+            count+=1
+            if count>10:break
+            addr=0x8000+16*tile+2*(7-row if attr&64 else row)
+            lo,hi=memory[(attr>>3)&1,addr:addr+2]
+            for col in range(8):
+                bit=(1<<col) if attr&32 else (128>>col)
+                if not ((lo|hi)&bit):continue
+                x=ox-8+col
+                if tile<64:rider.add(x)
+                elif x in rider:return True
+    return False
+
 def check_mechanics(run,track,out):
     main,_=get_rocks(track==6)
     # Stand on the first shuttle and allow all personal velocity to decay.
@@ -150,10 +172,22 @@ def check_mechanics(run,track,out):
         run.step(1)
     fuse=(run.byte('run_phase')-first)&255
     assert 34<=fuse<=38,('crumble fuse',track,fuse)
+    x,width,y,_,_=main[crack]
+    depths=set()
+    staggered=False
     for _ in range(90):
         if run.byte('run_state')==RETRY:break
         run.step(1)
+        visible=set()
+        for col in range(x//8,(x+width)//8):
+            for row in range(y//8,18):
+                addr=0x9800+32*row+(col&31)
+                if run.g.memory[1,addr]&7==5 and run.g.memory[0,addr]:
+                    visible.add(row-y//8)
+        depths.update(visible)
+        staggered |= len(visible)>1
     assert run.byte('run_fail')==1
+    assert {0,1,2}<=depths and staggered,('no falling fragments on LCD',track,depths)
     print(json.dumps({'track':track,'rider_offsets':[min(offsets),max(offsets)],
                       'crumble_updates':fuse}),flush=True)
 
@@ -184,6 +218,7 @@ def run_checks(rom,out,tracks,alternate=False,mechanics=False,easy=False):
                     easy_retry(r,track);continue
                 # Miss the opening jump. Hold still on the second attempt.
                 for reason,keys in [(1,['right']),(2,[])]:
+                    touched=False
                     for _ in range(700):
                         if r.byte('run_state')==RETRY:break
                         r.step(1,*keys)

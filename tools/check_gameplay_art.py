@@ -262,7 +262,8 @@ def objects():
     from max_swatches import PALS
 
     atlas = unit("pig_data.c")
-    main = indices(atlas["pig_obj_tiles"])
+    def resident(hall):
+        return np.concatenate((indices(atlas["pig_obj_tiles"]), indices(atlas["pig_hall_tiles" if hall else "pig_boss_tiles"])))
     palettes = [
         np.asarray(
             [[0, 0, 0, 0], *[list(bytes.fromhex(c[1:])) + [255] for c in row]], dtype="uint8"
@@ -289,6 +290,7 @@ def objects():
         parts = atlas[f"pig_pose_{i}"]
         if i < 8 or not parts[0]:
             continue
+        main = resident(8 <= i < 22)
         canvas = np.zeros((32, 24), dtype="uint8")
         for x, y, slot in parts[1:].reshape(-1, 3):
             canvas[y : y + 8, x : x + 8] = main[int(slot) - OBJ_BASE]
@@ -299,6 +301,7 @@ def objects():
     motion = master("piggy/Vines and recoil")[0]
     for i in range(16):
         corridor = 9 <= i <= 12
+        main = resident(corridor)
         secondary = indices(atlas["pig_recoil_tiles" if corridor else "pig_arena_tiles"])
         offset = 4 if corridor else len(atlas["pig_cameo_tiles"]) // 16
         canvas = np.zeros((32, 32), dtype="uint8")

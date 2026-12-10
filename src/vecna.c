@@ -12,8 +12,6 @@ static uint8_t partner_y, partner_pose, partner_left, last_keys, walk, scroll, c
 static uint8_t trail_x[19], trail_y[19], trail, idle_frame, last_hint;
 static const uint8_t widths[]={160,240,240,208,240,240,208,160};
 static const uint8_t floors[]={120,117,117,114,118,117,116,120};
-static const char *const names[]={"HOLLY'S SHELTER","THE FORKED PINE","PLANK CREEK","HENRY'S SITTING ROOM",
-    "THE SIGHTING SHELF","THE BARRENS","THE CAVE FLOOR","UNDER THE SHAFT"};
 
 static uint8_t close_to(uint8_t a,uint8_t b,uint8_t radius){
     return (a>b?a-b:b-a)<=radius;
@@ -113,10 +111,21 @@ static uint8_t hint(void){
 static const char *const prompts[]={"","UP  TALK TO HOLLY","HOLLY IS WAITING","UP  WOODLAND PATH",
     "UP  RIDGE PATH","UP  ENTER HOUSE","UP  CLOCK DRAWER","UP  READ THE CASE","A PEAK IN THE PINES",
     "UP  LOOK THROUGH","WHITE LEDGE AHEAD  >","UP  ENTER CAVE","UP  INSPECT STONES","DOWN  CLIMB THROUGH"};
-static void hud(void){
+static void hud(uint8_t request){
     uint8_t h=hint();
-    if(h==last_hint)return;
-    last_hint=h;line(0,names[vecna_room]);line(1,prompts[h]);
+    static uint8_t hold;
+    if(!request && h==last_hint){
+        if(hold && !--hold){HIDE_WIN;}
+        return;
+    }
+    hold=100;
+    last_hint=h;
+    if(h==NO_HINT){HIDE_WIN;}
+    else if(h==WAIT_HOLLY || h==TRAIL_AHEAD || h==SHELF_NO_GLASS){
+        if(request)field_card(FIELD_CLUE,prompts[h],"");
+        else {HIDE_WIN;}
+    }
+    else field_card(FIELD_ACTION,prompts[h],"");
 }
 /* Holly's four-bar question leaves space around the walking and the objects.
    A low reply enters beyond the sighting shelf. The boards have their own
@@ -150,7 +159,7 @@ static void frame(uint8_t moving){
         partner_pose=H_IDLE;
         pose=(idle_frame++>>4)&3;
     }
-    hud();DISABLE_OAM_DMA;partner();draw_max(pose,vecna_x-scroll,vecna_y,scroll);
+    hud(0);DISABLE_OAM_DMA;partner();draw_max(pose,vecna_x-scroll,vecna_y,scroll);
 }
 static void repaint(void){
     journey_ready=0;
@@ -158,7 +167,7 @@ static void repaint(void){
     current_view=scenery_view();load_plate();
     set_sprite_palette(0,8,pal);font_load();vecna_load_holly();
     move_win(7,128);last_hint=255;
-    frame(0);vsync();light_plate();SHOW_BKG;SHOW_WIN;SHOW_SPRITES;
+    frame(0);vsync();light_plate();SHOW_BKG;SHOW_SPRITES;
     last_keys=joypad();journey_ready=1;
 }
 static void checkpoint(uint8_t port){
@@ -174,26 +183,24 @@ static void enter(uint8_t room,uint8_t port){
         (mind_face?vecna_x+14:vecna_x-15);
     place_partner(holly);repaint();checkpoint(port);
 }
-static void dialogue(const char *first,const char *second){
-    char row[21];
-    memset(row,' ',17);
-    uint8_t n=strlen(second);if(n>17)n=17;
-    memcpy(row,second,n);memcpy(row+17," A>",4);
-    line(0,first);line(1,row);
+static void dialogue(uint8_t role,const char *first,const char *second){
+    field_card(role,first,second);
+    uint8_t next=font_id('A');
+    set_win_tiles(19,0,1,1,&next);
     /* A or Up advances, but the button that opened this page must first lift. */
     uint8_t old=joypad(),key;
     do{vsync();key=joypad();if((key&~old)&(J_A|J_UP|J_B))break;old=key;}while(1);
     last_keys=key;last_hint=255;
 }
 static void read_case(void){
-    dialogue("ON THE LEATHER CASE:","A PEAK IN A FORK.");
-    dialogue("HOLLY: THE OLD PINE!","ACROSS THE CREEK.");
+    dialogue(FIELD_CASE,"A PEAK IN A FORK.","");
+    dialogue(FIELD_HOLLY,"THE OLD PINE!","ACROSS THE CREEK.");
 }
 static void interact(void){
     switch(hint()){
     case HOLLY:
-        dialogue("HOLLY: THE CLOCK IN","HENRY'S HOUSE...");
-        dialogue("HIS SCOPE IS INSIDE.","PAST THE CREEK.");
+        dialogue(FIELD_HOLLY,"THE CLOCK IN","HENRY'S HOUSE...");
+        dialogue(FIELD_HOLLY,"HIS SCOPE IS INSIDE.","PAST THE CREEK.");
         vecna_progress|=J_TALKED;checkpoint(JOURNEY_LEFT);place_partner(vecna_holly_x);repaint();break;
     case SHELTER_DOOR:enter(JOURNEY_WOODS,JOURNEY_LEFT);break;
     case PINE:enter(JOURNEY_SHELF,JOURNEY_LEFT);break;
@@ -205,7 +212,7 @@ static void interact(void){
         if(vecna_progress&J_SCOPE)read_case();
         break;
     case CASE:read_case();break;
-    case SHELF_NO_GLASS:dialogue("THE RIDGE IS BLURRY.","WE NEED THE SCOPE");break;
+    case SHELF_NO_GLASS:dialogue(FIELD_MAX,"THE RIDGE IS BLURRY.","WE NEED THE SCOPE");break;
     case SCOPE_VIEW:
         journey_ready=0;
         if(holly_scope(shelf_view(vecna_x)==3)){vecna_progress|=J_SIGHT;checkpoint(JOURNEY_FEATURE);}
@@ -240,7 +247,7 @@ static void bottom(void){
 }
 void vecna_draw_threshold(void) BANKED {chapter_state=12;vecna_progress=15;bottom();}
 static void descend(void){
-    vecna_x=153;scroll=camera_at(vecna_x);line(0,"");line(1,"");mind_face=0;
+    vecna_x=153;scroll=camera_at(vecna_x);HIDE_WIN;mind_face=0;
     for(uint8_t i=0;i<31;++i){
         if(i<=15)vecna_y=floors[JOURNEY_CAVE]+i;
         if(i>6){partner_pose=(i&4)?H_CLIMB_ALT:H_CLIMB;vecna_holly_x=137+(i-6)/2;partner_y=floors[JOURNEY_CAVE]+(i-6)/2;}
@@ -259,7 +266,7 @@ uint8_t vecna_play(uint8_t resume) BANKED {
     for(;;){
         uint8_t k=joypad(),e=k&~last_keys;last_keys=k;
         if(e&J_START){
-            line(0,"START  RESUME");line(1,"B  BACK TO TITLE");
+            field_card(FIELD_PAUSE,"START  RESUME","B  BACK TO TITLE");
             do{vsync();k=joypad();e=k&~last_keys;last_keys=k;}while(!(e&(J_START|J_B)));
             if(e&J_B){journey_ready=0;return VECNA_TITLE;}
             last_hint=255;continue;
@@ -267,7 +274,8 @@ uint8_t vecna_play(uint8_t resume) BANKED {
         if((e&J_DOWN)&&hint()==SHAFT){
             descend();save_track_clear(VECNA_TRACK);journey_ready=0;return VECNA_THRESHOLD;
         }
-        if(e&J_UP){interact();hud();continue;}
+        if(e&J_SELECT){hud(1);}
+        if(e&J_UP){interact();hud(0);continue;}
         uint8_t moving=0;
         if(k&(J_LEFT|J_RIGHT)){
             uint8_t right=!!(k&J_RIGHT);mind_face=!right;

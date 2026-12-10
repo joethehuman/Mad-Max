@@ -41,25 +41,28 @@ static void command(const char *key,const char *name){
     char text[21];uint8_t i=0;
     while(*key && i<20)text[i++]=*key++;
     while(*name && i<20)text[i++]=*name++;
-    text[i]=0;line(1,text);
+    text[i]=0;field_card(FIELD_ACTION,text,"");
 }
 static void hud(uint8_t at,uint8_t force){
-    if(!force && prompt_id==at)return;
-    prompt_id=at;line(0,rooms[mind_room].name);
+    static uint8_t hold;
+    if(!force && prompt_id==at){
+        if(!thought_frames && hold && !--hold){HIDE_WIN;}
+        return;
+    }
+    hold=100;
+    prompt_id=at;
     if(thought_frames){
         switch(thought){
-            case THOUGHT_GRAVE:line(0,"HE'S STILL HERE.");line(1,"I NEED A WAY OUT.");break;
-            case THOUGHT_DANCE:line(0,"THE SNOW BALL...");line(1,"LUCAS WAS HERE.");break;
-            case THOUGHT_JAM:line(0,"I CAN SEE THE STARS.");line(1,"BLEACHERS BLOCK IT.");break;
-            default:line(0,"NO HANDLE HERE.");line(1,"A PUSH BAR INSIDE.");break;
+            case THOUGHT_GRAVE:field_card(FIELD_MAX,"HE'S STILL HERE.","I NEED A WAY OUT.");break;
+            case THOUGHT_DANCE:field_card(FIELD_MAX,"THE SNOW BALL...","LUCAS WAS HERE.");break;
+            case THOUGHT_JAM:field_card(FIELD_MAX,"I CAN SEE THE STARS.","BLEACHERS BLOCK IT.");break;
+            default:field_card(FIELD_MAX,"NO HANDLE HERE.","A PUSH BAR INSIDE.");break;
         }
     }else if(at!=255){
         const MazeDoor *d=doors+at;
-        if(d->kind==MZ_BLOCKED)line(1,d->label);
+        if(d->kind==MZ_BLOCKED)field_card(FIELD_CLUE,d->label,"");
         else command(d->kind==MZ_DROP?"DOWN ":"UP ",d->label);
-    }else if(mind_room==MAZE_PARLOR && mind_x>71 && mind_x<154)line(1,"KITCHEN STAIRS BELOW");
-    else if(mind_room==MAZE_DANCE)line(1,"THE LAST DANCE");
-    else line(1,"");
+    }else {HIDE_WIN;}
 }
 static void speak(uint8_t kind){
     thought=kind;thought_frames=95;hud(nearby(),1);
@@ -88,13 +91,13 @@ static void enter(uint8_t room,uint8_t x,uint8_t fresh){
         mind_map_count=0;mind_mask=0;
         upload(r->group,r->plate);font_load();move_win(7,128);set_sprite_palette(0,8,pal);
         set_bkg_palette(7,1,hud_ink);
-        SCX_REG=room_view;hud(nearby(),1);SHOW_BKG;SHOW_WIN;DISPLAY_ON;
+        SCX_REG=room_view;hud(nearby(),1);SHOW_BKG;DISPLAY_ON;
         actor(0);SHOW_SPRITES;
     }else{hud(nearby(),1);actor(0);}
     save_room();last_keys=joypad();
 }
 static uint8_t pause_maze(void){
-    line(0,"START  RESUME");line(1,"B  BACK TO TITLE");
+    field_card(FIELD_PAUSE,"START  RESUME","B  BACK TO TITLE");
     for(;;){
         vsync();uint8_t k=joypad(),edge=k&~last_keys;last_keys=k;
         if(edge&J_B){save_room();return 1;}
@@ -151,7 +154,6 @@ void mind_play(uint8_t resume) BANKED {
             if(mind_x!=old){
                 pose=4+((++walk_phase>>2)&7);mind_y=floor_at(r,(uint8_t)mind_x);
                 room_view=camera_at(r,(uint8_t)mind_x);
-                if(mind_room==MAZE_PARLOR && (mind_x==71||mind_x==72||mind_x==153||mind_x==154))prompt_id=254;
             }
         }
         if(mind_room==MAZE_GRAVE && mind_x>=48 && !(mind_flags&OUT_OF_TRANCE)){

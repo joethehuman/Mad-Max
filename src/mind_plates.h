@@ -20,6 +20,7 @@ static inline void load_maze_plate(const MazePlate *p){
     }
     VBK_REG=1;set_bkg_tiles(0,0,p->cols,16,p->attrs);
     VBK_REG=0;set_bkg_tiles(0,0,p->cols,16,p->map);
+    VBK_REG=1;fill_bkg_rect(0,16,32,2,8);VBK_REG=0;fill_bkg_rect(0,16,32,2,208);
     set_bkg_palette(0,7,p->palette);
 }
 #endif

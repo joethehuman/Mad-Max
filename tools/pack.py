@@ -41,11 +41,11 @@ for stage in range(64):
             dusk_words.append(rgb555(channels*8))
 (GEN/'ride_dusk.inc').write_text('static '+array('ride_dusk',dusk_words,'uint16_t'))
 registry += array('tape_font_colors',[rgb555(bytes.fromhex(c)) for c in ('222537','727d87','f0b167','fce5ba')],'uint16_t')
-# Six 8x8 objects per pose, in row order. Use the copper-winged bird's ink, rust and buff.
+# Six 8x8 objects per pose, in row order. Use the swallow's ink, slate and ivory.
 bird = np.asarray(Image.open(ROOT/'art/ride/Swallow.png').convert('RGBA'))
 assert bird.shape == (16,72,4)
 indices = np.zeros(bird.shape[:2], dtype=np.uint8)
-for index, value in enumerate(('282038','d87840','e4c345'),1):
+for index, value in enumerate(('282038','384860','f0e8d8'),1):
     indices[np.all(bird[:,:,:3] == list(bytes.fromhex(value)),axis=2)] = index
 assert np.array_equal(indices != 0,bird[:,:,3] == 255)
 bits = b''.join(tilebytes(indices[y:y+8,frame*24+x:frame*24+x+8])
@@ -68,6 +68,26 @@ for c in chars:
             if row&(16>>x):cell[y*8+x+1]=3
     fonts.extend(tilebytes(cell))
 registry+=array('font',fonts)
+
+# Reversed 3x5 lettering on an eight-pixel tape tab. Four adjacent tile
+# slots are shared by all roles since only one card is visible at a time.
+small_caps=dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (
+    "25755","65656","34443","65556","74647","74644","34553","55755","72227",
+    "11152","55655","44447","57755","57555","25552","65644","25573","65655",
+    "34216","72222","55557","55552","55775","55255","55222","71247")))
+tab_data=[]
+for label in ("ACTION","CLUE","PAUSED","RETRY","MAX","HOLLY","ELEVEN","VECNA","LUCAS","CASE","GOAL","VOICE"):
+    pixels=np.zeros((8,32),dtype=np.uint8)
+    width=len(label)*4+4
+    pixels[:7,:width]=3
+    pixels[6,:width]=2
+    pixels[[0,6],0]=pixels[[0,6],width-1]=0
+    for i,char in enumerate(label):
+        for y,row in enumerate(small_caps[char],1):
+            for x in range(3):
+                if int(row)&(4>>x):pixels[y,3+4*i+x]=0
+    tab_data.append(b"".join(tilebytes(pixels[:,x:x+8]) for x in range(0,32,8)))
+(GEN/"field_tabs.inc").write_text("static "+array("tabs",b"".join(tab_data)))
 # The last four inks are also used for the live lettering on the J-card.
 MENU_SWATCHES = (
     "202838 303848 485868 80b8b0", "202838 985048 e88058 f8b868",

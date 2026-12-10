@@ -58,23 +58,19 @@ void road_bird_draw(uint16_t camera_x) BANKED {
         int16_t left=x-8+(i%3)*8;
         OAM_item_t *o=&shadow_OAM[34+i];
         o->y=active && left>-8 && left<160?top+16+(i/3)*8:0;
-        o->x=(uint8_t)(left+8);o->tile=68+frame*6+i;o->prop=6;
+        o->x=(uint8_t)(left+8);o->tile=68+frame*6+i;o->prop=3;
     }
 }
 
 uint8_t road_height(uint16_t x) BANKED { return deck_height[x-4032]; }
 
 void road_caption(uint8_t index) BANKED {
-    static const char *const lines[]={
-        "RIGHT  PUSH OFF","RELEASE TO COAST","A  OLLIE THE GAP","LEFT BRAKE / A OLLIE",
-        "","HAWKINS MIDDLE / 3PM","MAIN ST / THE HAWK","IRON SPAN / CREEK",
-        "A  OLLIE THE ROCKS","BIRD / DOWN TO TUCK","GRAVEL / POP OR ROLL","CLEAN POP / SPEED UP",
-        "START  RESUME","A  QUICK RETRY","BACK ON YOUR FEET","MAX?","BILLY'S CEMETERY",
-        "A  JUMP THE CONES","HOLD A  LONG OLLIE","THE WHEELS GO QUIET","VECNA / MAXINE.",
-        "MISSED THE LIP","LANDED TOO SHORT","DUCK THE BIRD","JUMP THE OBSTACLE",
-        "WHEELS RATTLED"
-    };
-    line(0,lines[index]);
+    static const char *const trouble[]={"MISSED THE LIP","LANDED TOO SHORT","DUCK THE BIRD","JUMP THE OBSTACLE","WHEELS RATTLED"};
+    if(index==0)field_card(FIELD_ACTION,"RIGHT  PUSH  A OLLIE","DOWN TUCK LEFT BRAKE");
+    else if(index==12)field_card(FIELD_PAUSE,"START RESUME  B EXIT","A OLLIE / DOWN TUCK");
+    else if(index==15)field_card(FIELD_VOICE,"MAX?","");
+    else if(index==20)field_card(FIELD_VECNA,"MAXINE.","");
+    else if(index>=21)field_card(FIELD_RETRY,trouble[index-21],"");
 }
 
 void road_end_captions(uint8_t mode) BANKED {
@@ -86,8 +82,6 @@ void road_end_captions(uint8_t mode) BANKED {
         for(uint8_t x=0;x<sizeof(row);x++)row[x]=font_id(captions[(mode?2:0)+y][x]);
         set_bkg_tiles(1,1+y,12,1,row);
     }
-    if(mode){
-        line(0,mode==2?"A / B  RETURN TITLE":"A / B  TRACK LIST");
-        line(1,"START  ALSO RETURNS");
-    }else {line(0,"START  INTO THE MIND");line(1,"B  TRACK LIST");}
+    if(mode)field_card(FIELD_ACTION,mode==2?"A / B  RETURN TITLE":"A / B  TRACK LIST","START  ALSO RETURNS");
+    else field_card(FIELD_ACTION,"START  INTO THE MIND","B  TRACK LIST");
 }

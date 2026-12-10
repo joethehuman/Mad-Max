@@ -24,6 +24,10 @@ extern volatile uint8_t chapter_state,shown_pose,shown_x,shown_y;
 extern uint8_t mind_face,mind_room,mind_y,mind_step;
 extern uint16_t mind_flags,mind_x,mind_mask;
 void silence(void);void chime(uint8_t);void grit(uint8_t,uint8_t);
+enum FieldRole { FIELD_ACTION, FIELD_CLUE, FIELD_PAUSE, FIELD_RETRY, FIELD_MAX,
+    FIELD_HOLLY, FIELD_ELEVEN, FIELD_VECNA, FIELD_LUCAS, FIELD_CASE, FIELD_GOAL, FIELD_VOICE };
+void field_tag(uint8_t role) BANKED;
+void field_card(uint8_t role,const char *first,const char *second) NONBANKED;
 void line(uint8_t,const char *);void font_load(void);void blanks(void);void flags(void);
 void draw_max(uint8_t,uint8_t,uint8_t,uint8_t);
 void mind_play(uint8_t resume) BANKED;

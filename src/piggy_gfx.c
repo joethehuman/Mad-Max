@@ -4,6 +4,7 @@
 #include "tape.h"
 #include <string.h>
 
+extern const uint8_t pig_hall_tiles[],pig_hall_count,pig_boss_tiles[],pig_boss_count;
 extern const uint8_t pig_obj_tiles[], pig_obj_base, pig_obj_count, pig_stand_count;
 extern const uint16_t pig_obj_colors[], pig_cameo_inks[];
 extern const uint8_t pig_cameo_tiles[],pig_cameo_count;
@@ -79,6 +80,7 @@ static void recap_map(uint8_t bank) NONBANKED {
     SWITCH_ROM(bank);
     VBK_REG=0;set_bkg_tiles(0,0,20,15,pig_release_tiles);
     VBK_REG=1;set_bkg_tiles(0,0,20,15,pig_release_attrs);VBK_REG=0;
+    VBK_REG=1;fill_bkg_rect(0,15,20,3,8);VBK_REG=0;fill_bkg_rect(0,15,20,3,208);
     SWITCH_ROM(old);
 }
 
@@ -92,6 +94,10 @@ void pig_load(void) BANKED {
     set_sprite_palette(0,8,pig_room==FIRST_RUN?pal:pig_obj_colors);
     VBK_REG=0;
     if(pig_room!=FIRST_RUN)set_sprite_data(pig_obj_base,pig_health==RECAP_NO_HEARTS?pig_stand_count:pig_obj_count,pig_obj_tiles);
+    if(pig_health!=RECAP_NO_HEARTS && pig_room!=FIRST_RUN){
+        uint8_t gym=pig_room==BALLROOM;
+        set_sprite_data(pig_obj_base+pig_obj_count,gym?pig_boss_count:pig_hall_count,gym?pig_boss_tiles:pig_hall_tiles);
+    }
     if(pig_room<=DIRECT){
         set_sprite_palette(VECNA_INK,1,pig_waffle_inks);
         VBK_REG=1;set_sprite_data(0,4,pig_waffle_tiles);
@@ -135,7 +141,7 @@ static void reveal_room(void) {
     reveal_colors(scene->room,scene->colors);
     if(pig_room==BALLROOM && pig_health!=RECAP_NO_HEARTS && !pig_door_open)
         set_bkg_palette(1,1,active_vine_inks);
-    SHOW_WIN;SHOW_SPRITES;
+    SHOW_SPRITES;
     room_covered=0;
 }
 
@@ -204,10 +210,14 @@ static void vine_tiles(void) {
 }
 
 static void window_text(void) {
-    if(pig_dirty&1)line(0,pig_lines[0]);
-    if(pig_dirty&2)line(1,pig_lines[1]);
-    if(pig_dirty&4)line(2,pig_lines[2]);
-    if(pig_room!=FIRST_RUN && pig_health!=RECAP_NO_HEARTS && ((pig_dirty&1) || last_health!=pig_health)){
+    uint8_t fight=pig_room==BALLROOM && !pig_outro;
+    if(pig_dirty){
+        if(*pig_lines[0])field_card(pig_role,pig_lines[0],pig_lines[1]);
+        else if(pig_health!=RECAP_NO_HEARTS){
+            line(0,fight?"BIND":"");move_win(7,136);SHOW_WIN;
+        }else {HIDE_WIN;}
+    }
+    if(pig_room!=FIRST_RUN && pig_health!=RECAP_NO_HEARTS && (pig_dirty || last_health!=pig_health)){
         uint8_t hearts[3];
         static const uint8_t stages[]={205,202,203,206};
         uint8_t remaining=pig_health;
@@ -218,14 +228,13 @@ static void window_text(void) {
         VBK_REG=0;set_win_tiles(17,0,3,1,hearts);
         last_health=pig_health;
     }
-    if(pig_room==BALLROOM && !pig_outro && pig_health && pig_lines[2][0]=='V' &&
-       ((pig_dirty&4) || last_boss_hp!=pig_boss_hp)){
+    if(fight && !*pig_lines[0] && pig_health && (pig_dirty || last_boss_hp!=pig_boss_hp)){
         uint8_t bars[3],remain=pig_boss_hp;
         for(uint8_t i=0;i<3;++i){
             uint8_t count=remain>3?3:remain;
             bars[i]=198+count;remain-=count;
         }
-        VBK_REG=0;set_win_tiles(6,2,3,1,bars);last_boss_hp=pig_boss_hp;
+        VBK_REG=0;set_win_tiles(5,0,3,1,bars);last_boss_hp=pig_boss_hp;
     }
     pig_dirty=0;
 }

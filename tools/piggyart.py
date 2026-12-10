@@ -161,13 +161,26 @@ def sprites():
                 idx = patterns.setdefault(key,len(patterns))
                 pose += [x,y,OBJ_BASE+idx]
         parts.append([len(pose)//3, *pose])
-    assert len(patterns)<=256-OBJ_BASE,len(patterns)
+    # The hall monsters and ballroom boss are mutually exclusive. Their cels
+    # share the same OBJ addresses after the permanent player/effects tiles.
+    ids = [set(p[3::3]) for p in parts]
+    hall = set.union(*ids[8:22])
+    arena = set.union(*ids[22:28])
+    shared = set.union(*ids[:8], *ids[28:]) | (hall & arena)
+    runs = [sorted(shared), sorted(hall - shared), sorted(arena - shared)]
+    keys = list(patterns)
+    pools = [[v for old in run for v in keys[old-OBJ_BASE]] for run in runs]
+    for i, part in enumerate(parts):
+        layout = runs[0] + runs[1 if 8<=i<22 else 2]
+        assert len(layout) <= 256 - OBJ_BASE
+        for j in range(3,len(part),3):
+            part[j] = OBJ_BASE + layout.index(part[j])
     inks=list(SPRITE_INKS)
-    inks[:4]=[('#262035','#bd806b','#ffe5c8'),('#231e2a','#936363','#ffd4aa'),
-              ('#241d30','#aa646e','#ffe1b0'),('#281a32','#b05560','#ffc1a6')]
+    inks[:4]=[('#262035','#bd806b','#ffe5c8'),('#231e2a','#ae717f','#ffd4c6'),
+              ('#241d30','#a27e87','#f9d6c6'),('#281a32','#a34349','#f49b80')]
     inks[0]=tuple('#'+c for c in ELEVEN_SKIN)
     inks[7]=tuple('#'+c for c in ELEVEN_CLOTH)
-    return [v for pattern in patterns for v in pattern],parts,[bgr(c) for p in inks for c in
+    return pools,parts,[bgr(c) for p in inks for c in
               [(0,0,0),*[tuple(bytes.fromhex(v[1:])) for v in p]]]
 
 
@@ -211,16 +224,18 @@ def main():
     content+='const uint8_t *const pig_cameos[]={'+','.join(f'pig_cameo_{i}' for i in range(len(poses)))+'};\n'
     content+=data('pig_cameo_inks',[v for pal in cameo.COLORS for v in [0,*[bgr(bytes.fromhex(c)) for c in pal]]],'uint16_t')
     tiles,parts,colors=sprites()
-    content+=motion.objects(motion.cels(ART,SPRITE_INKS),tile,data,len(native)//16,tiles,OBJ_BASE)
+    content+=motion.objects(motion.cels(ART,SPRITE_INKS),tile,data,len(native)//16,[tiles[0]+tiles[2],tiles[0]+tiles[1]],OBJ_BASE)
     cameo.check_release(poses,parts[0])
     standing=len(set(parts[0][3::3]))
     content+=f'const uint8_t pig_obj_base={OBJ_BASE};\n'
     content+=f'const uint8_t pig_stand_count={standing};\n'
-    content += data('pig_obj_colors',colors,'uint16_t') + data('pig_obj_tiles',tiles)
+    content += data('pig_obj_colors',colors,'uint16_t') + data('pig_obj_tiles',tiles[0])
+    for name,raw in zip(('hall','boss'),tiles[1:]):
+        content+=data('pig_'+name+'_tiles',raw)+f'const uint8_t pig_{name}_count={len(raw)//16};\n'
     for i,p in enumerate(parts):
         content += data(f'pig_pose_{i}',p)
     content += 'const uint8_t *const pig_parts[]={'+','.join(f'pig_pose_{i}' for i in range(len(parts)))+'};\n'
-    content += f'const uint8_t pig_obj_count={len(tiles)//16};\n'
+    content += f'const uint8_t pig_obj_count={len(tiles[0])//16};\n'
     (GEN/'pig_data.c').write_text(content)
     (GEN/'pig_widths.c').write_text('#include "game.h"\n'+data('pig_widths',[r[2] for r in ROOMS],'uint16_t'))
 

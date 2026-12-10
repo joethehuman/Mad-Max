@@ -48,7 +48,8 @@ typedef struct {
 } PigScene;
 extern const PigScene pig_scenes[];
 extern const uint16_t pig_widths[];
-extern char pig_lines[3][21];
+extern char pig_lines[2][21];
+extern uint8_t pig_role;
 extern uint8_t pig_dirty;
 
 /* Story clock (frames since release), shared by gameplay and an independently

@@ -348,18 +348,8 @@ static void tip(uint8_t index){
     if(index!=last_tip){road_caption(index);last_tip=index;}
 }
 static void cues(void){
-    if(world_x<88){tip(0);return;}
-    if(rough_time){tip(ROUGH_LANDING);return;}
-    if(mark<MARK_COUNT && world_x+105>=marks[mark].x){
-        const Mark *m=&marks[mark];
-        if(m->kind==ROUGH){tip(10);return;}
-        if(m->kind==RUBBLE){tip(8);return;}
-        if(m->kind==BIRD){tip(9);return;}
-        if(m->kind==CONES){tip(17);return;}
-        if(m->kind==GAP){tip(m->width>32?18:2);return;}
-    }
-    if(world_x>=5968)tip(16);
-    else tip(5+district());
+    if(world_x<72 && phase<85 && last_tip!=4){tip(0);return;}
+    if(last_tip!=4){HIDE_WIN;last_tip=4;}
 }
 static uint8_t ride_palette(void){
     return world_x>>7;
@@ -382,7 +372,7 @@ static void begin_ride(void){
 #include "contact.inc"
     };
     VBK_REG=0;set_sprite_data(64,4,contact);
-    font_load();cues();move_win(7,136);SHOW_WIN;SHOW_BKG;SHOW_SPRITES;
+    font_load();VBK_REG=1;fill_bkg_rect(0,17,32,1,8);VBK_REG=0;fill_bkg_rect(0,17,32,1,208);cues();SHOW_BKG;SHOW_SPRITES;
     SCX_REG=(uint8_t)camera;chapter_state=RIDE;DISPLAY_ON;draw_max(COAST,world_x-camera,pavement(),(uint8_t)camera);if(pending_tracks[active_slot]==1){chapter_state=TRANCE;timer=0;silence();tip(15);}
     else chime(8);
     last=joypad();
@@ -390,11 +380,11 @@ static void begin_ride(void){
 static void crash(uint8_t reason){
     chapter_state=CRASH;timer=0;speed=z=air=jump_buffer=0;height=lift=0;
     grit(0x64,0xa2);tip(reason);
-    line(1,ride_anchor==24?"RETRY AT THE BRIDGE":ride_anchor==11?"RETRY AT THE HAWK":"RETRY AT SCHOOL");
-    move_win(7,128);
+    line(2,ride_anchor==24?"RETRY AT THE BRIDGE":ride_anchor==11?"RETRY AT THE HAWK":"RETRY AT SCHOOL");
+    move_win(7,120);
 }
 static void ride(uint8_t j,uint8_t hit){
-    if(hit&J_START){chapter_state=PAUSED;tip(12);line(1,ride_replay?"B  BACK TO TITLE":"B TITLE / KEEP SAVE");move_win(7,128);silence();return;}
+    if(hit&J_START){chapter_state=PAUSED;tip(12);silence();return;}
     uint16_t before=world_x;
     ++phase;
     if(rough_time)--rough_time;
@@ -471,7 +461,7 @@ static uint8_t pose(uint8_t j){
 }
 static void end_card(void){
     road_end_captions(ride_replay ? (dev_mode?2:1) : 0);
-    move_win(7,128);SHOW_WIN;chapter_state=END;
+    chapter_state=END;
 }
 void main(void){
     uint8_t menu_page=MAIN_MENU;
@@ -500,7 +490,7 @@ void main(void){
             draw_max(p,84,128,0);if(timer==32)chime(2);if(timer==123){end_card();save_seen(1);}continue;
         }
         if(chapter_state==PAUSED){
-            if(hit&J_START){chapter_state=RIDE;move_win(7,136);cues();}
+            if(hit&J_START){chapter_state=RIDE;last_tip=255;cues();}
             else if(hit&J_B){chapter_state=TITLE;menu_page=MAIN_MENU;}
             vsync();continue;
         }
