@@ -231,16 +231,18 @@ static void hear_the_tape(void) {
     }
 }
 
+extern const struct { uint16_t bedside, press, shaft, flare; } story_tape_marks;
+
 void tape_picture_audio(uint16_t tick) BANKED {
     tape_elapsed = tick;
     if (!tick) { tape_shot = 1; silence(); }
     if (tick == 50) grit(0x56, 0x61);
-    if (tick == MINE_END) tape_shot = 2;
-    if (tick == MINE_END + BUTTON_DOWN) { tape_music_begin(); grit(0x24, 0xb1); }
-    if (tick == MINE_END + BED_END) tape_shot = 3;
-    if (tick >= MINE_END + BED_END + PART_FIRST) tape_music_tick(TAPE_MUSIC_OPENING);
-    else if (tick >= MINE_END + BED_END) tape_music_tick(TAPE_MUSIC_ROCK);
-    else if (tick >= MINE_END + BUTTON_DOWN + 5) tape_music_tick(TAPE_MUSIC_ROOM);
+    if (tick == story_tape_marks.bedside) tape_shot = 2;
+    if (tick == story_tape_marks.press) { tape_music_begin(); grit(0x24, 0xb1); }
+    if (tick == story_tape_marks.shaft) tape_shot = 3;
+    if (tick >= story_tape_marks.flare) tape_music_tick(TAPE_MUSIC_OPENING);
+    else if (tick >= story_tape_marks.shaft) tape_music_tick(TAPE_MUSIC_ROCK);
+    else if (tick >= story_tape_marks.press + 5) tape_music_tick(TAPE_MUSIC_ROOM);
 }
 
 void tape_handoff(void) BANKED {

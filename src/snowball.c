@@ -103,21 +103,11 @@ static void film_audio(uint16_t tick) {
    impact on their new illustrated cues. The chapter card owns the final chime. */
 void snowball_picture_audio(uint16_t tick) BANKED {
     static const struct {uint16_t at; uint8_t original;} cues[] = {
-        {0, 0},
-        {24, 19},
-        {43, 34},
-        {53, 42},
-        {77, 53},
-        {107, 67},
-        {116, 71},
-        {157, 92},
-        {158, 93},
-        {168, 102},
-        {178, 111},
-        {209, 128},
-        {258, 151},
-        {358, 169},
-        {364, 174},
+        {0, 0}, {28, 19}, {64, 34},
+        {112, LIGHTS_OUT}, {121, 53}, {135, LIGHTS_OUT + 25},
+        {143, 71}, {150, 92}, {151, LIGHTS_OUT + 51},
+        {160, LIGHTS_OUT + 60}, {184, 111}, {264, 128},
+        {374, CAST}, {422, IMPACT}, {450, 174}
     };
     static uint8_t next;
     if (!tick) next = 0;

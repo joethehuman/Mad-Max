@@ -12,6 +12,20 @@ PALETTES_SIZE = 4640
 LUT = np.array([(c << 3) | (c >> 2) for c in range(32)], dtype=np.int32)
 
 
+def scanline_groups():
+    """Map each scanline and tile palette attribute to its slot in the palette stream."""
+    groups = np.empty((144, 8), dtype=np.int32)
+    registers = np.arange(8)
+    for y in range(144):
+        groups[y] = registers
+        start = (y % 2) * 4
+        registers[start:start + 4] = np.arange(8 + y * 4, 12 + y * 4)
+    return groups
+
+
+SCANLINE_GROUPS = scanline_groups()
+
+
 def read_image_data(prefix):
     patterns = prefix.with_suffix(".til").read_bytes()
     stream = prefix.with_suffix(".pal").read_bytes()
@@ -48,15 +62,22 @@ def decode(bank):
 
     # The first line uses the seeded 8 palettes. Each subsequent HBlank replaces
     # the four registers whose colors survived the previous scanline.
-    groups = np.empty((144, 160), dtype=np.int32)
-    registers = np.arange(8)
-    for y, row in enumerate(hardware_palettes):
-        groups[y] = registers[row]
-        start = (y % 2) * 4
-        registers[start:start + 4] = np.arange(8 + y*4, 12 + y*4)
+    groups = SCANLINE_GROUPS[np.arange(144)[:, None], hardware_palettes]
     words = np.frombuffer(bank[PALETTES_OFFSET:], "<u2")
     colors = np.stack([(words >> shift) & 31 for shift in (0, 5, 10)], axis=-1)
     return groups, indices, LUT[colors].reshape(-1, 4, 3)
+
+
+def write_tiles(bank, indices):
+    tiles = indices.reshape(18, 8, 20, 8).transpose(0, 2, 1, 3)
+    planes = [np.packbits((tiles >> bit) & 1, axis=-1)[..., 0] for bit in (0, 1)]
+    bank[:TILES_SIZE] = np.stack(planes, axis=-1).tobytes()
+
+
+def write_palettes(bank, palettes):
+    colors = palettes >> 3
+    words = colors[..., 0] | (colors[..., 1] << 5) | (colors[..., 2] << 10)
+    bank[PALETTES_OFFSET:] = words.astype("<u2").tobytes()
 
 
 def refine(bank, source):
@@ -77,12 +98,8 @@ def refine(bank, source):
         errors = ((palettes[flat_groups].astype(np.int32) - pixels[:, None, :])**2).sum(axis=2)
         indices = errors.argmin(axis=1).reshape(144, 160)
 
-    tiles = indices.reshape(18, 8, 20, 8).transpose(0, 2, 1, 3)
-    planes = [np.packbits((tiles >> bit) & 1, axis=-1)[..., 0] for bit in (0, 1)]
-    bank[:TILES_SIZE] = np.stack(planes, axis=-1).tobytes()
-    colors = palettes >> 3
-    words = colors[..., 0] | (colors[..., 1] << 5) | (colors[..., 2] << 10)
-    bank[PALETTES_OFFSET:] = words.astype("<u2").tobytes()
+    write_tiles(bank, indices)
+    write_palettes(bank, palettes)
     # Re-decode the final bank bytes; the validation image must represent the cartridge.
     groups, final_indices, palette = decode(bank)
     return bytes(bank), palette[groups, final_indices].astype(np.uint8)

@@ -1,0 +1,2499 @@
+{
+  "source": "cutscenes_v3_smooth (3).mp4",
+  "source_sha256": "2a6faa4da3db075bd36da71ed9352bc0637097341a825e7813e228cf6d07b5ce",
+  "source_fps": 60,
+  "width": 160,
+  "height": 144,
+  "atlas": "rgb.png",
+  "atlas_columns": 8,
+  "duration_ms": 14450,
+  "shots": [
+    {
+      "shot": "landing",
+      "start_ms": 0,
+      "duration_ms": 2380,
+      "start_cel": 0,
+      "source_field_range": [
+        3855,
+        4056
+      ],
+      "action": "Max leaps for the lit cliff, lands hard, and looks up."
+    },
+    {
+      "shot": "turn",
+      "start_ms": 2380,
+      "duration_ms": 360,
+      "start_cel": 62,
+      "source_field_range": [
+        4078,
+        4360
+      ],
+      "action": "Max turns toward movement at the edge of the opening."
+    },
+    {
+      "shot": "snare",
+      "start_ms": 2740,
+      "duration_ms": 6120,
+      "start_cel": 68,
+      "source_field_range": [
+        4080,
+        4554
+      ],
+      "action": "The antagonist emerges and sends a root around Max\u2019s ankles. Her feet lift and she reaches for the coil."
+    },
+    {
+      "shot": "grip",
+      "start_ms": 8860,
+      "duration_ms": 1640,
+      "start_cel": 230,
+      "source_field_range": [
+        4570,
+        4704
+      ],
+      "action": "Her fingers cling to the hot cliff, stretch, and lose purchase."
+    },
+    {
+      "shot": "cold-stone",
+      "start_ms": 10500,
+      "duration_ms": 700,
+      "start_cel": 277,
+      "source_field_range": [
+        4820,
+        4934
+      ],
+      "action": "Match cut from the slipping fingers to her hand stirring on cold cave stone."
+    },
+    {
+      "shot": "wake",
+      "start_ms": 11200,
+      "duration_ms": 3250,
+      "start_cel": 294,
+      "source_field_range": [
+        4935,
+        5262
+      ],
+      "action": "Max opens her eyes, pushes up on one elbow, sits, and turns to Holly. The child looks back."
+    }
+  ],
+  "mandatory_poses": [
+    {
+      "name": "airborne at opening",
+      "cel": 0,
+      "ms": 0
+    },
+    {
+      "name": "feet strike the ledge",
+      "cel": 20,
+      "ms": 770
+    },
+    {
+      "name": "steadies on the threshold",
+      "cel": 48,
+      "ms": 1930
+    },
+    {
+      "name": "turns toward the threat",
+      "cel": 65,
+      "ms": 2550
+    },
+    {
+      "name": "antagonist stands opposite",
+      "cel": 93,
+      "ms": 3810
+    },
+    {
+      "name": "branchlike hand commands the root",
+      "cel": 128,
+      "ms": 5040
+    },
+    {
+      "name": "root binds both ankles",
+      "cel": 156,
+      "ms": 6040
+    },
+    {
+      "name": "shoes leave the rock",
+      "cel": 188,
+      "ms": 7310
+    },
+    {
+      "name": "both hands reach the root",
+      "cel": 222,
+      "ms": 8610
+    },
+    {
+      "name": "fingers dig into cliff",
+      "cel": 230,
+      "ms": 8860
+    },
+    {
+      "name": "fingers lose purchase",
+      "cel": 268,
+      "ms": 10230
+    },
+    {
+      "name": "hand on cold stone",
+      "cel": 277,
+      "ms": 10500
+    },
+    {
+      "name": "fingers stir",
+      "cel": 291,
+      "ms": 11100
+    },
+    {
+      "name": "Holly keeps watch",
+      "cel": 294,
+      "ms": 11200
+    },
+    {
+      "name": "eyes open",
+      "cel": 300,
+      "ms": 11500
+    },
+    {
+      "name": "propped on elbow",
+      "cel": 323,
+      "ms": 12470
+    },
+    {
+      "name": "sits up",
+      "cel": 339,
+      "ms": 13100
+    },
+    {
+      "name": "they meet eyes",
+      "cel": 364,
+      "ms": 13930
+    }
+  ],
+  "frames": [
+    {
+      "start_ms": 0,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3855.0
+    },
+    {
+      "start_ms": 30,
+      "hold_ms": 70,
+      "shot": "landing",
+      "field": 3856.5
+    },
+    {
+      "start_ms": 100,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3860.0
+    },
+    {
+      "start_ms": 130,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3861.5
+    },
+    {
+      "start_ms": 170,
+      "hold_ms": 60,
+      "shot": "landing",
+      "field": 3864.109
+    },
+    {
+      "start_ms": 230,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3868.328
+    },
+    {
+      "start_ms": 270,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3871.141
+    },
+    {
+      "start_ms": 300,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3873.25
+    },
+    {
+      "start_ms": 330,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3875.359
+    },
+    {
+      "start_ms": 370,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3878.172
+    },
+    {
+      "start_ms": 400,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3880.281
+    },
+    {
+      "start_ms": 430,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3882.391
+    },
+    {
+      "start_ms": 470,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3885.203
+    },
+    {
+      "start_ms": 500,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3887.312
+    },
+    {
+      "start_ms": 530,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3889.422
+    },
+    {
+      "start_ms": 570,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3892.234
+    },
+    {
+      "start_ms": 600,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3894.344
+    },
+    {
+      "start_ms": 630,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3896.453
+    },
+    {
+      "start_ms": 670,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3899.266
+    },
+    {
+      "start_ms": 700,
+      "hold_ms": 70,
+      "shot": "landing",
+      "field": 3901.375
+    },
+    {
+      "start_ms": 770,
+      "hold_ms": 60,
+      "shot": "landing",
+      "field": 3906.297
+    },
+    {
+      "start_ms": 830,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3910.205
+    },
+    {
+      "start_ms": 870,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3912.769
+    },
+    {
+      "start_ms": 900,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3914.692
+    },
+    {
+      "start_ms": 930,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3916.615
+    },
+    {
+      "start_ms": 970,
+      "hold_ms": 60,
+      "shot": "landing",
+      "field": 3919.179
+    },
+    {
+      "start_ms": 1030,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3923.026
+    },
+    {
+      "start_ms": 1070,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3925.59
+    },
+    {
+      "start_ms": 1100,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3927.513
+    },
+    {
+      "start_ms": 1130,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3929.436
+    },
+    {
+      "start_ms": 1170,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3932.0
+    },
+    {
+      "start_ms": 1200,
+      "hold_ms": 70,
+      "shot": "landing",
+      "field": 3933.8
+    },
+    {
+      "start_ms": 1270,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3938.0
+    },
+    {
+      "start_ms": 1300,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3939.8
+    },
+    {
+      "start_ms": 1330,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3941.6
+    },
+    {
+      "start_ms": 1370,
+      "hold_ms": 60,
+      "shot": "landing",
+      "field": 3944.0
+    },
+    {
+      "start_ms": 1430,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3947.6
+    },
+    {
+      "start_ms": 1470,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3950.0
+    },
+    {
+      "start_ms": 1500,
+      "hold_ms": 70,
+      "shot": "landing",
+      "field": 3951.8
+    },
+    {
+      "start_ms": 1570,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3956.0
+    },
+    {
+      "start_ms": 1600,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3957.8
+    },
+    {
+      "start_ms": 1630,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3959.6
+    },
+    {
+      "start_ms": 1670,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3962.0
+    },
+    {
+      "start_ms": 1700,
+      "hold_ms": 70,
+      "shot": "landing",
+      "field": 3963.8
+    },
+    {
+      "start_ms": 1770,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3968.0
+    },
+    {
+      "start_ms": 1800,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3969.8
+    },
+    {
+      "start_ms": 1830,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3971.6
+    },
+    {
+      "start_ms": 1870,
+      "hold_ms": 60,
+      "shot": "landing",
+      "field": 3974.0
+    },
+    {
+      "start_ms": 1930,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3978.154
+    },
+    {
+      "start_ms": 1970,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3982.769
+    },
+    {
+      "start_ms": 2000,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3986.231
+    },
+    {
+      "start_ms": 2030,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 3989.692
+    },
+    {
+      "start_ms": 2070,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3994.308
+    },
+    {
+      "start_ms": 2100,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 3997.769
+    },
+    {
+      "start_ms": 2130,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 4001.231
+    },
+    {
+      "start_ms": 2170,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 4005.846
+    },
+    {
+      "start_ms": 2200,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 4011.9
+    },
+    {
+      "start_ms": 2230,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 4019.25
+    },
+    {
+      "start_ms": 2270,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 4029.05
+    },
+    {
+      "start_ms": 2300,
+      "hold_ms": 30,
+      "shot": "landing",
+      "field": 4036.4
+    },
+    {
+      "start_ms": 2330,
+      "hold_ms": 40,
+      "shot": "landing",
+      "field": 4043.75
+    },
+    {
+      "start_ms": 2370,
+      "hold_ms": 10,
+      "shot": "landing",
+      "field": 4053.55
+    },
+    {
+      "start_ms": 2380,
+      "hold_ms": 70,
+      "shot": "turn",
+      "V3_head_angles": [
+        4078,
+        4360,
+        4257,
+        4216,
+        4204,
+        4188
+      ]
+    },
+    {
+      "start_ms": 2450,
+      "hold_ms": 60,
+      "shot": "turn",
+      "V3_head_angles": [
+        4078,
+        4360,
+        4257,
+        4216,
+        4204,
+        4188
+      ]
+    },
+    {
+      "start_ms": 2510,
+      "hold_ms": 40,
+      "shot": "turn",
+      "V3_head_angles": [
+        4078,
+        4360,
+        4257,
+        4216,
+        4204,
+        4188
+      ]
+    },
+    {
+      "start_ms": 2550,
+      "hold_ms": 100,
+      "shot": "turn",
+      "V3_head_angles": [
+        4078,
+        4360,
+        4257,
+        4216,
+        4204,
+        4188
+      ]
+    },
+    {
+      "start_ms": 2650,
+      "hold_ms": 30,
+      "shot": "turn",
+      "V3_head_angles": [
+        4078,
+        4360,
+        4257,
+        4216,
+        4204,
+        4188
+      ]
+    },
+    {
+      "start_ms": 2680,
+      "hold_ms": 60,
+      "shot": "turn",
+      "V3_head_angles": [
+        4078,
+        4360,
+        4257,
+        4216,
+        4204,
+        4188
+      ]
+    },
+    {
+      "start_ms": 2740,
+      "hold_ms": 70,
+      "shot": "snare",
+      "field": 4080.0
+    },
+    {
+      "start_ms": 2810,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4090.5
+    },
+    {
+      "start_ms": 2840,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4095.0
+    },
+    {
+      "start_ms": 2870,
+      "hold_ms": 100,
+      "shot": "snare",
+      "field": 4099.5
+    },
+    {
+      "start_ms": 2970,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4112.294
+    },
+    {
+      "start_ms": 3010,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4115.353
+    },
+    {
+      "start_ms": 3040,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4117.647
+    },
+    {
+      "start_ms": 3070,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4119.941
+    },
+    {
+      "start_ms": 3110,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4123.0
+    },
+    {
+      "start_ms": 3140,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4125.294
+    },
+    {
+      "start_ms": 3170,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4127.588
+    },
+    {
+      "start_ms": 3210,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4130.647
+    },
+    {
+      "start_ms": 3240,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4132.941
+    },
+    {
+      "start_ms": 3270,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4135.235
+    },
+    {
+      "start_ms": 3310,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4138.294
+    },
+    {
+      "start_ms": 3340,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4140.588
+    },
+    {
+      "start_ms": 3370,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4142.882
+    },
+    {
+      "start_ms": 3410,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4145.941
+    },
+    {
+      "start_ms": 3440,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4148.235
+    },
+    {
+      "start_ms": 3470,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4150.529
+    },
+    {
+      "start_ms": 3510,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4153.588
+    },
+    {
+      "start_ms": 3540,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4155.882
+    },
+    {
+      "start_ms": 3570,
+      "hold_ms": 70,
+      "shot": "snare",
+      "field": 4158.176
+    },
+    {
+      "start_ms": 3640,
+      "hold_ms": 70,
+      "shot": "snare",
+      "field": 4163.529
+    },
+    {
+      "start_ms": 3710,
+      "hold_ms": 100,
+      "shot": "snare",
+      "field": 4168.882
+    },
+    {
+      "start_ms": 3810,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4176.174
+    },
+    {
+      "start_ms": 3840,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4177.935
+    },
+    {
+      "start_ms": 3870,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4179.696
+    },
+    {
+      "start_ms": 3910,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4182.043
+    },
+    {
+      "start_ms": 3940,
+      "hold_ms": 70,
+      "shot": "snare",
+      "field": 4183.804
+    },
+    {
+      "start_ms": 4010,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4187.913
+    },
+    {
+      "start_ms": 4040,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4189.674
+    },
+    {
+      "start_ms": 4070,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4191.435
+    },
+    {
+      "start_ms": 4110,
+      "hold_ms": 60,
+      "shot": "snare",
+      "field": 4193.783
+    },
+    {
+      "start_ms": 4170,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4197.304
+    },
+    {
+      "start_ms": 4210,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4199.652
+    },
+    {
+      "start_ms": 4240,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4201.413
+    },
+    {
+      "start_ms": 4270,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4204.041
+    },
+    {
+      "start_ms": 4310,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4208.122
+    },
+    {
+      "start_ms": 4340,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4211.184
+    },
+    {
+      "start_ms": 4370,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4214.245
+    },
+    {
+      "start_ms": 4410,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4218.327
+    },
+    {
+      "start_ms": 4440,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4221.388
+    },
+    {
+      "start_ms": 4470,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4224.449
+    },
+    {
+      "start_ms": 4510,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4228.531
+    },
+    {
+      "start_ms": 4540,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4231.592
+    },
+    {
+      "start_ms": 4570,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4234.653
+    },
+    {
+      "start_ms": 4610,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4238.735
+    },
+    {
+      "start_ms": 4640,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4241.796
+    },
+    {
+      "start_ms": 4670,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4244.857
+    },
+    {
+      "start_ms": 4710,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4248.939
+    },
+    {
+      "start_ms": 4740,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4252.0
+    },
+    {
+      "start_ms": 4770,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4254.195
+    },
+    {
+      "start_ms": 4810,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4257.122
+    },
+    {
+      "start_ms": 4840,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4259.317
+    },
+    {
+      "start_ms": 4870,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4261.512
+    },
+    {
+      "start_ms": 4910,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4264.439
+    },
+    {
+      "start_ms": 4940,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4266.634
+    },
+    {
+      "start_ms": 4970,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4268.829
+    },
+    {
+      "start_ms": 5010,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4271.756
+    },
+    {
+      "start_ms": 5040,
+      "hold_ms": 70,
+      "shot": "snare",
+      "field": 4273.951
+    },
+    {
+      "start_ms": 5110,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4279.073
+    },
+    {
+      "start_ms": 5140,
+      "hold_ms": 70,
+      "shot": "snare",
+      "field": 4281.268
+    },
+    {
+      "start_ms": 5210,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4286.653
+    },
+    {
+      "start_ms": 5240,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4288.98
+    },
+    {
+      "start_ms": 5270,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4291.306
+    },
+    {
+      "start_ms": 5310,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4294.408
+    },
+    {
+      "start_ms": 5340,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4296.735
+    },
+    {
+      "start_ms": 5370,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4299.061
+    },
+    {
+      "start_ms": 5410,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4302.163
+    },
+    {
+      "start_ms": 5440,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4304.49
+    },
+    {
+      "start_ms": 5470,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4306.816
+    },
+    {
+      "start_ms": 5510,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4309.918
+    },
+    {
+      "start_ms": 5540,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4312.245
+    },
+    {
+      "start_ms": 5570,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4314.571
+    },
+    {
+      "start_ms": 5610,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4317.673
+    },
+    {
+      "start_ms": 5640,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4320.0
+    },
+    {
+      "start_ms": 5670,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4322.5
+    },
+    {
+      "start_ms": 5710,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4325.833
+    },
+    {
+      "start_ms": 5740,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4328.333
+    },
+    {
+      "start_ms": 5770,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4330.833
+    },
+    {
+      "start_ms": 5810,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4334.167
+    },
+    {
+      "start_ms": 5840,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4336.667
+    },
+    {
+      "start_ms": 5870,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4339.167
+    },
+    {
+      "start_ms": 5910,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4342.5
+    },
+    {
+      "start_ms": 5940,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4345.0
+    },
+    {
+      "start_ms": 5970,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4347.5
+    },
+    {
+      "start_ms": 6010,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4350.833
+    },
+    {
+      "start_ms": 6040,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4353.333
+    },
+    {
+      "start_ms": 6070,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4355.648
+    },
+    {
+      "start_ms": 6110,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4358.241
+    },
+    {
+      "start_ms": 6140,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4360.185
+    },
+    {
+      "start_ms": 6170,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4362.13
+    },
+    {
+      "start_ms": 6210,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4364.722
+    },
+    {
+      "start_ms": 6240,
+      "hold_ms": 70,
+      "shot": "snare",
+      "field": 4366.667
+    },
+    {
+      "start_ms": 6310,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4371.204
+    },
+    {
+      "start_ms": 6340,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4373.148
+    },
+    {
+      "start_ms": 6370,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4375.093
+    },
+    {
+      "start_ms": 6410,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4377.685
+    },
+    {
+      "start_ms": 6440,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4379.63
+    },
+    {
+      "start_ms": 6470,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4381.574
+    },
+    {
+      "start_ms": 6510,
+      "hold_ms": 60,
+      "shot": "snare",
+      "field": 4384.167
+    },
+    {
+      "start_ms": 6570,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4388.056
+    },
+    {
+      "start_ms": 6610,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4390.641
+    },
+    {
+      "start_ms": 6640,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4392.564
+    },
+    {
+      "start_ms": 6670,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4394.487
+    },
+    {
+      "start_ms": 6710,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4397.051
+    },
+    {
+      "start_ms": 6740,
+      "hold_ms": 70,
+      "shot": "snare",
+      "field": 4398.974
+    },
+    {
+      "start_ms": 6810,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4403.462
+    },
+    {
+      "start_ms": 6840,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4405.385
+    },
+    {
+      "start_ms": 6870,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4407.308
+    },
+    {
+      "start_ms": 6910,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4409.872
+    },
+    {
+      "start_ms": 6940,
+      "hold_ms": 70,
+      "shot": "snare",
+      "field": 4411.795
+    },
+    {
+      "start_ms": 7010,
+      "hold_ms": 60,
+      "shot": "snare",
+      "field": 4416.282
+    },
+    {
+      "start_ms": 7070,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4420.128
+    },
+    {
+      "start_ms": 7110,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4422.692
+    },
+    {
+      "start_ms": 7140,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4424.615
+    },
+    {
+      "start_ms": 7170,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4426.538
+    },
+    {
+      "start_ms": 7210,
+      "hold_ms": 60,
+      "shot": "snare",
+      "field": 4429.103
+    },
+    {
+      "start_ms": 7270,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4432.949
+    },
+    {
+      "start_ms": 7310,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4435.513
+    },
+    {
+      "start_ms": 7340,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4437.436
+    },
+    {
+      "start_ms": 7370,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4439.359
+    },
+    {
+      "start_ms": 7410,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4441.932
+    },
+    {
+      "start_ms": 7440,
+      "hold_ms": 70,
+      "shot": "snare",
+      "field": 4443.864
+    },
+    {
+      "start_ms": 7510,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4448.373
+    },
+    {
+      "start_ms": 7540,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4450.305
+    },
+    {
+      "start_ms": 7570,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4452.237
+    },
+    {
+      "start_ms": 7610,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4454.814
+    },
+    {
+      "start_ms": 7640,
+      "hold_ms": 70,
+      "shot": "snare",
+      "field": 4456.746
+    },
+    {
+      "start_ms": 7710,
+      "hold_ms": 60,
+      "shot": "snare",
+      "field": 4461.254
+    },
+    {
+      "start_ms": 7770,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4465.119
+    },
+    {
+      "start_ms": 7810,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4467.695
+    },
+    {
+      "start_ms": 7840,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4469.627
+    },
+    {
+      "start_ms": 7870,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4471.559
+    },
+    {
+      "start_ms": 7910,
+      "hold_ms": 60,
+      "shot": "snare",
+      "field": 4474.136
+    },
+    {
+      "start_ms": 7970,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4478.0
+    },
+    {
+      "start_ms": 8010,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4480.792
+    },
+    {
+      "start_ms": 8040,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4482.887
+    },
+    {
+      "start_ms": 8070,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4484.981
+    },
+    {
+      "start_ms": 8110,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4487.774
+    },
+    {
+      "start_ms": 8140,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4489.868
+    },
+    {
+      "start_ms": 8170,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4491.962
+    },
+    {
+      "start_ms": 8210,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4494.755
+    },
+    {
+      "start_ms": 8240,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4496.849
+    },
+    {
+      "start_ms": 8270,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4498.943
+    },
+    {
+      "start_ms": 8310,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4501.736
+    },
+    {
+      "start_ms": 8340,
+      "hold_ms": 70,
+      "shot": "snare",
+      "field": 4503.83
+    },
+    {
+      "start_ms": 8410,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4508.717
+    },
+    {
+      "start_ms": 8440,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4510.811
+    },
+    {
+      "start_ms": 8470,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4512.906
+    },
+    {
+      "start_ms": 8510,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4516.083
+    },
+    {
+      "start_ms": 8540,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4519.333
+    },
+    {
+      "start_ms": 8570,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4522.583
+    },
+    {
+      "start_ms": 8610,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4526.917
+    },
+    {
+      "start_ms": 8640,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4530.167
+    },
+    {
+      "start_ms": 8670,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4533.417
+    },
+    {
+      "start_ms": 8710,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4537.75
+    },
+    {
+      "start_ms": 8740,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4541.0
+    },
+    {
+      "start_ms": 8770,
+      "hold_ms": 40,
+      "shot": "snare",
+      "field": 4544.25
+    },
+    {
+      "start_ms": 8810,
+      "hold_ms": 30,
+      "shot": "snare",
+      "field": 4548.583
+    },
+    {
+      "start_ms": 8840,
+      "hold_ms": 20,
+      "shot": "snare",
+      "field": 4551.833
+    },
+    {
+      "start_ms": 8860,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4570.0
+    },
+    {
+      "start_ms": 8890,
+      "hold_ms": 40,
+      "shot": "grip",
+      "field": 4573.48
+    },
+    {
+      "start_ms": 8930,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4578.12
+    },
+    {
+      "start_ms": 8960,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4581.6
+    },
+    {
+      "start_ms": 8990,
+      "hold_ms": 40,
+      "shot": "grip",
+      "field": 4585.08
+    },
+    {
+      "start_ms": 9030,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4589.72
+    },
+    {
+      "start_ms": 9060,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4593.2
+    },
+    {
+      "start_ms": 9090,
+      "hold_ms": 40,
+      "shot": "grip",
+      "field": 4596.68
+    },
+    {
+      "start_ms": 9130,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4601.2
+    },
+    {
+      "start_ms": 9160,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4604.5
+    },
+    {
+      "start_ms": 9190,
+      "hold_ms": 40,
+      "shot": "grip",
+      "field": 4607.8
+    },
+    {
+      "start_ms": 9230,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4612.2
+    },
+    {
+      "start_ms": 9260,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4615.5
+    },
+    {
+      "start_ms": 9290,
+      "hold_ms": 40,
+      "shot": "grip",
+      "field": 4618.8
+    },
+    {
+      "start_ms": 9330,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4622.379
+    },
+    {
+      "start_ms": 9360,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4624.448
+    },
+    {
+      "start_ms": 9390,
+      "hold_ms": 40,
+      "shot": "grip",
+      "field": 4626.517
+    },
+    {
+      "start_ms": 9430,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4629.276
+    },
+    {
+      "start_ms": 9460,
+      "hold_ms": 70,
+      "shot": "grip",
+      "field": 4631.345
+    },
+    {
+      "start_ms": 9530,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4636.172
+    },
+    {
+      "start_ms": 9560,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4638.241
+    },
+    {
+      "start_ms": 9590,
+      "hold_ms": 40,
+      "shot": "grip",
+      "field": 4640.31
+    },
+    {
+      "start_ms": 9630,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4642.875
+    },
+    {
+      "start_ms": 9660,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4644.75
+    },
+    {
+      "start_ms": 9690,
+      "hold_ms": 40,
+      "shot": "grip",
+      "field": 4646.625
+    },
+    {
+      "start_ms": 9730,
+      "hold_ms": 60,
+      "shot": "grip",
+      "field": 4649.125
+    },
+    {
+      "start_ms": 9790,
+      "hold_ms": 40,
+      "shot": "grip",
+      "field": 4652.875
+    },
+    {
+      "start_ms": 9830,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4655.375
+    },
+    {
+      "start_ms": 9860,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4657.25
+    },
+    {
+      "start_ms": 9890,
+      "hold_ms": 40,
+      "shot": "grip",
+      "field": 4659.125
+    },
+    {
+      "start_ms": 9930,
+      "hold_ms": 60,
+      "shot": "grip",
+      "field": 4661.667
+    },
+    {
+      "start_ms": 9990,
+      "hold_ms": 40,
+      "shot": "grip",
+      "field": 4665.667
+    },
+    {
+      "start_ms": 10030,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4668.333
+    },
+    {
+      "start_ms": 10060,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4670.333
+    },
+    {
+      "start_ms": 10090,
+      "hold_ms": 40,
+      "shot": "grip",
+      "field": 4672.333
+    },
+    {
+      "start_ms": 10130,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4675.0
+    },
+    {
+      "start_ms": 10160,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4677.0
+    },
+    {
+      "start_ms": 10190,
+      "hold_ms": 40,
+      "shot": "grip",
+      "field": 4679.0
+    },
+    {
+      "start_ms": 10230,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4681.821
+    },
+    {
+      "start_ms": 10260,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4684.286
+    },
+    {
+      "start_ms": 10290,
+      "hold_ms": 40,
+      "shot": "grip",
+      "field": 4686.75
+    },
+    {
+      "start_ms": 10330,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4690.036
+    },
+    {
+      "start_ms": 10360,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4692.5
+    },
+    {
+      "start_ms": 10390,
+      "hold_ms": 40,
+      "shot": "grip",
+      "field": 4694.964
+    },
+    {
+      "start_ms": 10430,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4698.25
+    },
+    {
+      "start_ms": 10460,
+      "hold_ms": 30,
+      "shot": "grip",
+      "field": 4700.714
+    },
+    {
+      "start_ms": 10490,
+      "hold_ms": 10,
+      "shot": "grip",
+      "field": 4703.179
+    },
+    {
+      "start_ms": 10500,
+      "hold_ms": 70,
+      "shot": "cold-stone",
+      "field": 4820.0
+    },
+    {
+      "start_ms": 10570,
+      "hold_ms": 130,
+      "shot": "cold-stone",
+      "field": 4840.192
+    },
+    {
+      "start_ms": 10700,
+      "hold_ms": 30,
+      "shot": "cold-stone",
+      "field": 4877.692
+    },
+    {
+      "start_ms": 10730,
+      "hold_ms": 40,
+      "shot": "cold-stone",
+      "field": 4886.346
+    },
+    {
+      "start_ms": 10770,
+      "hold_ms": 30,
+      "shot": "cold-stone",
+      "field": 4895.886
+    },
+    {
+      "start_ms": 10800,
+      "hold_ms": 30,
+      "shot": "cold-stone",
+      "field": 4898.545
+    },
+    {
+      "start_ms": 10830,
+      "hold_ms": 40,
+      "shot": "cold-stone",
+      "field": 4901.205
+    },
+    {
+      "start_ms": 10870,
+      "hold_ms": 30,
+      "shot": "cold-stone",
+      "field": 4904.75
+    },
+    {
+      "start_ms": 10900,
+      "hold_ms": 30,
+      "shot": "cold-stone",
+      "field": 4907.409
+    },
+    {
+      "start_ms": 10930,
+      "hold_ms": 40,
+      "shot": "cold-stone",
+      "field": 4910.068
+    },
+    {
+      "start_ms": 10970,
+      "hold_ms": 30,
+      "shot": "cold-stone",
+      "field": 4913.614
+    },
+    {
+      "start_ms": 11000,
+      "hold_ms": 30,
+      "shot": "cold-stone",
+      "field": 4916.273
+    },
+    {
+      "start_ms": 11030,
+      "hold_ms": 40,
+      "shot": "cold-stone",
+      "field": 4918.932
+    },
+    {
+      "start_ms": 11070,
+      "hold_ms": 30,
+      "shot": "cold-stone",
+      "field": 4922.477
+    },
+    {
+      "start_ms": 11100,
+      "hold_ms": 30,
+      "shot": "cold-stone",
+      "field": 4925.136
+    },
+    {
+      "start_ms": 11130,
+      "hold_ms": 40,
+      "shot": "cold-stone",
+      "field": 4927.795
+    },
+    {
+      "start_ms": 11170,
+      "hold_ms": 30,
+      "shot": "cold-stone",
+      "field": 4931.341
+    },
+    {
+      "start_ms": 11200,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 4935.0
+    },
+    {
+      "start_ms": 11230,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 4938.2
+    },
+    {
+      "start_ms": 11270,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 4942.467
+    },
+    {
+      "start_ms": 11300,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 4945.667
+    },
+    {
+      "start_ms": 11330,
+      "hold_ms": 70,
+      "shot": "wake",
+      "field": 4948.867
+    },
+    {
+      "start_ms": 11400,
+      "hold_ms": 100,
+      "shot": "wake",
+      "field": 4956.333
+    },
+    {
+      "start_ms": 11500,
+      "hold_ms": 70,
+      "shot": "wake",
+      "field": 4967.0
+    },
+    {
+      "start_ms": 11570,
+      "hold_ms": 100,
+      "shot": "wake",
+      "field": 4981.636
+    },
+    {
+      "start_ms": 11670,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5002.545
+    },
+    {
+      "start_ms": 11700,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5008.818
+    },
+    {
+      "start_ms": 11730,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5013.625
+    },
+    {
+      "start_ms": 11770,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5016.125
+    },
+    {
+      "start_ms": 11800,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5018.0
+    },
+    {
+      "start_ms": 11830,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5019.875
+    },
+    {
+      "start_ms": 11870,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5022.375
+    },
+    {
+      "start_ms": 11900,
+      "hold_ms": 70,
+      "shot": "wake",
+      "field": 5024.25
+    },
+    {
+      "start_ms": 11970,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5028.625
+    },
+    {
+      "start_ms": 12000,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5030.5
+    },
+    {
+      "start_ms": 12030,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5032.375
+    },
+    {
+      "start_ms": 12070,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5034.875
+    },
+    {
+      "start_ms": 12100,
+      "hold_ms": 70,
+      "shot": "wake",
+      "field": 5036.75
+    },
+    {
+      "start_ms": 12170,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5041.125
+    },
+    {
+      "start_ms": 12200,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5043.0
+    },
+    {
+      "start_ms": 12230,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5044.875
+    },
+    {
+      "start_ms": 12270,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5047.375
+    },
+    {
+      "start_ms": 12300,
+      "hold_ms": 70,
+      "shot": "wake",
+      "field": 5049.25
+    },
+    {
+      "start_ms": 12370,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5053.625
+    },
+    {
+      "start_ms": 12400,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5055.5
+    },
+    {
+      "start_ms": 12430,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5057.375
+    },
+    {
+      "start_ms": 12470,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5059.875
+    },
+    {
+      "start_ms": 12500,
+      "hold_ms": 70,
+      "shot": "wake",
+      "field": 5061.75
+    },
+    {
+      "start_ms": 12570,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5066.125
+    },
+    {
+      "start_ms": 12600,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5068.0
+    },
+    {
+      "start_ms": 12630,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5069.875
+    },
+    {
+      "start_ms": 12670,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5072.375
+    },
+    {
+      "start_ms": 12700,
+      "hold_ms": 70,
+      "shot": "wake",
+      "field": 5074.25
+    },
+    {
+      "start_ms": 12770,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5078.625
+    },
+    {
+      "start_ms": 12800,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5080.5
+    },
+    {
+      "start_ms": 12830,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5082.375
+    },
+    {
+      "start_ms": 12870,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5084.875
+    },
+    {
+      "start_ms": 12900,
+      "hold_ms": 70,
+      "shot": "wake",
+      "field": 5086.75
+    },
+    {
+      "start_ms": 12970,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5091.125
+    },
+    {
+      "start_ms": 13000,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5093.0
+    },
+    {
+      "start_ms": 13030,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5094.875
+    },
+    {
+      "start_ms": 13070,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5097.375
+    },
+    {
+      "start_ms": 13100,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5100.643
+    },
+    {
+      "start_ms": 13130,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5104.607
+    },
+    {
+      "start_ms": 13170,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5109.893
+    },
+    {
+      "start_ms": 13200,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5113.857
+    },
+    {
+      "start_ms": 13230,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5117.821
+    },
+    {
+      "start_ms": 13270,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5123.107
+    },
+    {
+      "start_ms": 13300,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5127.071
+    },
+    {
+      "start_ms": 13330,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5131.036
+    },
+    {
+      "start_ms": 13370,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5137.042
+    },
+    {
+      "start_ms": 13400,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5143.167
+    },
+    {
+      "start_ms": 13430,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5149.292
+    },
+    {
+      "start_ms": 13470,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5157.458
+    },
+    {
+      "start_ms": 13500,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5163.583
+    },
+    {
+      "start_ms": 13530,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5169.708
+    },
+    {
+      "start_ms": 13570,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5177.875
+    },
+    {
+      "start_ms": 13600,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5184.0
+    },
+    {
+      "start_ms": 13630,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5186.595
+    },
+    {
+      "start_ms": 13670,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5190.054
+    },
+    {
+      "start_ms": 13700,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5192.649
+    },
+    {
+      "start_ms": 13730,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5195.243
+    },
+    {
+      "start_ms": 13770,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5198.703
+    },
+    {
+      "start_ms": 13800,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5201.297
+    },
+    {
+      "start_ms": 13830,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5203.892
+    },
+    {
+      "start_ms": 13870,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5207.351
+    },
+    {
+      "start_ms": 13900,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5209.946
+    },
+    {
+      "start_ms": 13930,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5212.541
+    },
+    {
+      "start_ms": 13970,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5216.0
+    },
+    {
+      "start_ms": 14000,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5218.875
+    },
+    {
+      "start_ms": 14030,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5221.75
+    },
+    {
+      "start_ms": 14070,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5225.583
+    },
+    {
+      "start_ms": 14100,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5228.458
+    },
+    {
+      "start_ms": 14130,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5231.333
+    },
+    {
+      "start_ms": 14170,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5235.167
+    },
+    {
+      "start_ms": 14200,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5238.042
+    },
+    {
+      "start_ms": 14230,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5240.917
+    },
+    {
+      "start_ms": 14270,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5244.75
+    },
+    {
+      "start_ms": 14300,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5247.625
+    },
+    {
+      "start_ms": 14330,
+      "hold_ms": 40,
+      "shot": "wake",
+      "field": 5250.5
+    },
+    {
+      "start_ms": 14370,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5254.333
+    },
+    {
+      "start_ms": 14400,
+      "hold_ms": 30,
+      "shot": "wake",
+      "field": 5257.208
+    },
+    {
+      "start_ms": 14430,
+      "hold_ms": 20,
+      "shot": "wake",
+      "field": 5260.083
+    }
+  ],
+  "motion_edits": [
+    "Used V3 head angles in reverse order to replace the cliff pose snap. The antagonist resolves out of the shadow with his feet planted.",
+    "Removed the clipped top strip of sleeve and shortened the interval between the warm and cool hands.",
+    "Retained the elbow plant, weight transfer, upright pose and responding child from the V3 cave shot."
+  ]
+}

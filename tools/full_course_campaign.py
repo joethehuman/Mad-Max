@@ -41,6 +41,8 @@ def campaign(rom,out,run_factory=Run):
             chapter(3)
             # Let the skippable arrival finish before the combat controller presses A.
             wait(r,lambda:r.byte('story_active')==7)
+            for _ in range(2):
+                wait(r,lambda:r.byte('story_holding'));r.press('a')
             wait(r,lambda:r.byte('story_active')==0)
             driver=combat_controller().attach(r.g,syms,r.held)
             for _ in range(13000):
@@ -48,7 +50,10 @@ def campaign(rom,out,run_factory=Run):
                 if (r.byte('pig_wave')==4 and r.byte('pig_encounter_live') and not (out/'school-fight.png').exists()
                     and any(hp and action==1 and 8<ax-r.word('pig_camera')<145 for ax,hp,kind,action,timer,left,flash in driver.actors())):
                     snap('school-fight')
-                driver.held=r.held;r.step(1,*driver.buttons())
+                if r.byte('story_holding'):
+                    r.press('a')
+                else:
+                    driver.held=r.held;r.step(1,*driver.buttons())
             chapter(4)
             wait(r,lambda:r.byte('run_state')==CHASING)
             report['first_run']=drive(r,False,capture=out)

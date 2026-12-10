@@ -77,18 +77,18 @@ void cave_picture_audio(uint16_t tick) BANKED {
        approach, ankle catch, closing light, cold stone and awakening. */
     switch (tick) {
     case 0: capture_audio(0); break;
-    case 25: capture_audio(24); break;
-    case 51: capture_audio(48); break;
-    case 77: capture_audio(72); break;
-    case 104: capture_audio(98); break;
-    case 130: capture_audio(128); break;
-    case 162: capture_audio(184); break;
-    case 203: capture_audio(214); break;
-    case 243: silence(); break;
-    case 265: grit(0x55, 0x63); break;
-    case 301: silence(); sweep_tone(1340, 0x42, 0); cave_wind(); break;
-    case 326: case 382: case 454: sweep_tone(1832, 0x42, 0x1a); break;
-    case 344: cave_wind(); break;
+    case 46: capture_audio(24); break;      /* Shoes hit the ledge. */
+    case 115: capture_audio(48); break;
+    case 152: capture_audio(72); break;
+    case 228: capture_audio(98); break;     /* He appears in the opening. */
+    case 301: capture_audio(128); break;
+    case 361: capture_audio(184); break;    /* The root closes on her ankles. */
+    case 437: capture_audio(214); break;
+    case 529: silence(); break;
+    case 611: grit(0x55, 0x63); break;      /* The fingers lose their grip. */
+    case 627: silence(); sweep_tone(1340, 0x42, 0); cave_wind(); break;
+    case 663: case 745: case 832: sweep_tone(1832, 0x42, 0x1a); break;
+    case 669: cave_wind(); break;
     }
 }
 

@@ -4,90 +4,133 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 import json
+import inspect
 import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 import numpy as np
-from PIL import Image, ImageSequence
+from PIL import Image, ImageDraw, ImageSequence
 
+from layout import embed
+from portrait import fit_portrait
 from encode import PALETTES_OFFSET, PALETTES_SIZE, pack_frame
 
 BANK_SIZE = 16384
 NAMES = [f"chapter-{i:02d}" for i in range(1, 7)] + ["school-arrival"]
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from lettering import lettering
+
 BUILD = ROOT / "build/films"
 SDK = Path.home() / "Library/Application Support/modretro-chromatic/toolchain/.local/gbdk/bin"
 
 
-def caption_cels(name):
-    directory = ROOT / "art/films"
-    if name in ("chapter-02", "chapter-05"):
-        folder = "02-dance-floor" if name == "chapter-02" else "05-tape"
-        rows = json.loads((directory / folder / "timings.json").read_text())["frames"]
-        return {i: row["caption"] for i, row in enumerate(rows) if row["caption"]}
-    if name in ("chapter-03", "school-arrival"):
-        folder = "release" if name == "chapter-03" else "arrival"
-        timeline = json.loads((directory / "03-school" / folder / "timeline.json").read_text())
-        return {i: text for a, b, text in timeline["captions_inclusive"] for i in range(a, b+1)}
-    return {}
+def native_plan(name, folder):
+    plan = json.loads((folder / "native.json").read_text())
+    indices, ticks = plan["frames"], plan["ticks"]
+    if (not indices or len(indices) != len(ticks) or indices != sorted(set(indices))
+            or any(type(i) is not int or i < 0 for i in indices)
+            or any(type(t) is not int or not 4 <= t <= 255 for t in ticks)):
+        raise ValueError(f"{name}: expected increasing cel indices with matching 4..255-field exposures")
+    ranges, words = plan.get("captions", []), plan.get("caption_text", [])
+    expected = {"school-arrival": 2, "chapter-02": 1, "chapter-03": 1, "chapter-05": 2}.get(name, 0)
+    if len(ranges) != expected or len(words) != expected:
+        raise ValueError(f"{name}: expected {expected} authored dialogue ranges with text")
+    captions = {}
+    states = [0] * len(indices)
+    for (start, stop), text in zip(ranges, words):
+        if not 0 <= start <= stop < len(indices) or not isinstance(text, str) or not text.strip():
+            raise ValueError(f"{name}: invalid caption {start}..{stop}")
+        for index in range(start, stop + 1):
+            if index in captions:
+                raise ValueError(f"{name}: overlapping caption ranges")
+            captions[index] = text
+            states[index] = 1 if index < stop else 2
+    return indices, ticks, captions, states
 
 
-def mark_dialogue(image, name):
-    # Place the native button in the free bottom-right margin of the caption.
-    color=image.getpixel((80,140))
-    if name=="chapter-02":
-        left,top=143,127
-    else:
-        # The source caption has a flat lower border at y=140.
-        left=80
-        while left<150 and image.getpixel((left,140))==color:left+=1
-        top=131
-        image.paste(color,(left,129,min(160,left+10),141))
-    rows = (0x3c,0x7e,0xe7,0xdb,0xc3,0xdb,0x5a,0x3c)
-    for y, row in enumerate(rows):
+def draw_dialogue(image, text):
+    ink, paper = (252, 229, 186), (26, 24, 34)
+    draw = ImageDraw.Draw(image)
+    probe = ImageDraw.Draw(Image.new("L", (1, 1)))
+    lines = text.upper().splitlines()
+    widths = [lettering(probe, line, 0, 0, 1) - 1 for line in lines]
+    if len(lines) > 2 or max(widths) > 137:
+        raise ValueError(f"Native dialogue exceeds screen width: {text}")
+    width = max(widths) + 18
+    left, bottom = (160 - width) // 2, 141
+    top = bottom - 11 - (len(lines) - 1) * 9
+    draw.rectangle((left, top, left + width - 1, bottom), fill=paper)
+    for i, line in enumerate(lines):
+        lettering(draw, line, left + 3, top + 2 + i * 9, ink)
+    button = (0x3c, 0x7e, 0xe7, 0xdb, 0xc3, 0xdb, 0x5a, 0x3c)
+    for y, row in enumerate(button):
         for x in range(8):
-            image.putpixel((left+x,top+y), (252,229,186) if row & (128>>x) else color)
+            if row & (0x80 >> x):
+                draw.point((left + width - 10 + x, bottom - 9 + y), fill=ink)
+
+
+def selected_images(source, atlas, indices, captions):
+    grid = Image.open(BytesIO(atlas)).convert("RGB") if atlas else None
+    selected = {source_index: index for index, source_index in enumerate(indices)}
+    with Image.open(BytesIO(source)) as master:
+        if master.size != (160, 144) or indices[-1] >= master.n_frames:
+            raise ValueError("Native masters must be 160x144 and include all selected frames")
+        if grid and grid.size != (8 * 160, ((master.n_frames + 7) // 8) * 144):
+            raise ValueError("Expected an eight-column full-color atlas for the complete master")
+        for source_index, cel in enumerate(ImageSequence.Iterator(master)):
+            if source_index not in selected:
+                continue
+            index = selected[source_index]
+            if grid:
+                x, y = (source_index % 8) * 160, (source_index // 8) * 144
+                picture = grid.crop((x, y, x + 160, y + 144))
+            else:
+                picture = cel.convert("RGB")
+            if index in captions:
+                draw_dialogue(picture, captions[index])
+            yield picture
 
 
 def compile_film(name):
-    source = ROOT / "art/films" / f"{name}.gif"
-    if not source.is_file():
-        raise FileNotFoundError(f"Required story film is missing: {source}")
+    folder = ROOT / "art/films/v3" / name
+    source = folder / "motion.gif"
+    indices, ticks, captions, states = native_plan(name, folder)
     converter = SDK / "png2hicolorgb"
     source_bytes = source.read_bytes()
-    digest = sha256(source_bytes + b"native-hicolor-type3-L2-R2-nodedupe-v1"
-                    + Path(__file__).with_name("encode.py").read_bytes() + converter.read_bytes()).hexdigest()
-    captions=caption_cels(name)
-    if captions:
-        digest=sha256((digest+repr(captions)+"button-v2").encode()).hexdigest()
+    atlas = folder / "rgb.png"
+    atlas_bytes = atlas.read_bytes() if atlas.is_file() else b""
+    eyes = json.loads((folder / "native.json").read_text()).get("eyes_xy")
+    if eyes is not None and len(eyes) != len(indices):
+        raise ValueError(f"{name}: expected eye landmarks for every selected exposure")
+    portrait_dependency = b""
+    if eyes is not None:
+        portrait_dependency = (Path(__file__).with_name("portrait.py").read_bytes()
+                               + Path(__file__).with_name("stable.py").read_bytes())
+    digest = sha256(source_bytes + atlas_bytes + portrait_dependency + (folder / "native.json").read_bytes()
+                    + b"v3-fullcolor-atlas-v1" + inspect.getsource(draw_dialogue).encode()
+                    + Path(__file__).with_name("encode.py").read_bytes()
+                    + (ROOT / "tools/lettering.py").read_bytes() + converter.read_bytes()).hexdigest()
     target = BUILD / f"{name}-{digest[:16]}.npz"
     if not target.exists():
         with TemporaryDirectory(dir=BUILD) as tmp:
             work = Path(tmp)
-            times = []
             prefixes = []
-            with Image.open(BytesIO(source_bytes)) as image:
-                for index, cel in enumerate(ImageSequence.Iterator(image)):
-                    if cel.size != (160, 144) or cel.info.get("duration", 0) <= 0:
-                        raise ValueError(f"Invalid cel {index} in {source}")
-                    prefix = work / str(index)
-                    picture=cel.convert("RGB")
-                    if index in captions: mark_dialogue(picture,name)
-                    picture.save(prefix.with_suffix(".png"))
-                    times.append(cel.info["duration"])
-                    prefixes.append(prefix)
-            period = 70224 * 1000
-            endpoints = (np.cumsum(times, dtype=np.int64) * 4194304 + period // 2) // period
-            ticks = np.diff(endpoints, prepend=0)
-            if min(ticks) < 4 or max(ticks) > 255:
-                raise ValueError(f"{name}: every exposure must last 4..255 LCD refreshes")
+            for index, picture in enumerate(selected_images(source_bytes, atlas_bytes, indices, captions)):
+                prefix = work / str(index)
+                picture.save(prefix.with_suffix(".png"))
+                prefixes.append(prefix)
 
             def convert(prefix):
                 subprocess.run([converter, prefix.name + ".png", "--type=3", "-L=2", "-R=2",
                                 "--nodedupe", "-vE"], check=True, cwd=work, stdout=subprocess.DEVNULL)
                 payload, pixels = pack_frame(prefix)
+                if eyes is not None and eyes[int(prefix.name)] is not None:
+                    with Image.open(prefix.with_suffix(".png")) as source_image:
+                        payload, pixels = fit_portrait(payload, np.asarray(source_image.convert("RGB")),
+                                                       eyes[int(prefix.name)])
                 if len(payload) != 11040:
                     raise ValueError(f"{name}: unexpected native cel length {len(payload)}")
                 return np.frombuffer(payload, np.uint8), pixels
@@ -95,12 +138,27 @@ def compile_film(name):
             with ThreadPoolExecutor(max_workers=min(4, len(prefixes))) as pool:
                 payloads, frames = zip(*pool.map(convert, prefixes))
             staging = work / "film.npz"
-            np.savez_compressed(staging, payloads=payloads, frames=frames, ticks=ticks.astype(np.uint8))
+            np.savez_compressed(staging, payloads=payloads, frames=frames, ticks=np.asarray(ticks, np.uint8))
             staging.replace(target)
     with np.load(target) as data:
         frames = list(data["frames"])
         ticks = list(map(int, data["ticks"]))
         payloads = list(map(bytes, data["payloads"]))
+    policy_file = folder / "palette.json"
+    if policy_file.exists():
+        from stable import fit_shots
+        policy = policy_file.read_bytes()
+        version = sha256(digest.encode() + policy + Path(__file__).with_name("stable.py").read_bytes()).hexdigest()
+        stable = BUILD / f"{name}-stable-{version[:16]}.npz"
+        if not stable.exists():
+            images = [np.asarray(im) for im in selected_images(source_bytes, atlas_bytes, indices, captions)]
+            fitted, pixels = fit_shots(payloads, frames, images, indices, json.loads(policy))
+            with TemporaryDirectory(dir=BUILD) as tmp:
+                output = Path(tmp) / "stable.npz"
+                np.savez_compressed(output, payloads=[np.frombuffer(cel, np.uint8) for cel in fitted], frames=pixels)
+                output.replace(stable)
+        with np.load(stable) as data:
+            payloads, frames = list(map(bytes, data["payloads"])), list(data["frames"])
     fades = [0] * len(ticks)
     if name == "chapter-06":
         # The original reunion fades its final drawing and its native score through
@@ -119,8 +177,13 @@ def compile_film(name):
             ticks.append(6)
             fades.append(step)
     reference = BUILD / f"{name}-reference.npz"
-    np.savez_compressed(reference, ticks=np.array(ticks, np.uint8), frames=frames)
-    return payloads, ticks, fades
+    states += [0] * (len(fades) - len(states))
+    with TemporaryDirectory(dir=BUILD) as tmp:
+        staging = Path(tmp) / reference.name
+        np.savez_compressed(staging, ticks=np.array(ticks, np.uint8), frames=frames,
+                            captions=np.asarray(states, np.uint8))
+        staging.replace(reference)
+    return payloads, ticks, fades, states
 
 
 def main():
@@ -128,38 +191,17 @@ def main():
     rom = bytearray(rom_path.read_bytes())
     symbols = {name: int(value, 16) for name, value in re.findall(
         r"^DEF (\S+) 0x([\da-fA-F]+)$", rom_path.with_suffix(".noi").read_text(), re.M)}
-    catalog = symbols["_story_catalog"]
-    lengths = symbols["_story_lengths"]
-    if max(catalog, lengths) + len(NAMES) * 2 > BANK_SIZE:
-        raise ValueError("Film index must be in the fixed ROM bank")
-    used = {int(name[8:]) for name, size in symbols.items() if re.fullmatch(r"l__CODE_\d+", name) and size}
-    available = iter(n for n in range(1, 512) if n not in used)
-    BUILD.mkdir(exist_ok=True)
-    assigned = []
-    for index, name in enumerate(NAMES):
-        payloads, ticks, fades = compile_film(name)
-        banks = []
-        for _ in payloads:
-            bank = next(available, None)
-            if bank is None:
-                raise ValueError("Films exceed MBC5's 8 MiB address space")
-            banks.append(bank)
-        if banks[-1] >= len(rom) // BANK_SIZE:
-            rom.extend(b"\xff" * (512 * BANK_SIZE - len(rom)))
-        captions=caption_cels(name)
-        for i, (bank, payload) in enumerate(zip(banks, payloads)):
-            base = bank * BANK_SIZE
-            if len(set(rom[base:base + BANK_SIZE])) != 1:
-                raise ValueError(f"Refusing to overwrite nonblank ROM bank {bank}")
-            successor = banks[i + 1] if i + 1 < len(banks) else 0
-            caption_state=0
-            if i in captions:
-                caption_state=1 if captions.get(i+1)==captions[i] else 2
-            block = payload + bytes([ticks[i]]) + successor.to_bytes(2, "little") + bytes([fades[i],caption_state])
-            rom[base:base + len(block)] = block
-        rom[catalog + index * 2:catalog + index * 2 + 2] = banks[0].to_bytes(2, "little")
-        rom[lengths + index * 2:lengths + index * 2 + 2] = sum(ticks).to_bytes(2, "little")
-        assigned.append(f"{name}: {len(banks)} cels/{sum(ticks)} refreshes")
+    BUILD.mkdir(parents=True, exist_ok=True)
+    films = [(name, *compile_film(name)) for name in NAMES]
+    embed(rom, symbols, films)
+    tape = json.loads((ROOT / "art/films/v3/chapter-05/native.json").read_text())
+    marks = [tape[key] for key in ("bedside_tick", "play_tick", "shaft_tick", "flare_tick")]
+    if (any(type(mark) is not int for mark in marks) or marks != sorted(set(marks))
+            or marks[0] <= 0 or marks[-1] >= sum(tape["ticks"])):
+        raise ValueError("Tape transport marks must be increasing fields within Chapter 5")
+    cue_table = symbols["_story_tape_marks"]
+    rom[cue_table:cue_table + 8] = b"".join(mark.to_bytes(2, "little") for mark in marks)
+    assigned = [f"{name}: {len(ticks)} cels/{sum(ticks)} refreshes" for name, _, ticks, _, _ in films]
     rom[0x148] = (len(rom) // BANK_SIZE).bit_length() - 2
     rom[0x14d] = (-sum(rom[0x134:0x14d]) - 25) & 255
     rom[0x14e:0x150] = ((sum(rom[:0x14e]) + sum(rom[0x150:])) & 65535).to_bytes(2, "big")

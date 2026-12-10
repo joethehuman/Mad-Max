@@ -46,14 +46,29 @@ class FilmCheckRun(Run):
         for scene, actual in self.fields.items():
             name = FILMS[scene - 1]
             with np.load(self.reference / f"{name}-reference.npz") as reference:
-                frames, ticks = reference["frames"], reference["ticks"]
-                expected = []
-                for frame, count in zip(frames, ticks, strict=True):
-                    expected.extend([native_digest(frame)] * int(count))
-            # Initialization and teardown are outside the timeline. Every field
-            # from the first complete drawing to the final hold must be consecutive.
-            starts = (i for i in range(len(actual) - len(expected) + 1) if actual[i] == expected[0])
-            if not any(actual[i:i + len(expected)] == expected for i in starts):
-                raise AssertionError(f"{name} did not present all {len(expected)} consecutive reference fields")
-            results[name] = {"encoded_cels": len(frames), "verified_fields": len(expected)}
+                frames, ticks, captions = reference["frames"], reference["ticks"], reference["captions"]
+                runs = []
+                for frame, count, caption in zip(frames, ticks, captions, strict=True):
+                    key = native_digest(frame)
+                    if runs and runs[-1][0] == key:
+                        previous = runs.pop()
+                        runs.append((key, previous[1] + int(count), previous[2] or caption == 2))
+                    else:
+                        runs.append((key, int(count), caption == 2))
+
+            def check_timeline(start):
+                pos = start
+                for key, count, waits_for_a in runs:
+                    if actual[pos:pos + count] != [key] * count:
+                        return False
+                    pos += count
+                    if waits_for_a:
+                        while pos < len(actual) and actual[pos] == key:
+                            pos += 1
+                return True
+
+            starts = (i for i, key in enumerate(actual) if key == runs[0][0])
+            if not any(check_timeline(i) for i in starts):
+                raise AssertionError(f"{name}: unexpected native LCD field or hold")
+            results[name] = {"encoded_cels": len(frames), "verified_fields": int(sum(map(int, ticks)))}
         (out / "films.json").write_text(json.dumps(results, indent=2) + "\n")

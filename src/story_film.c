@@ -5,6 +5,8 @@
 #include "tape.h"
 
 extern const uint16_t story_catalog[STORY_COUNT], story_lengths[STORY_COUNT];
+extern const uint8_t story_pages[STORY_COUNT];
+extern uint8_t story_page;
 void story_rewind_audio(void) NONBANKED;
 void story_emit(uint8_t value) NONBANKED;
 uint8_t story_recording, story_sound_enabled, story_skip_mask, story_keys;
@@ -37,6 +39,7 @@ static void film_maps(void) {
 uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED {
     story_bank = story_catalog[scene];
     if (!story_bank) return 0;
+    story_page = story_pages[scene];
     tape_dim_display();
     mind_map_count = 0;
     film_maps();
@@ -59,8 +62,8 @@ uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED 
     for (uint16_t tick = 0; story_sound_enabled && tick < length; ++tick) {
         switch (scene) {
         case STORY_CEMETERY:
-            if (tick == 315) { grit(0x64, 0x93); chime(1); }
-            if (tick == 358) chime(2);
+            if (tick == 374) { grit(0x64, 0x93); chime(1); }
+            if (tick == 394) chime(2);
             break;
         case STORY_SNOW_BALL: snowball_picture_audio(tick); break;
         case STORY_CAPTURE: cave_picture_audio(tick); break;
