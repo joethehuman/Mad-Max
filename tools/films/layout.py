@@ -46,7 +46,9 @@ def picture_record(page, image):
     base = (page << 8) + JOBS
     schedules = (
         # (VRAM bank, first tile within that bank, tile count, attribute blocks)
-        ((0, 0, 97, 9), (0, 97, 83, 9), (1, 0, 97, 9), (1, 97, 83, 9)),
+        # Carry four extra attribute blocks in the shorter second upload.
+        # The flip field then has time for both APU events and the top-row palette.
+        ((0, 0, 97, 9), (0, 97, 83, 13), (1, 0, 97, 9), (1, 97, 83, 5)),
         ((0, 0, 90, 4), (0, 90, 90, 4), (1, 0, 60, 9), (1, 60, 60, 9), (1, 120, 60, 10)),
     )
     for schedule in schedules:

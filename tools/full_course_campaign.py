@@ -35,6 +35,13 @@ def campaign(rom,out,run_factory=Run):
             wait(r,lambda:r.byte('campaign_track')==track,limit=2000)
             assert r.g.memory[syms['saves']+1]==track-1
             print('Track',track,'frame',r.g.frame_count,flush=True)
+        def enter_opening():
+            # A starts the final twenty steps. The line at the threshold needs a new press.
+            threshold = r.word('run_x') + 20
+            r.press('a')
+            wait(r, lambda: r.word('run_x') == threshold, limit=120)
+            r.press('a')
+
         try:
             report['skate']=ride(r,out)
             chapter(2);maze(r,capture=snap)
@@ -58,11 +65,13 @@ def campaign(rom,out,run_factory=Run):
             wait(r,lambda:r.byte('run_state')==CHASING)
             report['first_run']=drive(r,False,capture=out)
             snap('false-opening-landed')
+            enter_opening()
             chapter(5);journey(r,capture=snap)
             chapter(6)
             wait(r,lambda:r.byte('chapter_state')==13 and r.byte('run_state')==CHASING)
             report['final_run']=drive(r,True,capture=out)
             snap('real-opening-landed')
+            enter_opening()
             wait(r,lambda:r.byte('chapter_state')==14,limit=700)
             r.step(220);snap('hospital')
             observed=set()
