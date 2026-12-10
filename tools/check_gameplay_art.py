@@ -139,6 +139,12 @@ def ride_materials(actual):
     assert np.all(mask[y,x,3] == 255)
     compare("bridge/continuous deck joint", actual[y,x], words(mask[y,x,:3]))
     dusk = unit("ride_dusk.inc",148)["ride_dusk"].reshape(64,32).astype(int)
+    # Every occurrence of a source ink must have one display color per stage,
+    # even across neighboring tiles assigned to different hardware palettes.
+    source_inks = words(swatches("ride")).ravel()
+    for ink in np.unique(source_inks):
+        slots = dusk[:, source_inks == ink]
+        assert np.all(slots == slots[:, :1]), f"ride palette seam at ink {ink}"
     for shift in (0,5,10):
         assert np.abs(np.diff((dusk >> shift) & 31, axis=0)).max() <= 1
 

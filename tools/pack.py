@@ -24,15 +24,16 @@ for start in range(0,width,48):
 registry+='const uint8_t *const road_banks[]={'+','.join(roadnames)+'};\n'
 # Each channel moves by at most one CGB intensity step per lighting update.
 # All tiles in the viewport share one instant of the afternoon-to-dusk transition.
-dusk = dict(zip("dfab83 f9cf9c bd8974 939381 56635d 30343a 45484a 765850 aa785f df843e ecb651".split(),
-                "a58da0 e0ad9b 9a778b 756b80 43465b 262338 373346 5f4458 986c73 cc714b c99355".split()))
+# Key both endpoints by source pigment so steel and foliage retain their
+# colors across tile boundaries even where the CGB palette number changes.
+lighting = json.loads((ROOT/'art/ride/lighting.json').read_text())
 dusk_words = []
 for stage in range(64):
-    for ink, row in enumerate(pals):
+    for row in pals:
         for color in row:
             key = bytes(color.astype("uint8")).hex()
-            to = np.array(list(bytes.fromhex(dusk[key])))
-            channels = ((63-stage)*(color>>3) + stage*(to>>3) + 31)//63
+            day, evening = (np.array(list(bytes.fromhex(c))) >> 3 for c in lighting[key])
+            channels = ((63-stage)*day + stage*evening + 31)//63
             dusk_words.append(rgb555(channels*8))
 (GEN/'ride_dusk.inc').write_text('static '+array('ride_dusk',dusk_words,'uint16_t'))
 registry += array('tape_font_colors',[rgb555(bytes.fromhex(c)) for c in ('222537','727d87','f0b167','fce5ba')],'uint16_t')
