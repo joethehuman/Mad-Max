@@ -46,6 +46,11 @@ uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED 
     const uint8_t previous_ie = IE_REG, previous_stat = STAT_REG, previous_lyc = LYC_REG;
     uint8_t last = joypad();
     disable_interrupts();
+    /* The CGB still fetches objects with sprites hidden. Publish the cleared
+       shadow OAM so gameplay sprites cannot shorten the film's HBlanks. */
+    ENABLE_OAM_DMA;
+    refresh_OAM();
+    DISABLE_OAM_DMA;
     const uint16_t length = story_lengths[scene];
     uint16_t score_start = tape_score_frame;
     uint8_t fade_wait = 0;

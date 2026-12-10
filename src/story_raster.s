@@ -10,7 +10,7 @@
 .area _DATA
 _story_bank:: .ds 1
 _story_address:: .ds 2
-; Keep the next twelve bytes in the same order as the cartridge cel header.
+; Keep the next fifteen bytes in the same order as the cartridge cel header.
 _story_next:: .ds 1
 next_address: .ds 2
 _story_ticks:: .ds 1
@@ -20,9 +20,9 @@ next_plan_bank: .ds 1
 next_plan_address: .ds 2
 own_plan_bank: .ds 1
 own_plan_address: .ds 2
+seed_bank: .ds 1
+seed_address: .ds 2
 palette_program: .ds 2
-palette_cursor: .ds 2
-rows_left: .ds 1
 plan_bank: .ds 1
 plan_cursor: .ds 2
 groups_left: .ds 1
@@ -35,6 +35,20 @@ audio_bank: .ds 1
 audio_one_bank: .ds 1
 _story_audio_overflow:: .ds 1
 front: .ds 1
+slow_count: .ds 1
+.area _HRAM
+; The display loop uses SP as a ROM palette pointer. Keep a bounded, bank-independent
+; list of hidden-page transfers in HRAM so no call or push is needed on a scanline.
+early_data: .ds 50
+early_index: .ds 1
+early_left: .ds 1
+early_bank: .ds 1
+early_blocks: .ds 1
+early_src: .ds 2
+early_dst: .ds 2
+color_bank: .ds 1
+palette_cursor: .ds 2
+rows_left: .ds 1
 .area _HOME
 _story_catalog::
     .ds 7
@@ -235,7 +249,7 @@ frame_info:
     ld (0x2000),a
     load_word _story_address
     ld de,#_story_next
-    .rept 12
+    .rept 15
         ld a,(hl+)
         ld (de),a
         inc de
@@ -272,6 +286,7 @@ _story_init::
     ld a,(own_plan_bank)
     call set_plan
 warmup:
+    call begin_group
     call wait_new_vblank
     call transfer_group
     ld a,(groups_left)
@@ -301,6 +316,8 @@ wait_for_vblank:
     ret
 
 _story_field::
+    call seed_palettes
+    call begin_group
     call raster
     ld a,(_story_holding)
     or a
@@ -337,9 +354,12 @@ set_page:
     call successor_plan
     jp restore_bank
 
-; The ROM atlas is read directly by the CGB DMA controller. Each destination
-; belongs to the hidden tile/map page until the flip at the authored field.
-transfer_group:
+; Each group begins with its visible-strip and VBlank-strip counts. The
+; startup plan has no visible strips while the first page is still dark.
+begin_group:
+    xor a
+    ldh (early_left),a
+    ld (slow_count),a
     ld hl,#groups_left
     ld a,(hl)
     or a
@@ -349,9 +369,36 @@ transfer_group:
     ld (0x2000),a
     load_word plan_cursor
     ld a,(hl+)
+    ldh (early_left),a
+    ld b,a
+    ld a,(hl+)
+    ld (slow_count),a
+    ld c,#<early_data
+    ld a,c
+    ldh (early_index),a
+    ld a,b
     or a
-    jr z,group_done
+    jr z,group_ready
+copy_strip:
+    .rept 5
+        ld a,(hl+)
+        ldh (c),a
+        inc c
+    .endm
+    dec b
+    jr nz,copy_strip
+group_ready:
+    save_word plan_cursor
+    ret
+
+transfer_group:
+    ld a,(slow_count)
+    or a
+    ret z
     ld c,a
+    ld a,(plan_bank)
+    ld (0x2000),a
+    load_word plan_cursor
 next_transfer:
     ld a,(hl+)
     ld b,a
@@ -382,25 +429,27 @@ group_done:
 ; Switch sources before HBlank. Adjacent rows in the same ROM span continue
 ; directly from SP. Interrupts stay disabled while SP reads palette colors.
 .macro palette_row ?continuing,?ready
-    ld a,(rows_left)
+    ldh a,(rows_left)
     or a
     jr nz,continuing
     ld a,(_story_bank)
     ld (0x2000),a
-    load_word palette_cursor
-    ld a,(hl+)
-    ld b,a
-    ld a,(hl+)
-    ld d,a
-    ld a,(hl+)
-    ld c,a
-    and #0xe0
-    ld e,a
-    save_word palette_cursor
-    ld a,b
+    ldh a,(palette_cursor)
+    ld l,a
+    ldh a,(palette_cursor+1)
+    ld h,a
+    ld sp,hl
+    pop de                  ; E = source bank, D = address high
+    pop bc                  ; C = address low and run length
+    dec sp                  ; the next span begins three bytes later
+    ld (palette_cursor),sp
+    ld a,e
+    ldh (color_bank),a
     ld (0x2000),a
     ld h,d
-    ld l,e
+    ld a,c
+    and #0xe0
+    ld l,a
     ld sp,hl
     ld hl,#0xff69
     ld a,c
@@ -409,35 +458,41 @@ group_done:
 continuing:
     dec a
 ready:
-    ld (rows_left),a
+    ldh (rows_left),a
 .endm
-raster:
+
+; Seed all eight top-row palettes in VBlank, before copying the next tile
+; descriptors. The bytes are contiguous even when the following rows are
+; scattered through the atlas. The first visible line can then draw at once.
+seed_palettes:
     ld (story_sp),sp
-    load_word palette_program
-    save_word palette_cursor
-    xor a
-    ld (rows_left),a
+    ld a,(seed_bank)
+    ld (0x2000),a
+    load_word seed_address
+    ld sp,hl
+    ld hl,#0xff69
     ld a,#0x80
     ldh (0x68),a
-    .rept 2
-        palette_row
-        .rept 16
-            pop de
-            ld (hl),e
-            ld (hl),d
-        .endm
+    .rept 32
+        pop de
+        ld (hl),e
+        ld (hl),d
     .endm
-wait_for_display:
-    ldh a,(0x41)
-    bit 1,a
-    jr z,wait_for_display
-raster_line:
-    palette_row
+    load_word story_sp
+    ld sp,hl
+    ret
+
+.macro prepare_ink
     pop bc
     pop de
-    xor a
-    ldh (0x0f),a
+.endm
+.macro await_hblank
     halt
+    nop                      ; a pending STAT with IME off can repeat this fetch
+    xor a
+    ldh (0x0f),a             ; acknowledge this HBlank only after it arrives
+.endm
+.macro write_ink
     ld (hl),c
     ld (hl),b
     ld (hl),e
@@ -447,6 +502,117 @@ raster_line:
         ld (hl),e
         ld (hl),d
     .endm
+.endm
+
+.macro finish_palette_row
+    prepare_ink
+    await_hblank
+    write_ink
+.endm
+
+raster:
+    ld (story_sp),sp
+    load_word palette_program
+    save_word palette_cursor
+    xor a
+    ldh (rows_left),a
+    ldh (0x0f),a
+wait_for_display:
+    ldh a,(0x41)
+    bit 1,a
+    jr z,wait_for_display
+    ldh a,(early_left)
+    or a
+    jp z,raster_line
+    ; The first line follows the tile and cel bookkeeping in VBlank. Give
+    ; that palette the entire scanline before starting hidden-page work.
+    palette_row
+    finish_palette_row
+; One setup step per line. The intervening regular line after every transfer
+; leaves the full setup window for the next palette even at a ROM span boundary.
+strip_source:
+    palette_row
+    ldh a,(early_index)
+    ld c,a
+    ldh a,(c)
+    ldh (early_bank),a
+    inc c
+    ldh a,(c)
+    ldh (early_src+1),a
+    inc c
+    ldh a,(c)
+    and #0xf0
+    ldh (early_src),a
+    ldh a,(c)
+    swap a
+    and #0xf0
+    ldh (early_dst),a
+    inc c
+    ld a,c
+    ldh (early_index),a
+    finish_palette_row
+strip_destination:
+    palette_row
+    ldh a,(early_index)
+    ld c,a
+    ldh a,(c)
+    ldh (early_dst+1),a
+    rlca
+    ldh (0x4f),a
+    inc c
+    ldh a,(c)
+    inc a
+    ldh (early_blocks),a
+    inc c
+    ld a,c
+    ldh (early_index),a
+    finish_palette_row
+; Program both addresses for each block; the CGB DMA registers are write-only.
+; Prepare one address per scanline while scanout is busy, then use HBlank for
+; the transfer itself. Advance the full address across low-byte boundaries.
+strip_block:
+    palette_row
+    ldh a,(early_src)
+    ldh (0x52),a
+    add a,#16
+    ldh (early_src),a
+    ldh a,(early_src+1)
+    ldh (0x51),a
+    adc a,#0
+    ldh (early_src+1),a
+    finish_palette_row
+    palette_row
+    ldh a,(early_dst)
+    ldh (0x54),a
+    add a,#16
+    ldh (early_dst),a
+    ldh a,(early_dst+1)
+    ldh (0x53),a
+    adc a,#0
+    ldh (early_dst+1),a
+    prepare_ink
+    ldh a,(early_bank)
+    ld (0x2000),a
+    await_hblank
+    ; One aligned 16-byte GDMA begins at HBlank.
+    xor a
+    ldh (0x55),a
+    ldh a,(color_bank)
+    ld (0x2000),a
+    write_ink
+    palette_row
+    finish_palette_row
+    ldh a,(early_blocks)
+    dec a
+    ldh (early_blocks),a
+    jp nz,strip_block
+    ldh a,(early_left)
+    dec a
+    ldh (early_left),a
+    jp nz,strip_source
+raster_line:
+    palette_row
+    finish_palette_row
     ldh a,(0x44)
     cp #143
     jp c,raster_line

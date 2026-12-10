@@ -12,8 +12,8 @@ PALETTE = 0x1900
 PLANES = ((0, 2880, 0), (2880, 5760, 1), (5760, PICTURE, 1))
 
 # Double-speed CGB machine cycles. Allow for every DMA setup, even when two
-# adjacent transfers share a source bank. The rest of VBlank is for the page
-# flip, field bookkeeping, and seeding the next image's first eight palettes.
+# adjacent transfers share a source bank. This is the whole field’s tile
+# budget. divide_group moves part of it ahead of the VBlank page flip.
 SETUP_CYCLES = 48
 BLOCK_CYCLES = 16
 FIELD_BUDGET = 2020
@@ -236,13 +236,36 @@ def fit_transfers(frame, tiles, cart, copies):
     return schedule(ready)
 
 
-def pack_plan(groups):
+# The first scanline only updates colors. Two setup lines per strip and three
+# lines per tile use at most 141 lines, leaving the bottom for the film clock.
+EARLY_TILES = 40
+EARLY_STRIPS = 10
+
+
+def divide_group(group):
+    """Move long hidden-page strips into the visible part of the preceding field."""
+    early = []
+    slow = []
+    room = EARLY_TILES
+    for job in sorted(group, key=lambda j: -j.count):
+        if room and len(early) < EARLY_STRIPS:
+            take = min(room, job.count)
+            early.append(job._replace(count=take))
+            room -= take
+            if take == job.count:
+                continue
+            job = job._replace(destination=job.destination + take * TILE,
+                               source=job.source + take * TILE, count=job.count - take)
+        slow.append(job)
+    return early, slow
+
+
+def pack_plan(groups, warmup):
     data = bytearray([len(groups)])
     for group in groups:
-        data.append(len(group))
-        for vram_bank, dst, bank, src, count in group:
-            # Both DMA addresses are 16-byte aligned. HDMA2 and HDMA4 ignore
-            # their low nibble, so one byte supplies the low parts of both.
+        early, slow = ([], group) if warmup else divide_group(group)
+        data.extend((len(early), len(slow)))
+        for vram_bank, dst, bank, src, count in [*early, *slow]:
             low = (src & 0xf0) | ((dst >> 4) & 15)
             data.extend((bank, src >> 8, low, (dst >> 8) | (vram_bank << 7), count - 1))
     return data
@@ -266,7 +289,13 @@ def embed(rom, symbols, films):
 
     tile_runs = (run for scene in scenes for frame in scene for _, _, run in frame.runs)
     tiles = atlas(cart, tile_runs, TILE)
-    colors = atlas(cart, (frame.colors for scene in scenes for frame in scene), COLOR_ROW)
+    colors = atlas(cart, (frame.colors[2:] for scene in scenes for frame in scene), COLOR_ROW)
+    seeds = {}
+    for scene in scenes:
+        for frame in scene:
+            top = b"".join(frame.colors[:2])
+            if top not in seeds:
+                seeds[top] = cart.put(top)
     peak = 0
     copies = {}
     for number, scene in enumerate(scenes):
@@ -275,12 +304,12 @@ def embed(rom, symbols, films):
             groups = fit_transfers(frame, tiles, cart, copies)
             for group in groups:
                 peak = max(peak, sum(SETUP_CYCLES + BLOCK_CYCLES*j.count for j in group))
-            plan = cart.put(pack_plan(groups))
+            plan = cart.put(pack_plan(groups, warmup=frame is scene[0]))
             program = bytearray()
-            for bank, addr, count in spans(frame.colors, colors, COLOR_ROW, 32):
+            for bank, addr, count in spans(frame.colors[2:], colors, COLOR_ROW, 32):
                 program.extend((bank, addr >> 8, (addr & 0xe0) | (count - 1)))
             header = (pointer(next_frame) + bytes((frame.duration, frame.fade, frame.caption))
-                      + pointer(next_plan) + pointer(plan))
+                      + pointer(next_plan) + pointer(plan) + pointer(seeds[b"".join(frame.colors[:2])]))
             next_frame = cart.put(header + program)
             next_plan = plan
         bank, address = next_frame

@@ -42,11 +42,18 @@ python tools/course_save_check.py 'build/Mad Max.gbc'
 
 The full-course replay follows a fresh tape through all six chapters and checks both credit cards on the emulator display. The `--films` check also compares every LCD refresh of each film with its encoded RGB555 artwork while sound emulation runs. The earlier V1 scripts and material in the review folder document earlier releases.
 
+The focused LCD timing check uses SameBoy’s CGB core. With `SAMEBOY` pointing at a SameBoy 1.0.5 source tree built with `make lib` and `CGB_BOOT_ROM` pointing at its CGB boot ROM, run the following commands. The check enters the school cutscene with gameplay sprites still in hardware memory, acknowledges both captions and counts palette writes during pixel drawing.
+
+```sh
+cc -O2 -I"$SAMEBOY/Core" tools/films/check_lcd.c "$SAMEBOY/build/lib/libsameboy.a" -lm -o build/check-film-lcd
+build/check-film-lcd 'build/Mad Max.gbc' 'build/Mad Max.noi' "$CGB_BOOT_ROM"
+```
+
 ## Editable sources
 
 `src/game.c` routes the campaign. The two-slot journal in `src/mind_save.c` alternates checksummed records per player in 8 KiB SRAM. `src/opening.c` owns the cassette screens. Max's approved [50-pose sheet](art/Max-FINAL-All-Poses.ase) is the playable character master. The editable opening plates are in `art/`, Chapter 2 in `art/mind/`, Eleven and the gym in `art/piggy/`, Vecna's rooms in `art/vecna/`, and the bedside/tape materials in `art/tape/`. The two storm courses share `src/first_run.c`; their geometry and skyline source are in art/storm_courses.py. The extended skate master is art/After School.aseprite. The Creel House and school layout lives in art/maze_map.py. The matching scenery is in art/Creel House and school.aseprite. Chapter 5’s walking scenery is in art/vecna/journey/, and its full-screen puzzle art is in art/holly_boards.py. Eleven and the school enemies have their own art/piggy/School fighters.aseprite master. Use Aseprite to edit saved art; avoid blindly regenerating hand-edited masters from old recipes.
 
-The six chapter endings and the school arrival use [the V3 film masters](art/films/v3/README.md). Each film has a full-color 160 × 144 exposure sheet, an editable timed GIF and a list of poses selected for the cartridge. All seven films share identical tiles and scanline palettes across scenes so the complete game fits a 4 MiB cartridge. The player reads the palettes directly from ROM and updates changed tiles on a hidden video page during vertical blanking. It switches pages when the next frame is due. Earlier film artwork remains in `art/films/`.
+The six chapter endings and the school arrival use [the V3 film masters](art/films/v3/README.md). Each film has a full-color 160 × 144 exposure sheet, an editable timed GIF and a list of poses selected for the cartridge. All seven films share identical tiles and scanline palettes across scenes so the complete game fits a 4 MiB cartridge. The player clears gameplay sprites, loads the first line’s palettes during vertical blanking and streams the remaining colors between scanlines. Short tile transfers use horizontal blanking to prepare the hidden video page. The remaining transfers finish in vertical blanking before the page is shown on its authored frame. Earlier film artwork remains in `art/films/`.
 
 ## Open-source credits
 
