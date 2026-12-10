@@ -28,6 +28,17 @@ def rgbrows(a):
     return (a[...,0]<<16)|(a[...,1]<<8)|a[...,2]
 def color_table(ids):
     return np.array([[(int(i)>>shift)&255 for shift in (16,8,0)] for i in ids])
+def map_to_palettes(frames, palettes):
+    """Encode each tile with the authored four-color palette that fits it best."""
+    inks = np.asarray(palettes, dtype=np.int32)
+    mapped = []
+    for frame in frames:
+        for tile in tileviews(frame):
+            error = ((tile[:, None, None, :] - inks) ** 2) @ np.array([2, 3, 2])
+            group = int(error.min(axis=2).sum(axis=0).argmin())
+            mapped.append((tilebytes(error[:, group, :].argmin(axis=1)), group))
+    return mapped
+
 def classify(frames,reserve_ui=False,palette_count=8):
     # Learn palettes from entire tiles, weighting repeated colours and tile frequency.
     alltiles=np.concatenate([rgbrows(tileviews(im)) for im in frames])

@@ -7,6 +7,8 @@ from PIL import Image, ImageDraw
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / 'piggy'))
 from paint import save
+sys.path.insert(0, str(HERE.parents[1]))
+from creel_rose import rose
 
 NIGHT='#191d35'; SKY='#4e556c'; MIST='#8c929b'; DAWN='#d0b698'
 FAR='#646779'; RIDGE='#484d65'; PINE='#354455'; BARK='#293b46'; LEAF='#56676a'
@@ -85,7 +87,10 @@ def housefront(d,x):
         d.line((wx+5,wy,wx+5,wy+14),fill=WOOD);d.line((wx,wy+6,wx+9,wy+6),fill=WOOD)
         d.line((wx-2,wy+16,wx+11,wy+16),fill=LIGHT)
     d.rectangle((x-9,77,x+9,111),fill=NIGHT);d.rectangle((x-6,81,x+6,111),fill=WOOD)
-    d.rectangle((x-4,84,x+4,92),fill=HONEY);d.point((x+4,101),fill=CREAM)
+    d.rectangle((x-6,81,x+6,97),fill=NIGHT)
+    d.rectangle((x-5,82,x+5,96),fill=HONEY)
+    rose(d,x-5,82,NIGHT,NIGHT)
+    d.point((x+4,101),fill=CREAM)
     for dx in (-21,16):d.rectangle((x+dx,77,x+dx+2,112),fill=OAK)
     d.polygon([(x-27,79),(x-20,70),(x+13,70),(x+23,78)],fill=NIGHT)
     for y in [112,114,116]:d.line((x-15-(y-112),y,x+14+(y-112),y),fill=OAK)

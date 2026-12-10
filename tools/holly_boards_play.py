@@ -31,9 +31,9 @@ def clock(run, capture=lambda label: None):
     assert caption(run, 0) == "EXACT: RIGHT SLOT"
     assert caption(run, 2) == "ICON IN WRONG SLOT"
     run.press("select")
-    run.press("a")  # Moon / moon / moon, only the middle copy counts.
+    run.press("a")  # One / one / one, only the middle copy counts.
     assert caption(run, 2) == "1 EXACT  0 ELSEWHERE", caption(run, 2)
-    for key in ("up", "right", "up", "up"):  # Star / bell / moon.
+    for key in ("up", "right", "up", "up"):  # Spider / clock face / one.
         run.press(key)
     run.press("a")
     assert caption(run, 2) == "0 EXACT  3 ELSEWHERE", caption(run, 2)

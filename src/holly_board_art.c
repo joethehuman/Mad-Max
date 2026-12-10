@@ -5,7 +5,7 @@
 
 typedef struct {const uint8_t *tiles, *inks;} Stamp;
 #define STAMP(n) {n##_map, n##_attr}
-static const Stamp symbols[] = {STAMP(moon), STAMP(star), STAMP(bell), STAMP(key)};
+static const Stamp symbols[] = {STAMP(one), STAMP(spider), STAMP(clock_face), STAMP(rose)};
 static const Stamp carets[] = {STAMP(caret_off), STAMP(caret_on)};
 static const Stamp cave[] = {
     STAMP(rock_wall0), STAMP(rock_wall1), STAMP(rock_floor), STAMP(rock_boulder),

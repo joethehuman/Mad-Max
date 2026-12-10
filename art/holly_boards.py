@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "tools"))
 from lettering import lettering, centered
+from creel_rose import rose
 
 out = root / "build/gen"
 out.mkdir(parents=True, exist_ok=True)
@@ -69,23 +70,26 @@ def panel():
         for y in (8,61,108):
             d.ellipse((x-2,y-2,x+2,y+2),fill=0);d.line((x-1,y-1,x+1,y-1),fill=3)
     return img,d
-def symbol(d,x,y,s,ink=3,ground=0):
+def symbol(d,x,y,s,ink=3):
     if s==0:
-        d.ellipse((x+2,y+1,x+13,y+14),fill=ink)
-        d.ellipse((x+7,y-1,x+17,y+10),fill=ground)
+        d.polygon([(x+3,y+5),(x+8,y+1),(x+10,y+1),(x+10,y+12),
+                   (x+13,y+12),(x+13,y+14),(x+3,y+14),(x+3,y+12),
+                   (x+7,y+12),(x+7,y+5),(x+4,y+7)], fill=ink)
     elif s==1:
-        d.polygon([(x+7,y),(x+9,y+5),(x+15,y+5),(x+11,y+9),(x+12,y+14),(x+7,y+11),(x+2,y+14),(x+4,y+9),(x,y+5),(x+6,y+5)],fill=ink)
+        # Four bent legs on either side of the narrow waist.
+        legs = [((6,5),(4,4),(3,1)), ((6,7),(2,5),(1,3)),
+                ((6,8),(2,8),(0,11)), ((6,10),(4,12),(3,14))]
+        for leg in legs:
+            for mirror in (False,True):
+                d.line([(x+(15-px if mirror else px),y+py) for px,py in leg],fill=ink)
+        d.ellipse((x+6,y+3,x+9,y+7),fill=ink)
+        d.ellipse((x+5,y+7,x+10,y+12),fill=ink)
     elif s==2:
-        d.rectangle((x+7,y+1,x+8,y+3),fill=ink)
-        d.ellipse((x+4,y+3,x+11,y+11),fill=ink)
-        d.polygon([(x+4,y+7),(x+11,y+7),(x+12,y+10),(x+14,y+12),(x+1,y+12),(x+3,y+10)],fill=ink)
-        d.rectangle((x+6,y+13,x+9,y+14),fill=ink)
+        d.ellipse((x+1,y+1,x+14,y+14),outline=ink,width=2)
+        d.line([(x+7,y+4),(x+7,y+8),(x+10,y+10)],fill=ink)
+        d.point((x+8,y+8),fill=ink)
     else:
-        d.ellipse((x+1,y+1,x+9,y+9),fill=ink)
-        d.ellipse((x+3,y+3,x+6,y+6),fill=ground)
-        d.line((x+8,y+8,x+14,y+14),fill=ink,width=3)
-        d.line((x+10,y+10,x+12,y+8),fill=ink,width=2)
-        d.line((x+12,y+12,x+14,y+10),fill=ink,width=2)
+        rose(d,x+3,y+1,ink,ink)
 atlas=Atlas()
 clock,d=panel()
 centered(d,"HENRY'S CLOCK",4,3)
@@ -94,7 +98,7 @@ for x in (61,97): d.line((x,18,x,64),fill=1)
 lettering(d,"TRIES",17,20,0);lettering(d,"EXACT",66,20,0);lettering(d,"ELSEWHERE",100,20,0)
 for idx,(seq,n) in enumerate([((0,1,2),3),((1,2,3),2)]):
     y=31+idx*16
-    for j,s in enumerate(seq):symbol(d,8+j*17,y,s,0,2)
+    for j,s in enumerate(seq):symbol(d,8+j*17,y,s,0)
     lettering(d,"0",78,y+3,0);lettering(d,str(n),127,y+3,0)
 for x in [30,70,110]:
     d.rounded_rectangle((x-2,75,x+20,99),3,fill=2,outline=0)
@@ -106,7 +110,7 @@ def clock_ink(x,y):
     if 72<=y<=104:return 1
     return 0
 atlas.item("clock_lid",clock,clock_ink)
-for name,s in zip(("moon","star","bell","key"),range(4)):
+for name,s in zip(("one","spider","clock_face","rose"),range(4)):
     im=Image.new("L",(16,16));symbol(ImageDraw.Draw(im),0,0,s);atlas.item(name,im,lambda x,y:1)
 for name,selected in [('caret_on',True),('caret_off',False)]:
     im=Image.new('L',(8,8),1);dl=ImageDraw.Draw(im)
