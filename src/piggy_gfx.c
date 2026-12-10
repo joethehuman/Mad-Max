@@ -12,7 +12,15 @@ extern const uint8_t *const pig_parts[];
 extern const uint8_t pig_release_tiles[],pig_release_attrs[];
 extern const uint8_t pig_waffle_tiles[];
 extern const uint16_t pig_waffle_inks[];
+extern const uint8_t pig_arena_tiles[],pig_arena_count,pig_recoil_tiles[],pig_recoil_count;
+extern const uint8_t *const pig_motion[];
+extern const uint8_t pig_vine_cells[];
+enum { COIL, AIRBORNE, DRAW_FIST, EXTEND_FIST, WINDED, RUNNER, VINE_TIP,
+       SHAFT, WHIP, DOG_AIR, DOG_LAND, GUARD_AIR, GUARD_LAND, WHIP_TIP, WHIP_BEND, SHAFT_BEND };
 static const PigScene *scene;
+static uint8_t vine_axis, vine_first, vine_end, vine_variant, vine_accent[20];
+/* The lower wall's original two inks, followed by two glowing bark inks. */
+static const uint16_t active_vine_inks[]={RGB(4,5,8),RGB(9,10,13),RGB(22,8,12),RGB(31,18,17)};
 static uint8_t left_column, object_slot, last_variant, last_health, last_boss_hp, variant_count, room_covered;
 static uint8_t usage[134]; /* Scanlines -7..126 (partially clipped 8px OBJs). */
 static uint8_t column_buffer[36];
@@ -102,13 +110,16 @@ void pig_load(void) BANKED {
     if(pig_room!=FIRST_RUN)set_sprite_data(pig_obj_base,pig_health==RECAP_NO_HEARTS?pig_stand_count:pig_obj_count,pig_obj_tiles);
     if(pig_room<=DIRECT){
         set_sprite_palette(VECNA_INK,1,pig_waffle_inks);
-        VBK_REG=1;set_sprite_data(0,4,pig_waffle_tiles);VBK_REG=0;
+        VBK_REG=1;set_sprite_data(0,4,pig_waffle_tiles);
+        set_sprite_data(4,pig_recoil_count,pig_recoil_tiles);VBK_REG=0;
     }
     if(pig_room==BALLROOM){
         set_sprite_palette(DEMO_INK,2,pig_cameo_inks);
         set_sprite_palette(MAX_INK,1,pig_cameo_inks+8);
         /* OBJ-only lower half of VRAM bank 1; BG uses signed tile addressing. */
-        VBK_REG=1;set_sprite_data(0,pig_cameo_count,pig_cameo_tiles);VBK_REG=0;
+        VBK_REG=1;set_sprite_data(0,pig_cameo_count,pig_cameo_tiles);
+        set_sprite_data(pig_cameo_count,pig_arena_count,pig_arena_tiles);VBK_REG=0;
+        vine_axis=255;vine_first=vine_end=0;vine_variant=255;
     }
     left_column=pig_camera>>3;
     last_variant=0;last_health=last_boss_hp=255;
@@ -138,6 +149,8 @@ void pig_load(void) BANKED {
 static void reveal_room(void) {
     if (!room_covered) return;
     reveal_colors(scene->room,scene->colors);
+    if(pig_room==BALLROOM && pig_health!=RECAP_NO_HEARTS && !pig_door_open)
+        set_bkg_palette(1,1,active_vine_inks);
     SHOW_WIN;SHOW_SPRITES;
     room_covered=0;
 }
@@ -145,6 +158,11 @@ static void reveal_room(void) {
 static void ballroom_tiles(void) {
     uint8_t variant=pig_door_open?2:pig_boss_phase>=2?1:0;
     if(last_variant==variant)return;
+    if(variant==2 && last_variant!=2){
+        uint16_t original[4];
+        read_bank(scene->room,original,(const uint8_t *)(scene->colors+4),8);
+        set_bkg_palette(1,1,original);
+    }
     last_variant=variant;
     /* The camera never scrolls here. Reuse the small column buffer on phase
        changes, instead of retaining the whole variant table in WRAM. */
@@ -158,6 +176,47 @@ static void ballroom_tiles(void) {
         for(uint8_t j=0;j<count;++j,p+=8)queue(p[0],p[1],p[off],p[off+1]);
         source+=count*8;i+=count;
     }
+}
+
+/* Six vertical runs of 15 cells, then the 20-cell chest-height whip.
+   Each record preserves the actual room tile and palette on either side of
+   the change. Only newly uncovered or newly occupied cells reach VBlank. */
+static void vine_cell(uint8_t axis,uint8_t position,uint8_t active) {
+    uint8_t horizontal=axis==6;
+    uint8_t col=horizontal?position:2+axis*3;
+    uint8_t row=horizontal?11:position;
+    uint8_t index=horizontal?90+position:axis*15+position;
+    uint8_t cell[2];
+    const uint8_t *p=pig_vine_cells+440u*last_variant+4u*index+(active?2:0);
+    read_bank(scene->room,cell,p,2);
+    vine_accent[position]=active && (cell[1]&16);
+    queue(col,row,cell[0],cell[1]&~16);
+}
+
+static uint8_t tip_y(void) {
+    if(pig_boss_action==FALL_TELL)return 12+((40-pig_boss_ticks)>>2);
+    return pig_drop_y;
+}
+
+static void vine_tiles(void) {
+    uint8_t axis=255,first=0,end=0;
+    if(!pig_outro && (pig_boss_action==FALL_TELL || pig_boss_action==CEILING_FALL)){
+        axis=(pig_drop_x-20)/24;
+        end=(tip_y()-4)>>3;
+    }else if(!pig_outro && pig_boss_action==WALL_PUNCH){
+        axis=6;
+        if(pig_boss_left){
+            first=(pig_vine_tip+7)>>3;end=(pig_boss_x+7)>>3;
+        }else{
+            first=pig_boss_x>>3;end=(pig_vine_tip+1)>>3;
+        }
+    }
+    if(axis==vine_axis && first==vine_first && end==vine_end && vine_variant==last_variant)return;
+    for(uint8_t i=vine_first;i<vine_end;++i)
+        if(axis!=vine_axis || i<first || i>=end)vine_cell(vine_axis,i,0);
+    for(uint8_t i=first;i<end;++i)
+        if(axis!=vine_axis || i<vine_first || i>=vine_end || vine_variant!=last_variant)vine_cell(axis,i,1);
+    vine_axis=axis;vine_first=first;vine_end=end;vine_variant=last_variant;
 }
 
 static void window_text(void) {
@@ -266,6 +325,18 @@ static void art(uint8_t pose, int16_t world, uint8_t bottom, uint8_t prop, uint8
     }
 }
 
+static void motion(uint8_t pose,int16_t world,uint8_t feet,uint8_t prop) {
+    const uint8_t *p=pig_motion[pose];
+    uint8_t n=*p++;
+    int16_t x=world-(int16_t)pig_camera-16;
+    int16_t y=(int16_t)feet-32;
+    for(uint8_t i=0;i<n;++i,p+=3){
+        uint8_t dx=p[0]&31;
+        uint8_t ink=(p[0]&128)?prop|S_BANK:prop;
+        object(x+((prop&S_FLIPX)?24-dx:dx),y+p[1],p[2],ink);
+    }
+}
+
 static void cameo(uint8_t pose,uint8_t world,uint8_t feet) {
     const uint8_t *part=pig_cameos[pose];
     uint8_t n=*part++;
@@ -300,18 +371,18 @@ static void actors(void) {
             continue;
         }
         uint8_t pose,ink=a->kind==GUARD?GUARD_INK:DEMO_INK;
-        if(!a->hp){
-            art(a->kind==GUARD?GUARD_REST:SMALL_REST,a->x,a->y,ink|(a->left?S_FLIPX:0),0);
-            if(a->timer>8)art(CRACK,a->x,a->y-12,PSYCHIC_INK,1);
+        uint8_t flip=a->left?S_FLIPX:0;
+        if(a->action==STAGGER){
+            pose=a->kind==GUARD?GUARD_AIR:DOG_AIR;
+            if(a->timer<=5)++pose;
+            motion(pose,a->x,a->y,ink|flip);
             continue;
         }
         pose=a->action==WINDUP || a->action==CLING?2:a->action==ATTACK?3:
-             (a->action==RECOVER || a->action==STAGGER)?4:(pig_beat>>3)&1;
+             a->action==RECOVER?4:(pig_beat>>3)&1;
         pose+=a->kind==GUARD?GUARD_STAND:SMALL_STAND;
-        uint8_t flip=a->left?S_FLIPX:0;
-        art(pose,a->x,a->action==CLING?108:a->y,(a->flash && (a->flash&2)?HAZARD_INK:ink)|flip,0);
-        if(a->flash>7)art(CRACK,a->x,a->y-15,PSYCHIC_INK,1);
-        else if(a->action==RECOVER)art(STAR,a->x,a->y-26,PSYCHIC_INK,1);
+        art(pose,a->x,a->action==CLING?108:a->y,ink|flip,0);
+        if(a->action==RECOVER)art(STAR,a->x,a->y-26,PSYCHIC_INK,1);
     }
     if(pig_waffle_x){
         int16_t x=(int16_t)pig_waffle_x-pig_camera-8;
@@ -325,51 +396,57 @@ static void actors(void) {
 }
 
 static void ballroom_cast(void) {
-    uint8_t vecna=VECNA_STAND;
-    switch(pig_boss_action){
-    case SWEEP_TELL:vecna=VECNA_LOW;break;
-    case SWEEP:vecna=VECNA_CAST;break;
-    case FALL_TELL:case CEILING_FALL:vecna=VECNA_HIGH;break;
-    case BOSS_OPEN:vecna=VECNA_KNEEL;break;
-    case BOSS_REEL:case BOSS_DOWN:vecna=VECNA_HURT;break;
-    }
-    if(!pig_door_open)art(pig_phase_time>4?VECNA_HURT:vecna,pig_phase_time>4?114:112,118,VECNA_INK,0);
+    uint8_t prop=VECNA_INK|(pig_boss_left?0:S_FLIPX);
     if(pig_outro) {
         uint8_t t=RELEASE_END-pig_boss_ticks;
         uint8_t feet=t<RELEASE_LAND?88+t:120;
         uint8_t run=t>=RELEASE_RUN?t-(RELEASE_RUN-1):0;
         if(run<58)cameo(run?2+((run>>2)&1):1,124+run,feet);
-        if(t<15 && pig_health!=RECAP_NO_HEARTS){
-            art(VECNA_HURT,112+2*t,118,VECNA_INK,0);
-            if(t<8)art(CRACK,110+t,98,PSYCHIC_INK,1);
-        }
+        if(t<15 && pig_health!=RECAP_NO_HEARTS)
+            art(VECNA_HURT,(int16_t)pig_boss_x+(pig_boss_left?2*t:-2*t),118,prop,0);
         return;
     }
-    if(pig_boss_phase<1)art(BINDING,117,68,HAZARD_INK,1);
-    if(pig_boss_phase<2)art(BINDING,131,77,HAZARD_INK|S_FLIPX,1);
-    if(pig_boss_phase<3 || (pig_boss_phase==3 && (pig_beat&8)))art(BINDING,123,88,HAZARD_INK,1);
-    if(pig_phase_time && pig_phase_time<=4 && pig_boss_action!=BOSS_OPEN)
-        art(GLINT,103,101,PSYCHIC_INK,1);
-    if(pig_phase_time>4) {
-        art(CRACK,123,76,PSYCHIC_INK,1);
-        art(GLINT,136,67,HAZARD_INK,1);
+    int16_t x=pig_boss_x;
+    uint8_t feet=pig_boss_y;
+    uint8_t action=pig_boss_action;
+    uint8_t pose=VECNA_STAND,extended=0;
+    if(action==FALL_TELL || action==CEILING_FALL){
+        motion(VINE_TIP,pig_drop_x,tip_y(),HAZARD_INK);
+    }else if(action==WALL_PUNCH){
+        motion(WHIP_TIP,(int16_t)pig_vine_tip+(pig_boss_left?4:-3),96,HAZARD_INK|(prop&S_FLIPX));
+    }else if(action==SWEEP){
+        motion(RUNNER,pig_sweep_x,120-((pig_beat>>2)&1),HAZARD_INK|(prop&S_FLIPX));
     }
-    if(pig_boss_action==SWEEP_TELL){
-        art(CLAW,104,117,HAZARD_INK,1);
-        if(pig_boss_ticks<20)art(CLAW,99,118,HAZARD_INK,1);
-    }else if(pig_boss_action==SWEEP){
-        art(SPIKES,pig_sweep_x,120,HAZARD_INK,1);
-        art(SPIKES,pig_sweep_x+6,120,HAZARD_INK|S_FLIPX,1);
-    }else if(pig_boss_action==FALL_TELL || pig_boss_action==CEILING_FALL){
-        art(CLAW,pig_drop_target-7,119,HAZARD_INK,1);
-        art(CLAW,pig_drop_target+7,119,HAZARD_INK|S_FLIPX,1);
-        if(pig_boss_action==FALL_TELL){
-            art(CRACK,pig_drop_x,13,HAZARD_INK,1);
-            art(GLINT,pig_drop_x+2,24+(pig_beat&15),HAZARD_INK,1);
-        }
-        art(DEBRIS,pig_drop_x,pig_drop_y+(pig_boss_action==FALL_TELL && (pig_beat&4)?1:0),HAZARD_INK,2);
-    }else if(pig_boss_action==BOSS_OPEN){
-        art(STAR,110,86,PSYCHIC_INK,1);
+    if(pig_phase_time>4 || action==BOSS_REEL || action==BOSS_DOWN){
+        pose=VECNA_HURT;
+        x+=pig_boss_left?2:-2;
+    }else switch(action){
+    case LEAP_TELL:
+        extended=1;pose=COIL;feet-=pig_boss_ticks>18?2:0;break;
+    case BOSS_LEAP:extended=1;pose=AIRBORNE;break;
+    case PUNCH_TELL:extended=1;pose=DRAW_FIST;break;
+    case WALL_PUNCH:extended=1;pose=EXTEND_FIST;break;
+    case SWEEP_TELL:pose=VECNA_LOW;break;
+    case SWEEP:pose=VECNA_CAST;break;
+    case FALL_TELL:case CEILING_FALL:pose=VECNA_HIGH;break;
+    case BOSS_OPEN:extended=1;pose=WINDED;feet-=(pig_boss_ticks>>4)&1;break;
+    }
+    if(extended)motion(pose,x,feet,prop);
+    else art(pose,x,feet,prop,0);
+    /* The BG holds the entire vine even on a saturated scanline. Bring its
+       rose pigment across decorations whose original palette has no red. */
+    for(uint8_t i=vine_first;i<vine_end;++i){
+        if(!vine_accent[i])continue;
+        if(vine_axis==6)motion((i&1)?WHIP_BEND:WHIP,8*i+4,96,HAZARD_INK);
+        else motion((i&1)?SHAFT_BEND:SHAFT,pig_drop_x,(i+1)*8,HAZARD_INK);
+    }
+    if(pig_phase_time && pig_guard_contact)
+        art(AURA,x+(pig_pulse_left?7:-7),pig_pulse_y+4,PSYCHIC_INK,1);
+    else if(pig_phase_time>5)
+        art(CRACK,x+(pig_boss_left?-6:6),feet-14,PSYCHIC_INK,1);
+    if(action==SWEEP_TELL && pig_boss_ticks<20){
+        int8_t offset=pig_boss_left?-8:8;
+        motion(RUNNER,x+offset,122+(pig_boss_ticks>>3),HAZARD_INK|(prop&S_FLIPX));
     }
 }
 
@@ -379,7 +456,7 @@ void pig_draw(void) BANKED {
     uint8_t next=pig_camera>>3;
     if(left_column<next){++left_column;column(left_column+21,0);}
     if(left_column>next){--left_column;column(left_column,0);}
-    if(pig_room==BALLROOM)ballroom_tiles();
+    if(pig_room==BALLROOM){ballroom_tiles();vine_tiles();}
     if(!room_covered)SHOW_SPRITES;
     if(pig_room==FIRST_RUN) {
         mind_face=pig_left;
@@ -389,7 +466,7 @@ void pig_draw(void) BANKED {
         return;
     }
     memset(usage,118,sizeof(usage));object_slot=0;
-    if(pig_outro)art(ELEVEN_STAND,pig_x,120,ELEVEN_INK,0);
+    if(pig_outro)art(pig_pose,pig_x,120,ELEVEN_INK|(pig_left?S_FLIPX:0),0);
     else if(!pig_intro)actors();
     else {
         art(ELEVEN_FOCUS,24,120,ELEVEN_INK,0);

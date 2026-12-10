@@ -20,13 +20,14 @@ void pig_cue(uint8_t cue) BANKED {
     case 2:lead(9,0x32);break;
     case 3:lead(13,0x83);break;
     case 4:grit(0x22,0x84);lead(10,0x72);break;
-    case 5:grit(0x43,0x93);break;
+    case 5:grit(0x43,0x93);bass(4,0x72);break;
     case 6:grit(0x64,0xa4);lead(2,0x83);break;
     case 7:lead(3,0x54);break;
     case 8:chime(6);grit(0x54,0x83);break;
     case 9:chime(3);break;
-    case 12:chime(7);lead(14,0x63);break;
     case 11:grit(0x54,0x95);bass(3,0x83);break;
+    case 12:chime(7);lead(14,0x63);break;
+    case 13:grit(0x62,0xb3);bass(1,0x92);break;
     default:grit(0x17,0x83);lead(5,0x53);break;
     }
 }

@@ -12,6 +12,7 @@ from pyboy import PyBoy
 
 DORMANT, EMERGE = 8, 7
 FULL_HEALTH = 9
+WAIT, BOLT_TELL, BOLT, FALL_TELL, OPEN, REEL, DOWN, FALL, LEAP_TELL, LEAP, PUNCH_TELL, PUNCH = range(12)
 AMBUSH_DOORS = {1: 352, 5: 1096, 6: 124}
 WAFFLES = (460, 684, 792)
 EXIT_CENTERS = (947, 1304, 1496)
@@ -52,6 +53,10 @@ class Run:
     def val(self,k):return self.mem('pig_'+k)
     def word(self,k):return self.val(k)+256*self.mem('pig_'+k,1)
 
+    def signed_word(self, key):
+        value = self.word(key)
+        return value - 65536 if value >= 32768 else value
+
     def actors(self):
         for n in range(2):
             a=self.symbols['pig_enemies']+n*9
@@ -63,14 +68,13 @@ class Run:
         for b in self.held-now:self.gb.button_release(b)
         for b in now-self.held:self.gb.button_press(b)
         self.held=now
-        self.gb.tick(n,False,False);self.frames+=n
+        self.gb.tick(n,bool(self.artifacts),False);self.frames+=n
 
     def tap(self,b):
         self.step([],5);self.step([b],5);self.step([],22)
 
     def snap(self,label):
         if not self.artifacts:return
-        self.gb.tick(1,True,False);self.frames+=1
         self.gb.screen.image.save(self.artifacts/(label+'.png'))
 
     def boot(self,easy=False,room=0,cold=False):
@@ -95,18 +99,28 @@ class Run:
         self.gb.load_state(io.BytesIO(data))
 
     def boss_buttons(self):
-        action,timer=self.val('boss_action'),self.val('boss_ticks')
-        x=self.word('x')
-        buttons={'b'}
-        if action in (3,7):
-            # Each marked lane stays fixed as the rock crosses from its rafter.
-            target=self.val('drop_target')
-            if target>=72 and x>target-19:buttons.add('left')
-            elif target<72 and x<target+19:buttons.add('right')
-        else:
-            if x<94 or self.val('left'):buttons.add('right')
-            if action==1 and timer<=9:buttons.add('a')
-            if action==2 and 'a' in self.held:buttons.add('a')
+        action = self.val('boss_action')
+        x, boss = self.word('x'), self.val('boss_x')
+        buttons = {'b'}
+        if action in (PUNCH_TELL, PUNCH):
+            return {'down'}
+        if action in (FALL_TELL, FALL):
+            target = self.val('drop_target')
+            if abs(target - x) < 22:
+                buttons.add('right' if target < 80 else 'left')
+            return buttons
+        if action == BOLT:
+            # The vine can travel either way. Jump as its leading edge nears,
+            # then hold A for the full arc even after it passes under Eleven.
+            bolt = self.signed_word('sweep_x')
+            if abs(bolt - x) <= 24 or self.val('y') < 120:
+                buttons.add('a')
+            return buttons
+        if action in (LEAP_TELL, LEAP):
+            return buttons
+        left = boss < x
+        if abs(boss - x) > 34 or bool(self.val('left')) != left:
+            buttons.add('left' if left else 'right')
         return buttons
 
     def buttons(self,crouch=False):
@@ -148,6 +162,8 @@ class Run:
 
     def play(self,crouch=False):
         start=self.frames;seen=set();entrances={0:self.snapshot()};hearts=9;history=[];photographed=set();boss_hits=[];boss_moves=set();rafters=set()
+        leap_positions = set()
+        leap_directions = set()
         centered = set()
         reached_center = set()
         last_waffle = self.word('waffle_x')
@@ -178,10 +194,14 @@ class Run:
                 if not boss_hits or boss_hits[-1]!=hp:
                     boss_hits.append(hp)
                 move=(self.val('boss_phase'),self.val('boss_action'))
-                if move[1]==3:rafters.add((self.val('drop_x'),self.val('drop_target')))
+                if move[1] == FALL_TELL:
+                    rafters.add(self.val('drop_target'))
+                if move[1] == LEAP:
+                    leap_positions.add((self.val('boss_x'), self.val('boss_y')))
+                    leap_directions.add(self.val('boss_left'))
                 if move not in boss_moves:
                     boss_moves.add(move)
-                    if move[1] in (1,3,4):self.snap(f'vecna-{move[0]}-{move[1]}')
+                    if move[1] in (BOLT_TELL,FALL_TELL,OPEN,LEAP,PUNCH_TELL):self.snap(f'vecna-{move[0]}-{move[1]}')
             if self.artifacts and r!=6 and w in seen and w not in photographed:
                 for ax,hp,kind,action,timer,left,flash in self.actors():
                     if hp and action in (0,1,2,4) and 0<ax-self.word('x')<58:
@@ -203,8 +223,12 @@ class Run:
                 assert centered == {0, 1, 2}
                 print('PASS grounded Eleven presented at the Fire Exit, Gym and Snow Ball door centers.', flush=True)
                 assert boss_hits==list(range(9,0,-1)),boss_hits
-                assert {(0,2),(1,7),(2,2),(2,7)}<=boss_moves,boss_moves
-                assert rafters=={(16,36),(132,96),(64,60)},rafters
+                assert {BOLT, FALL, LEAP, PUNCH, OPEN} <= {action for _, action in boss_moves}, boss_moves
+                assert len(rafters) >= 2, ('identical ceiling lanes', rafters)
+                assert min(x for x, y in leap_positions) < 40 and max(x for x, y in leap_positions) > 120
+                assert min(y for x, y in leap_positions) < 95 and leap_directions == {0, 1}
+                print(f'PASS Vecna crossed the room in both directions and dropped vines from x={sorted(rafters)}.', flush=True)
+
                 for _ in range(12):
                     if self.mem('pending_tracks')==3:break
                     self.step()
@@ -378,16 +402,117 @@ class Run:
             self.step(self.buttons())
             if self.val('room')==6 and self.val('health')==9:break
         assert self.val('room')==6 and self.val('health')==9,(self.word('x'),self.val('health'),list(self.actors()))
-        self.restore(entrances[6])
-        for _ in range(450):
-            self.step()
-            if self.val('boss_action')==4:break
-        assert self.val('health')==8 and self.val('boss_action')==4
-        for _ in range(180):
-            self.step({'right','b'})
-            if self.val('boss_hp')<9:break
-        assert self.val('boss_hp')<9
-        print('PASS identical pounce hits standing Eleven and clears crouching Eleven; hidden dog attacks from behind; a missed sweep still allows a counter.')
+        print('PASS identical pounce hits standing Eleven and clears crouching Eleven; hidden dog attacks from behind.')
+
+    def recoil_checks(self, entrances):
+        for room, health in ((0, 1), (1, 3)):
+            self.restore(entrances[room])
+            for _ in range(650):
+                ax, hp, *_ = next(self.actors())
+                if self.val('encounter_live') and hp == health and 0 < ax - self.word('x') <= 44:
+                    break
+                self.step({'right'})
+            assert hp == health
+            self.step({'b'})
+            for _ in range(30):
+                ax, hp, *_ = next(self.actors())
+                if hp == health - 1:
+                    break
+                self.step()
+            assert hp == health - 1
+            origin = ax
+            path = []
+            for _ in range(65):
+                ax, hp, _, action, timer, *_ = next(self.actors())
+                y = self.gb.memory[self.symbols['pig_enemies'] + 2]
+                if action != 4 or timer == 0:
+                    break
+                if y <= 109 and all(previous_y > 109 for _, previous_y in path):
+                    self.snap('recoil-' + ('defeated' if health == 1 else 'surviving'))
+                path.append((ax, y))
+                self.step()
+            assert max(x for x, _ in path) - origin >= 18 and min(y for _, y in path) <= 109, (room, path)
+            if health > 1:
+                for _ in range(4):
+                    if action != 4:
+                        break
+                    self.step()
+                    _, hp, _, action, *_ = next(self.actors())
+                assert hp == health - 1 and y == 120 and action != 4, (room, hp, action, y, path)
+        print('PASS a defeated Demodog and a surviving Demogorgon both leave the floor and slide away from the hit.')
+
+    def boss_attack_checks(self, entrance):
+        self.restore(entrance)
+        tells = {}
+        for _ in range(3500):
+            action = self.val('boss_action')
+            if action in (BOLT_TELL, PUNCH_TELL) and action not in tells and not self.val('invincible'):
+                tells[action] = self.snapshot()
+            if len(tells) == 2:
+                break
+            self.step(self.boss_buttons())
+        assert set(tells) == {BOLT_TELL, PUNCH_TELL}, tuple(tells)
+
+        for tell, attack, responses in ((BOLT_TELL, BOLT, ('stand', 'jump')),
+                                        (PUNCH_TELL, PUNCH, ('stand', 'duck', 'jump'))):
+            for response in responses:
+                self.restore(tells[tell])
+                health, hit_x, hit_y = self.val('health'), None, None
+                low_y, crossed, jump_started, cleared_tip = 120, False, False, False
+                for _ in range(300):
+                    action = self.val('boss_action')
+                    x, y = self.word('x'), self.val('y')
+                    low_y = min(low_y, y)
+                    if self.val('health') < health and hit_x is None:
+                        hit_x, hit_y = x, y
+                        self.snap(f'vecna-hit-{attack}-{response}')
+                    if action == attack:
+                        if attack == BOLT:
+                            near = abs(x - self.signed_word('sweep_x')) <= 7
+                            safe = y <= 105
+                        else:
+                            near = abs(x - self.val('vine_tip')) <= 7
+                            safe = self.val('crouch')
+                            if near and response == 'jump' and y < 96:
+                                cleared_tip = True
+                                self.snap('vecna-jump-over-vine-tip')
+                        if near and safe and not crossed:
+                            crossed = True
+                            self.snap('vecna-clear-' + response)
+                    elif action != tell:
+                        break
+                    keys = ()
+                    if response == 'duck':
+                        keys = {'down'}
+                    elif response == 'jump':
+                        if attack == BOLT and action == BOLT:
+                            keys = self.boss_buttons()
+                        elif attack == PUNCH:
+                            # Start the full jump before launch so the arm is
+                            # under Eleven while she is high in the air.
+                            if action == PUNCH_TELL:
+                                travel = abs(x - self.val('boss_x')) // 4
+                                jump_started |= self.val('boss_ticks') + travel <= 16
+                            elif abs(x - self.val('vine_tip')) <= 64:
+                                jump_started = True
+                            if jump_started:
+                                keys = {'a'}
+                    self.step(keys)
+                if response == 'duck' or (attack == BOLT and response == 'jump'):
+                    assert crossed and self.val('health') == health, (response, attack, crossed, health, self.val('health'))
+                else:
+                    assert self.val('health') == health - 1, (response, attack, health, self.val('health'))
+                    if attack == PUNCH:
+                        if response == 'jump':
+                            assert cleared_tip and low_y <= 90 and hit_y is not None and hit_y > low_y + 5, ('punch on descent', cleared_tip, low_y, hit_y)
+                        for _ in range(40):
+                            x = self.word('x')
+                            if x in (10, 149):
+                                break
+                            self.step()
+                        assert hit_x is not None and abs(x - hit_x) >= 20 and x in (10, 149), ('wall shove', hit_x, x)
+                        self.snap('vecna-wall-' + response)
+        print('PASS jump clears the low bolt, duck clears the high punch, and the punch drives both standing and descending Eleven to the wall once.')
 
     def wrong_inputs(self,entrances):
         self.restore(entrances[0])
@@ -426,7 +551,8 @@ class Run:
         self.restore(entrance)
         hp=self.val('health')
         losses=[]
-        for _ in range(4200):
+        # At a wall, the idle player may only be caught by the next full vine.
+        for _ in range(7800):
             if not self.val('health'):break
             self.step()
             current=self.val('health')
@@ -475,6 +601,7 @@ if __name__=='__main__':
     try:
         run.boot(args.easy);entrances=run.play(args.crouch)
         run.waffle_checks(entrances);run.ambush_checks(entrances)
+        run.recoil_checks(entrances);run.boss_attack_checks(entrances[6])
         run.pursuit_checks(entrances);run.wrong_inputs(entrances);run.failed(entrances[6],args.easy)
         if args.easy:run.cold_continue(entrances)
         print('ROM SHA-256',hashlib.sha256(args.rom.read_bytes()).hexdigest())

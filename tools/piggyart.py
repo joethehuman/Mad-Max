@@ -5,6 +5,7 @@ import sys
 
 from export_ase import frames
 import piggy_cameo as cameo
+import piggy_motion as motion
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / 'art/piggy'
@@ -56,6 +57,10 @@ def scene(i, kind, name, width, masters):
                 if kind=="ballroom" and len(maps)<2:
                     cell=cameo.bound_base(cell,x,y,groups[p],masters[0])
                 pixels = tile([groups[p].index(v) for v in cell])
+                # The live fight borrows the speaker palette for illuminated
+                # vines. Its housing shares the existing lilac doorway trim;
+                # the released and cold-recap plate keeps its original palette.
+                if kind=="ballroom" and len(maps)<2 and p==1:p=6
                 idx = patterns.setdefault(pixels,len(patterns))
                 tilemap.append((idx if idx<128 else idx-128,p|(8 if idx>=128 else 0)))
         maps.append(tilemap)
@@ -80,10 +85,15 @@ def scene(i, kind, name, width, masters):
             return (dest if dest < 128 else dest - 128, (attr & 7) | (8 if dest >=128 else 0))
         maps = [[keep_id(pair) for pair in column] for column in maps]
         patterns = packed
+    vine_cells=''
+    if kind=='ballroom':
+        patterns=list(patterns)
+        vine_cells=motion.vines(patterns,maps,masters[0],motion.cels(ART,SPRITE_INKS),tile,data)
     assert len(patterns)<=333, (name,len(patterns))
     # Palette 7 belongs to dialogue across all rooms.
     colors += [(13,12,25),(250,226,210),(102,66,92),(245,213,185)]
     content = f'#pragma bank {136+i}\n#include "game.h"\n'
+    content += vine_cells
     content += data(f'pig_colors_{i}',[bgr(v) for v in colors],'uint16_t')
     content += data(f'pig_patterns_{i}',[v for pattern in patterns for v in pattern])
     content += data(f'pig_columns_{i}',[v for cell in maps[0] for v in cell])
@@ -95,7 +105,7 @@ def scene(i, kind, name, width, masters):
         cells = []
         for loc in locations:
             cells += [loc//18,loc%18,*maps[1][loc],*maps[0][loc],*maps[2][loc]]
-        assert len(locations)<=42
+        assert len(locations)<=60
         content += data(variant,[len(locations),*cells])
         # The fixed open-door tableau shares the game's exact BG palettes and patterns.
         # Pack its static, final tile/attribute map in row order so a cold chapter launch
@@ -190,6 +200,7 @@ def main():
     content+='const uint8_t *const pig_cameos[]={'+','.join(f'pig_cameo_{i}' for i in range(len(poses)))+'};\n'
     content+=data('pig_cameo_inks',[v for pal in cameo.COLORS for v in [0,*[bgr(bytes.fromhex(c)) for c in pal]]],'uint16_t')
     tiles,parts,colors=sprites()
+    content+=motion.objects(motion.cels(ART,SPRITE_INKS),tile,data,len(native)//16,tiles)
     cameo.check_release(poses,parts[0])
     standing=len(set(parts[0][3::3]))
     content+=f'const uint8_t pig_obj_base={OBJ_BASE};\n'
