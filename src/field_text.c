@@ -12,19 +12,51 @@ void field_tag(uint8_t role) BANKED {
 }
 
 /* Text pointers belong to the calling scene's ROM bank. */
+static uint8_t hint_visible;
+static uint16_t hint_started;
+
 void field_card(uint8_t role,const char *first,const char *second) NONBANKED {
+    hint_visible=0;
     VBK_REG=0;fill_win_rect(0,0,20,1,208);
     line(1,first);line(2,second);field_tag(role);
-    if((role>=FIELD_MAX && role<=FIELD_CASE) || role==FIELD_VOICE){
-        uint8_t icon=239;
-        set_win_tiles(19,*second?2:1,1,1,&icon);
-    }
     move_win(7,*second?120:128);SHOW_WIN;
 }
 
-void field_wait(void) BANKED {
+void field_hint(uint8_t role,const char *text) NONBANKED {
+    field_card(role,text,"");
+    hint_started=sys_time;
+    hint_visible=1;
+}
+
+void field_tick_hint(void) BANKED {
+    if(hint_visible && (uint16_t)(sys_time-hint_started)>=240u){
+        HIDE_WIN;
+        hint_visible=0;
+    }
+}
+
+uint8_t field_pending;
+
+void field_prompt(uint8_t role,const char *first,const char *second) NONBANKED {
+    uint8_t icon=239;
+    field_card(role,first,second);
+    /* Keep the A beside the tab so a full line of dialogue and the hearts both fit. */
+    set_win_tiles(5,0,1,1,&icon);
+    field_pending=1;
+}
+
+void field_dismiss(void) NONBANKED {
+    HIDE_WIN;
+    hint_visible=0;
+    field_pending=0;
+}
+
+uint8_t field_wait(void) BANKED {
+    uint8_t keys;
     while(joypad() & J_A)vsync();
-    do { vsync(); } while(!(joypad() & J_A));
+    do { vsync(); keys=joypad(); } while(!(keys & J_A));
+    field_dismiss();
+    return keys;
 }
 
 /* Sample one palette at a time during HBlank. The LCD keeps scanning while

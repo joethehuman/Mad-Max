@@ -26,9 +26,20 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
         walk(x);run.press('up');assert run.byte('mind_room')==room
         run.step(8);run.press('a')
     walk(48);capture('cemetery-thought')
-    run.step(150);run.press('b');run.step(15,'right')
-    assert run.word('mind_x')==48 and run.g.memory[0xff40]&0x20
-    run.press('a');take(224,1)
+    run.check_prompt()
+    assert run.word('mind_x')==48
+    run.press('a')
+    # Walk back out of the porch trigger. Its hint gets four seconds on screen
+    # and appears again on the next approach without needing an A press.
+    visible=lambda:bool(run.g.memory[0xff40]&0x20)
+    wait(run,visible,('right',))
+    door_x=run.word('mind_x')
+    run.step(32,'left');run.step(190)
+    assert visible() and run.word('mind_x')<door_x and not run.byte('field_pending')
+    run.step(30)
+    assert not visible()
+    wait(run,visible,('right',))
+    take(224,1)
     capture('creel-foyer')
     if detours:
         take(18,0);take(224,1)
@@ -72,6 +83,9 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
     run.step(2)
     capture('snow-ball-pinned')
     # The next track opens with the corridor film before loading its playable room.
+    if run.byte('dev_mode'):
+        wait(run,lambda:run.byte('field_pending'))
+        run.check_prompt();run.press('a')
     wait(run,lambda:run.byte('campaign_track')==3 or run.byte('chapter_state')!=9,limit=1800)
 
 if __name__=='__main__':

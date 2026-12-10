@@ -8,9 +8,8 @@
 uint8_t mind_room,mind_face,mind_y,mind_step;
 uint16_t mind_flags,mind_x,mind_mask;
 uint16_t maze_room_colors[28];
-static uint8_t last_keys,walk_phase,room_view,prompt_id,thought_frames;
+static uint8_t last_keys,walk_phase,room_view,prompt_id;
 enum { OUT_OF_TRANCE=1, REMEMBER_DANCE=2, THOUGHT_GRAVE=1, THOUGHT_DANCE, THOUGHT_JAM, THOUGHT_LOCKER };
-static uint8_t thought;
 
 static uint8_t floor_at(const MazeRoom *r,uint8_t x){
     if(mind_room==MAZE_ATTIC && x>=84 && x<=184){
@@ -49,31 +48,24 @@ static void command(const char *key,const char *name){
     char text[21];uint8_t i=0;
     while(*key && i<20)text[i++]=*key++;
     while(*name && i<20)text[i++]=*name++;
-    text[i]=0;field_card(FIELD_ACTION,text,"");
+    text[i]=0;field_hint(FIELD_ACTION,text);
 }
-static void hud(uint8_t at,uint8_t force){
-    static uint8_t hold;
-    if(!force && prompt_id==at){
-        if(!thought_frames && hold && !--hold){HIDE_WIN;}
-        return;
-    }
-    hold=100;
+static void hud(uint8_t at){
+    if(field_pending || at==prompt_id)return;
     prompt_id=at;
-    if(thought_frames){
-        switch(thought){
-            case THOUGHT_GRAVE:field_card(FIELD_MAX,"HE'S STILL HERE.","I NEED A WAY OUT.");break;
-            case THOUGHT_DANCE:field_card(FIELD_MAX,"THE SNOW BALL...","LUCAS WAS HERE.");break;
-            case THOUGHT_JAM:field_card(FIELD_MAX,"I CAN SEE THE STARS.","BLEACHERS BLOCK IT.");break;
-            default:field_card(FIELD_MAX,"NO HANDLE HERE.","A PUSH BAR INSIDE.");break;
-        }
-    }else if(at!=255){
+    if(at!=255){
         const MazeDoor *d=doors+at;
-        if(d->kind==MZ_BLOCKED)field_card(FIELD_CLUE,d->label,"");
+        if(d->kind==MZ_BLOCKED)field_hint(FIELD_CLUE,d->label);
         else command(d->kind==MZ_DROP?"d ":"u ",d->label);
-    }else {HIDE_WIN;}
+    }
 }
 static void speak(uint8_t kind){
-    thought=kind;thought_frames=1;hud(nearby(),1);
+    switch(kind){
+        case THOUGHT_GRAVE:field_prompt(FIELD_MAX,"HE'S STILL HERE.","I NEED A WAY OUT.");break;
+        case THOUGHT_DANCE:field_prompt(FIELD_MAX,"THE SNOW BALL...","LUCAS WAS HERE.");break;
+        case THOUGHT_JAM:field_prompt(FIELD_MAX,"I CAN SEE THE STARS.","BLEACHERS BLOCK IT.");break;
+        default:field_prompt(FIELD_MAX,"NO HANDLE HERE.","A PUSH BAR INSIDE.");break;
+    }
 }
 static void upload(uint8_t group,uint8_t plate){
     switch(group){
@@ -93,19 +85,20 @@ static void enter(uint8_t room,uint8_t x,uint8_t fresh){
     const MazeRoom *r=rooms+room;
     mind_room=room;mind_x=x<r->left?r->left:x>r->right?r->right:x;
     mind_y=floor_at(r,(uint8_t)mind_x);room_view=camera_at(r,(uint8_t)mind_x);
-    walk_phase=thought_frames=0;
+    walk_phase=0;prompt_id=255;
+    field_dismiss();
     if(fresh){
         tape_dim_display();SPRITES_8x8;
         mind_map_count=0;mind_mask=0;
         upload(r->group,r->plate);font_load();move_win(7,128);set_sprite_palette(0,8,pal);
-        SCX_REG=room_view;hud(nearby(),1);SHOW_BKG;DISPLAY_ON;
+        SCX_REG=room_view;hud(nearby());SHOW_BKG;DISPLAY_ON;
         actor(0);
         /* Reveal the new map, scroll position and Max on the same field. */
         uint16_t dusk[28];
         for(uint8_t i=0;i<28;++i)dusk[i]=(maze_room_colors[i]&0x7bde)>>1;
         vsync();set_bkg_palette(0,7,dusk);SHOW_SPRITES;
         vsync();set_bkg_palette(0,7,maze_room_colors);set_bkg_palette(7,1,hud_ink);
-    }else{hud(nearby(),1);actor(0);}
+    }else{hud(nearby());actor(0);}
     save_room();last_keys=joypad();
 }
 static uint8_t pause_maze(void){
@@ -113,7 +106,7 @@ static uint8_t pause_maze(void){
     for(;;){
         vsync();uint8_t k=joypad(),edge=k&~last_keys;last_keys=k;
         if(edge&J_B){save_room();return 1;}
-        if(edge&J_START){hud(nearby(),1);return 0;}
+        if(edge&J_START){HIDE_WIN;prompt_id=255;hud(nearby());return 0;}
     }
 }
 static uint8_t use_exit(uint8_t index,uint8_t edge){
@@ -156,14 +149,13 @@ void mind_play(uint8_t resume) BANKED {
     enter(room,x,1);
     for(;;){
         uint8_t k=joypad(),e=k&~last_keys;last_keys=k;
-        if(!thought_frames && (e&(J_START|J_SELECT))){if(pause_maze())break;continue;}
-        const MazeRoom *r=rooms+mind_room;
-        uint8_t at=nearby();
-        if(thought_frames){
-            if(e&J_A)thought_frames=0;
-            if(!thought_frames)hud(at,1);
+        if(field_pending){
+            if(e&J_A){field_dismiss();prompt_id=255;hud(nearby());}
             mind_music();actor((++mind_step>>4)&3);continue;
         }
+        if(e&(J_START|J_SELECT)){if(pause_maze())break;continue;}
+        const MazeRoom *r=rooms+mind_room;
+        uint8_t at=nearby();
         if(use_exit(at,e))continue;
         uint8_t pose=(++mind_step>>4)&3;
         if(k&(J_RIGHT|J_LEFT)){
@@ -184,7 +176,7 @@ void mind_play(uint8_t resume) BANKED {
             mind_face=0;actor(0);mind_flags|=FINISHED;save_room();mind_room=CONTACT;
             snowball_film(dev_mode?2:s->cleared>=2);break;
         }
-        hud(nearby(),0);mind_music();actor(pose);
+        field_tick_hint();hud(nearby());mind_music();actor(pose);
     }
     mind_face=0;silence();
 }

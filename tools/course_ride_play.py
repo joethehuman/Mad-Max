@@ -15,6 +15,11 @@ def ride(run, out, *, easy=False, fast=True, exercise=False, enter_mind=True):
     run.press('up');run.press('left' if easy else 'right');run.press('down')
     run.press('a')
     assert run.byte('course_assist')==easy
+    run.check_prompt()
+    coast=run.byte('shown_pose')
+    run.step(12,'a')
+    assert not run.byte('field_pending') and run.word('world_x')==34 and run.byte('shown_pose')==coast
+    run.step(3)
     line = RideLine(fast)
     frames = 0
     sample = []

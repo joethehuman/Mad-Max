@@ -12,7 +12,7 @@ from holly_journey_play import journey
 from course_ride_play import ride
 from openingplay import Run
 from review_evidence import exact_credits
-from storm_course_play import CHASING, drive
+from storm_course_play import CHASING, CLEAR, drive
 
 HERE=Path(__file__).resolve().parent
 
@@ -38,8 +38,10 @@ def campaign(rom,out,run_factory=Run):
         def enter_opening():
             # A starts the final twenty steps. The line at the threshold needs a new press.
             threshold = r.word('run_x') + 20
-            r.press('a')
-            wait(r, lambda: r.word('run_x') == threshold, limit=120)
+            r.check_prompt()
+            r.step(150,'a')
+            assert r.word('run_x')==threshold and r.byte('run_state')==CLEAR
+            r.check_prompt()
             r.press('a')
 
         try:
@@ -48,8 +50,19 @@ def campaign(rom,out,run_factory=Run):
             chapter(3)
             # Let the skippable arrival finish before the combat controller presses A.
             wait(r,lambda:r.byte('story_active')==7)
-            for _ in range(2):
-                wait(r,lambda:r.byte('story_holding'));r.press('a')
+            for page in range(2):
+                wait(r,lambda:r.byte('story_holding'))
+                r.step(4)
+                cel=r.byte('story_cel')
+                if page:assert cel!=previous_cel
+                picture=r.g.screen.image.tobytes()
+                r.step(270,'b','start','right')
+                assert r.byte('story_holding') and r.g.screen.image.tobytes()==picture
+                if not page:
+                    previous_cel=cel
+                    r.step(300,'a')  # The second caption needs its own press.
+                    assert r.byte('story_holding') and r.byte('story_cel')!=cel
+                else:r.press('a')
             wait(r,lambda:r.byte('story_active')==0)
             driver=combat_controller().attach(r.g,syms,r.held)
             for _ in range(13000):
@@ -57,7 +70,9 @@ def campaign(rom,out,run_factory=Run):
                 if (r.byte('pig_wave')==4 and r.byte('pig_encounter_live') and not (out/'school-fight.png').exists()
                     and any(hp and action==1 and 8<ax-r.word('pig_camera')<145 for ax,hp,kind,action,timer,left,flash in driver.actors())):
                     snap('school-fight')
-                if r.byte('story_holding'):
+                if r.byte('field_pending'):
+                    r.check_prompt();r.press('a')
+                elif r.byte('story_holding'):
                     r.press('a')
                 else:
                     driver.held=r.held;r.step(1,*driver.buttons())

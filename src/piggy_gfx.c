@@ -215,7 +215,7 @@ static void vine_tiles(void) {
 
 static void window_text(void) {
     uint8_t fight=pig_room==BALLROOM && !pig_outro;
-    if(pig_dirty){
+    if(pig_dirty && !field_pending){
         if(*pig_lines[0])field_card(pig_role,pig_lines[0],pig_lines[1]);
         else if(pig_health!=RECAP_NO_HEARTS){
             line(0,fight?"BIND":"");move_win(7,136);SHOW_WIN;
@@ -232,7 +232,7 @@ static void window_text(void) {
         VBK_REG=0;set_win_tiles(17,0,3,1,hearts);
         last_health=pig_health;
     }
-    if(fight && !*pig_lines[0] && pig_health && (pig_dirty || last_boss_hp!=pig_boss_hp)){
+    if(fight && !field_pending && !*pig_lines[0] && pig_health && (pig_dirty || last_boss_hp!=pig_boss_hp)){
         uint8_t bars[3],remain=pig_boss_hp;
         for(uint8_t i=0;i<3;++i){
             uint8_t count=remain>3?3:remain;

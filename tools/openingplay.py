@@ -52,6 +52,9 @@ def skate_home(step, byte, world_x, stop_at_mark=None, fast=False):
             step(1,*(['a'] if state==5 and _%12==3 else []))
             continue
         assert state == 1, ('unexpected ride state', state, mark, world_x())
+        if byte('field_pending'):
+            step(3);step(5,'a');step(3)
+            continue
         step(1, *line.buttons(mark, world_x()))
     raise AssertionError('ride did not reach the handoff')
 
@@ -106,6 +109,26 @@ class Run:
         self.step(5, button)
         self.step(12)
 
+    def check_prompt(self):
+        """The same visible page must survive idle time and every non-A control."""
+        for _ in range(120):
+            if self.byte('field_pending'):
+                break
+            self.step(1)
+        self.step(4)
+        def page():
+            assert self.byte('field_pending') and self.g.memory[0xff40] & 0x20
+            assert self.g.memory[0, 0x9c05] == 239  # A beside the speaker or guidance tab.
+            return (self.g.memory[0xff4a], *(bytes(self.g.memory[0, row:row+20])
+                    for row in (0x9c00,0x9c20,0x9c40)))
+        original=page()
+        self.step(270)
+        assert page()==original
+        for button in ('b','start','select','up','down','left','right'):
+            self.step(4,button)
+            assert page()==original,button
+        self.step(3)
+
     def page(self, expected, cursor=None):
         assert self.byte('chapter_state') == 0 and self.byte('opening_page') == expected, (
             'page', expected, self.byte('chapter_state'), self.byte('opening_page'))
@@ -120,6 +143,7 @@ class Run:
         skate_home(self.step, self.byte, lambda: self.word('world_x'), mark, fast)
 
     def pause_and_exit(self):
+        if self.byte('field_pending'):self.press('a')
         self.press('start')
         self.press('b')
         self.page(MAIN, 1)

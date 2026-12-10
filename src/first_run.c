@@ -304,7 +304,7 @@ static void restart(uint8_t coda){
     font_load();set_sprite_palette(0,8,pal);set_bkg_palette(0,8,storm_inks+(finale?32:0));
     for(uint8_t i=0;i<22;i++)column(left_col+i,0);
     SCX_REG=view_x;run_state=coda?CLEAR:CHASING;
-    if(coda)field_card(finale?FIELD_LUCAS:FIELD_MAX,finale?"MAX?":"THE LIGHT IS HERE.","");else {HIDE_WIN;}
+    if(coda)field_prompt(finale?FIELD_LUCAS:FIELD_MAX,finale?"MAX?":"THE LIGHT IS HERE.","");else {HIDE_WIN;}
     SHOW_BKG;DISPLAY_ON;
     render();SHOW_SPRITES;
 }
@@ -323,7 +323,7 @@ static void finish(void){
     save_track_clear(finale?FINAL_RUN_TRACK:FIRST_RUN_TRACK);
     run_state=CLEAR;run_fail=0;age=0;clear_walk=0;
     vx=0;run_noise(0x34,0x52);
-    field_card(finale?FIELD_LUCAS:FIELD_MAX,finale?"MAX?":"THE LIGHT IS HERE.","");
+    field_prompt(finale?FIELD_LUCAS:FIELD_MAX,finale?"MAX?":"THE LIGHT IS HERE.","");
 }
 static uint8_t overlaps(const Rock *r){
     uint16_t l=rock_x(r,run_phase);
@@ -449,11 +449,11 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
         }else if(run_state==CLEAR){
             ++run_phase;
             if(clear_walk<20 && (clear_walk || (newly&J_A))){
-                HIDE_WIN;
+                if(!clear_walk)field_dismiss();
                 ++clear_walk;++run_x;++stride;
-                if(clear_walk==20){age=0;field_card(FIELD_MAX,finale?"LUCAS?":"I MADE IT.","");}
-            }
-            if(clear_walk==20 && age && (newly&J_A)){
+                if(clear_walk==20){age=0;field_prompt(FIELD_MAX,finale?"LUCAS?":"I MADE IT.","");}
+            }else if(clear_walk==20 && (newly&J_A)){
+                field_dismiss();
                 run_state=STORY;if(!finale)tape_music_end();return FIRST_RUN_OPENING_REACHED;
             }
         }

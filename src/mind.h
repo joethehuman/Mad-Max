@@ -27,7 +27,12 @@ void silence(void);void chime(uint8_t);void grit(uint8_t,uint8_t);
 enum FieldRole { FIELD_ACTION, FIELD_CLUE, FIELD_PAUSE, FIELD_RETRY, FIELD_MAX,
     FIELD_HOLLY, FIELD_ELEVEN, FIELD_VECNA, FIELD_LUCAS, FIELD_CASE, FIELD_GOAL, FIELD_VOICE };
 void field_fade(void) BANKED;
-void field_wait(void) BANKED;
+extern uint8_t field_pending;
+void field_hint(uint8_t role,const char *text) NONBANKED;
+void field_tick_hint(void) BANKED;
+void field_prompt(uint8_t role,const char *first,const char *second) NONBANKED;
+void field_dismiss(void) NONBANKED;
+uint8_t field_wait(void) BANKED;
 void field_tag(uint8_t role) BANKED;
 void field_card(uint8_t role,const char *first,const char *second) NONBANKED;
 void line(uint8_t,const char *);void font_load(void);void blanks(void);void flags(void);

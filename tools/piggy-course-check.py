@@ -79,6 +79,7 @@ class Run:
 
     def boot(self,easy=False,room=0,cold=False):
         self.step([],300);assert self.mem('opening_page')==1
+        self.tap('down')  # Track List opens the saved tape's track and difficulty controls.
         for _ in range(2):self.tap('a')
         assert self.mem('opening_page')==5
         if easy and not cold:
@@ -92,6 +93,12 @@ class Run:
             if self.mem('story_holding'):self.tap('a')
             else:self.step()
         assert self.val('room')==room and self.val('health')==9 and not self.val('intro')
+        if room==0:
+            for _ in range(120):
+                if self.mem('field_pending'):break
+                self.step()
+            assert self.mem('field_pending')
+            self.tap('a')
 
     def snapshot(self):
         state=io.BytesIO();self.gb.save_state(state)
@@ -128,6 +135,7 @@ class Run:
         return buttons
 
     def buttons(self,crouch=False):
+        if self.mem('field_pending'):return set() if 'a' in self.held else {'a'}
         if self.val('room')==6:return self.boss_buttons()
         x=self.word('x')
         targets=[(abs(ax-x),ax,kind,action) for ax,hp,kind,action,*_ in self.actors()
@@ -280,6 +288,10 @@ class Run:
             tiles = (205, 202, 203, 206)
             assert self.gb.memory[0x9c11:0x9c14] == [tiles[min(3, max(0, hp-i*3))] for i in range(3)]
             self.snap(f'waffle-{room}-after')
+            x=self.word('x')
+            self.step({'left','b','start'},270)
+            assert self.mem('field_pending') and self.word('x')==x and self.val('health')==hp
+            self.tap('a')
             # Leave its original position and make a second pass.
             self.step({'left'}, 25)
             self.step({'right', 'a'}, 52)

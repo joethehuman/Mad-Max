@@ -66,10 +66,10 @@ uint8_t road_height(uint16_t x) BANKED { return deck_height[x-4032]; }
 
 void road_caption(uint8_t index) BANKED {
     static const char *const trouble[]={"MISSED THE LIP","LANDED TOO SHORT","DUCK THE BIRD","JUMP THE OBSTACLE","WHEELS RATTLED"};
-    if(index==0)field_card(FIELD_ACTION,"r PUSH    a OLLIE","d TUCK    l BRAKE");
+    if(index==0)field_prompt(FIELD_ACTION,"r PUSH    a OLLIE","d TUCK    l BRAKE");
     else if(index==12)field_card(FIELD_PAUSE,"s RESUME    b EXIT","a OLLIE   d TUCK");
-    else if(index==15)field_card(FIELD_VOICE,"MAX?","");
-    else if(index==20)field_card(FIELD_VECNA,"MAXINE.","");
+    else if(index==15)field_prompt(FIELD_VOICE,"MAX?","");
+    else if(index==20)field_prompt(FIELD_VECNA,"MAXINE.","");
     else if(index>=21)field_card(FIELD_RETRY,trouble[index-21],"a CONTINUE    b QUIT");
 }
 

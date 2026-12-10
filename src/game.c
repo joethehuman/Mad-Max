@@ -34,7 +34,7 @@ enum { HIT_LIP=21, SHORT_LANDING, HIT_OVERHEAD, HIT_RUBBLE, ROUGH_LANDING };
 static uint8_t rough_time,ride_replay;
 enum { PUSH_SPEED=52, FAST_SPEED=58, ROLL_SPEED=28 };
 static int16_t height,lift;
-static uint8_t palette_stage,last_tip=255;
+static uint8_t palette_stage;
 static volatile uint8_t cam_latch,pending;
 uint8_t font_id(char c){const char *p=glyphs;while(*p && *p!=c)++p;return *p?208+(uint8_t)(p-glyphs):208;}
 void line(uint8_t y,const char *s){
@@ -358,13 +358,6 @@ static void follow(void){
     else if(next_col>left){column(left);next_col=left;}
 }
 static uint8_t district(void){return world_x<2020?0:world_x<4050?1:2;}
-static void tip(uint8_t index){
-    if(index!=last_tip){road_caption(index);last_tip=index;}
-}
-static void cues(void){
-    if(world_x<72 && phase<85 && last_tip!=4){tip(0);return;}
-    if(last_tip!=4){HIDE_WIN;last_tip=4;}
-}
 static uint8_t ride_palette(void){
     return world_x>>7;
 }
@@ -379,24 +372,30 @@ static void begin_ride(void){
     camera=world_x>54?world_x-54:0;next_col=camera>>3;
     sub=speed=phase=air=z=granted=push_time=jump_buffer=0;
     rough_time=clean_jumps=jump_clear=0;
-    height=lift=0;palette_stage=ride_palette();last_tip=255;
+    height=lift=0;palette_stage=ride_palette();
     for(uint8_t i=0;i<22;i++)column(next_col+i);
     road_birds_init();road_light(palette_stage);set_sprite_palette(0,8,pal);
     static const uint8_t contact[64]={
 #include "contact.inc"
     };
     VBK_REG=0;set_sprite_data(64,4,contact);
-    font_load();VBK_REG=1;fill_bkg_rect(0,17,32,1,8);VBK_REG=0;fill_bkg_rect(0,17,32,1,208);cues();SHOW_BKG;SHOW_SPRITES;
-    SCX_REG=(uint8_t)camera;chapter_state=RIDE;DISPLAY_ON;draw_max(COAST,world_x-camera,pavement(),(uint8_t)camera);if(pending_tracks[active_slot]==1){chapter_state=TRANCE;timer=0;silence();tip(15);}
-    else chime(8);
+    font_load();VBK_REG=1;fill_bkg_rect(0,17,32,1,8);VBK_REG=0;fill_bkg_rect(0,17,32,1,208);
+    if(world_x<72)road_caption(0);
+    SHOW_BKG;SHOW_SPRITES;
+    SCX_REG=(uint8_t)camera;chapter_state=RIDE;DISPLAY_ON;draw_max(COAST,world_x-camera,pavement(),(uint8_t)camera);
+    if(pending_tracks[active_slot]==1){chapter_state=TRANCE;timer=0;silence();road_caption(15);}
+    else {
+        chime(8);
+        if(field_pending)field_wait();
+    }
     last=joypad();
 }
 static void crash(uint8_t reason){
     chapter_state=CRASH;timer=0;speed=z=air=jump_buffer=0;height=lift=0;
-    grit(0x64,0xa2);tip(reason);
+    grit(0x64,0xa2);road_caption(reason);
 }
 static void ride(uint8_t j,uint8_t hit){
-    if(hit&J_START){chapter_state=PAUSED;tip(12);silence();return;}
+    if(hit&J_START){chapter_state=PAUSED;road_caption(12);silence();return;}
     uint16_t before=world_x;
     ++phase;
     if(rough_time)--rough_time;
@@ -452,7 +451,7 @@ static void ride(uint8_t j,uint8_t hit){
             if(ride_checkpoint(course_assist,mark)){ride_anchor=mark;save_ride(mark);}
         }
     }
-    if(world_x>=FINISH){save_ride_clear();chapter_state=TRANCE;timer=0;silence();tip(15);return;}
+    if(world_x>=FINISH){save_ride_clear();chapter_state=TRANCE;timer=0;silence();road_caption(15);return;}
     uint8_t stage=ride_palette();
     if(stage!=palette_stage){road_light(stage);palette_stage=stage;}
     if(!air && before>=4032 && world_x<=5968 && before!=world_x && !(j&J_LEFT)){
@@ -460,7 +459,7 @@ static void ride(uint8_t j,uint8_t hit){
         if(to>from && speed>1)--speed;
         if(to<from && speed<FAST_SPEED)++speed;
     }
-    cues();if(world_x<FINISH-150)music(district());
+    if(world_x<FINISH-150)music(district());
 }
 static uint8_t pose(uint8_t j){
     if(chapter_state==CRASH)return timer<7?40:41;
@@ -502,7 +501,7 @@ void main(void){
             draw_max(p,84,128,0);if(timer==32)chime(2);if(timer==123){end_card();save_seen(1);}continue;
         }
         if(chapter_state==PAUSED){
-            if(hit&J_START){chapter_state=RIDE;last_tip=255;cues();}
+            if(hit&J_START){chapter_state=RIDE;HIDE_WIN;}
             else if(hit&J_B){chapter_state=TITLE;menu_page=MAIN_MENU;}
             vsync();continue;
         }
@@ -516,11 +515,11 @@ void main(void){
         }else if(chapter_state==TRANCE){
             if(timer==1 || timer==39){
                 if(!(hit&J_A)){draw_max(pose(j),world_x-camera,pavement()-z,(uint8_t)camera);continue;}
-                HIDE_WIN;
+                field_dismiss();
                 if(timer==1){chime(2);timer=37;}
                 else{chime(1);timer=76;}
             }
-            if(timer==38)tip(20);
+            if(timer==38)road_caption(20);
             if(timer==0)chime(3);
             if(++timer==101){
                 vsync();chapter_state=FILM;

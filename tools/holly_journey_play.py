@@ -33,12 +33,19 @@ def journey(run, capture=lambda label:None):
 
     wait(run,lambda: run.byte('chapter_state')==12)
     settled(SHELTER);capture('holly-shelter')
+    at(16);tap('select');run.check_prompt();tap('a')
     at(50);tap('up');run.step(120);tap('b');tap('up')
     assert progress()==0
     run.step(60,'a');assert progress()==0  # One press cannot dismiss both pages.
     tap('a')
     wait(run,lambda:progress()==1);run.step(48)
-    at(130);door(WOODS);at(102);capture('forked-pine')
+    at(130);run.step(175)
+    assert run.g.memory[0xff40]&0x20 and not run.byte('field_pending')
+    run.step(100)
+    assert not run.g.memory[0xff40]&0x20
+    at(98);at(130)
+    assert run.g.memory[0xff40]&0x20
+    door(WOODS);at(102);capture('forked-pine')
     cross(CREEK,'right');at(188);capture('creel-porch');door(HOUSE)
     at(154);capture('clock-in-the-house');board_open(1)
     clock(run,capture)

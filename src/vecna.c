@@ -113,19 +113,13 @@ static const char *const prompts[]={"","u  TALK TO HOLLY","HOLLY IS WAITING","u 
     "u  LOOK THROUGH","WHITE LEDGE AHEAD  >","u  ENTER CAVE","u  INSPECT STONES","d  CLIMB THROUGH"};
 static void hud(uint8_t request){
     uint8_t h=hint();
-    static uint8_t hold;
-    if(!request && h==last_hint){
-        if(hold && !--hold){HIDE_WIN;}
-        return;
-    }
-    hold=100;
+    if(field_pending || (!request && h==last_hint))return;
     last_hint=h;
-    if(h==NO_HINT){HIDE_WIN;}
-    else if(h==WAIT_HOLLY || h==TRAIL_AHEAD || h==SHELF_NO_GLASS){
-        if(request)field_card(FIELD_CLUE,prompts[h],"");
-        else {HIDE_WIN;}
+    if(h==NO_HINT)return;
+    if(h==WAIT_HOLLY || h==TRAIL_AHEAD || h==SHELF_NO_GLASS){
+        if(request)field_prompt(FIELD_CLUE,prompts[h],"");
     }
-    else field_card(FIELD_ACTION,prompts[h],"");
+    else field_hint(FIELD_ACTION,prompts[h]);
 }
 /* Holly's four-bar question leaves space around the walking and the objects.
    A low reply enters beyond the sighting shelf. The boards have their own
@@ -159,14 +153,14 @@ static void frame(uint8_t moving){
         partner_pose=H_IDLE;
         pose=(idle_frame++>>4)&3;
     }
-    hud(0);DISABLE_OAM_DMA;partner();draw_max(pose,vecna_x-scroll,vecna_y,scroll);
+    DISABLE_OAM_DMA;partner();draw_max(pose,vecna_x-scroll,vecna_y,scroll);
 }
 static void repaint(void){
     journey_ready=0;
     tape_dim_display();mind_map_count=0;mind_mask=0;SPRITES_8x8;
     current_view=scenery_view();load_plate();
     set_sprite_palette(0,8,pal);font_load();vecna_load_holly();
-    move_win(7,128);last_hint=255;
+    move_win(7,128);last_hint=NO_HINT;
     frame(0);vsync();light_plate();SHOW_BKG;SHOW_SPRITES;
     last_keys=joypad();journey_ready=1;
 }
@@ -185,8 +179,8 @@ static void enter(uint8_t room,uint8_t port){
     place_partner(holly);repaint();checkpoint(port);
 }
 static void dialogue(uint8_t role,const char *first,const char *second){
-    field_card(role,first,second);
-    field_wait();last_keys=joypad();last_hint=255;
+    field_prompt(role,first,second);
+    last_keys=field_wait();last_hint=NO_HINT;
 }
 static void read_case(void){
     dialogue(FIELD_CASE,"A PEAK IN A FORK.","");
@@ -272,18 +266,24 @@ uint8_t vecna_play(uint8_t resume) BANKED {
     if(room==JOURNEY_BOTTOM){bottom();save_track_clear(VECNA_TRACK);return VECNA_THRESHOLD;}
     enter(room,port);
     for(;;){
+        field_tick_hint();
+        hud(0);
+        if(field_pending){
+            /* A held on arrival belongs to the preceding action. */
+            last_keys=field_wait();continue;
+        }
         uint8_t k=joypad(),e=k&~last_keys;last_keys=k;
         if(e&J_START){
             field_card(FIELD_PAUSE,"s  RESUME","b  BACK TO TITLE");
             do{vsync();k=joypad();e=k&~last_keys;last_keys=k;}while(!(e&(J_START|J_B)));
             if(e&J_B){journey_ready=0;return VECNA_TITLE;}
-            last_hint=255;continue;
+            HIDE_WIN;last_hint=NO_HINT;continue;
         }
         if((e&J_DOWN)&&hint()==SHAFT){
             descend();save_track_clear(VECNA_TRACK);journey_ready=0;return VECNA_THRESHOLD;
         }
-        if(e&J_SELECT){hud(1);}
-        if(e&J_UP){interact();hud(0);continue;}
+        if(e&J_SELECT){hud(1);continue;}
+        if(e&J_UP){interact();continue;}
         uint8_t moving=0;
         if(k&(J_LEFT|J_RIGHT)){
             uint8_t right=!!(k&J_RIGHT);mind_face=!right;
