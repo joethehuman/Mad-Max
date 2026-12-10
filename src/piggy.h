@@ -8,7 +8,7 @@ enum { HALL, CLASSROOM, DIRECT, LOCKERS, CATWALK, LOBBY, BALLROOM, FIRST_RUN };
 enum { GROUND = 120, SCHOOL_STATE = 10, FIRST_RUN_STATE = 11 };
 enum { SMALL, CASTER, GUARD };
 enum { APPROACH, WINDUP, ATTACK, RECOVER, STAGGER, FLEE, CLING, EMERGE, DORMANT };
-enum { BOSS_WAIT, SWEEP_TELL, SWEEP, CHAIR_TELL, BOSS_OPEN, BOSS_REEL, BOSS_DOWN };
+enum { BOSS_WAIT, SWEEP_TELL, SWEEP, FALL_TELL, BOSS_OPEN, BOSS_REEL, BOSS_DOWN, CEILING_FALL };
 enum {
     ELEVEN_STAND, ELEVEN_STEP, ELEVEN_STRIDE, ELEVEN_JUMP, ELEVEN_FOCUS, ELEVEN_SHOVE, ELEVEN_HOLD, ELEVEN_HURT,
     SMALL_STAND, SMALL_STEP, SMALL_COIL, SMALL_LUNGE, SMALL_REST,
@@ -30,7 +30,8 @@ extern uint8_t pig_y, pig_left, pig_pose, pig_invincible, pig_fx, pig_fx_ticks;
 extern uint8_t pig_barrier, pig_intro, pig_outro, pig_door_open;
 extern uint8_t pig_beat, pig_wave, pig_cause, pig_freeze, pig_encounter_live;
 extern uint16_t pig_x, pig_camera, pig_barrier_x;
-extern int16_t pig_sweep_x;
+extern int16_t pig_sweep_x, pig_pulse_x;
+extern uint8_t pig_pulse_y, pig_pulse_left, pig_pulse_live, pig_boss_hp, pig_drop_x, pig_drop_y;
 extern PigEnemy pig_enemies[ENEMY_LIMIT];
 
 typedef struct {

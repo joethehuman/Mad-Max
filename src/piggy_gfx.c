@@ -11,11 +11,22 @@ extern const uint8_t *const pig_cameos[];
 extern const uint8_t *const pig_parts[];
 extern const uint8_t pig_release_tiles[],pig_release_attrs[];
 static const PigScene *scene;
-static uint8_t left_column, object_slot, last_variant, last_health, variant_count, room_covered;
+static uint8_t left_column, object_slot, last_variant, last_health, last_boss_hp, variant_count, room_covered;
 static uint8_t usage[134]; /* Scanlines -7..126 (partially clipped 8px OBJs). */
 static uint8_t column_buffer[36];
+/* Three narrow segments per tile, one tile for each vine holding Max. */
+static const uint8_t binding_meter[]={
+    0,0, 0,0, 0x54,0, 0x54,0, 0x54,0, 0x54,0, 0,0, 0,0,
+    0,0, 0,0, 0xd4,0xc0, 0xd4,0xc0, 0xd4,0xc0, 0xd4,0xc0, 0,0, 0,0,
+    0,0, 0,0, 0xd8,0xd8, 0xd8,0xd8, 0xd8,0xd8, 0xd8,0xd8, 0,0, 0,0,
+    0,0, 0,0, 0xdb,0xdb, 0xdb,0xdb, 0xdb,0xdb, 0xdb,0xdb, 0,0, 0,0
+};
 static const uint8_t empty_heart[]={
     0x66,0x00,0x99,0x00,0x81,0x00,0x81,0x00,0x42,0x00,0x24,0x00,0x18,0x00,0x00,0x00
+};
+static const uint8_t partial_hearts[]={
+    0x66,0x60,0xf9,0xe0,0xe1,0xe0,0xe1,0xe0,0x62,0x60,0x24,0x20,0x18,0,0,0,
+    0x66,0x64,0xfd,0xfc,0xfd,0xfc,0xfd,0xfc,0x7e,0x7c,0x3c,0x3c,0x18,0x18,0,0
 };
 static const uint8_t full_heart[]={
     0x66,0x66,0xff,0xff,0xff,0xff,0xff,0xff,0x7e,0x7e,0x3c,0x3c,0x18,0x18,0x00,0x00
@@ -94,7 +105,7 @@ void pig_load(void) BANKED {
         VBK_REG=1;set_sprite_data(0,pig_cameo_count,pig_cameo_tiles);VBK_REG=0;
     }
     left_column=pig_camera>>3;
-    last_variant=0;last_health=255;
+    last_variant=0;last_health=last_boss_hp=255;
     if(pig_health==RECAP_NO_HEARTS){
         recap_map(scene->room);last_variant=2;
     }else for(uint8_t i=0;i<22;++i)column(left_column+i,1);
@@ -105,6 +116,8 @@ void pig_load(void) BANKED {
     font_load();
     if(pig_health!=RECAP_NO_HEARTS){
         VBK_REG=1;
+        if(pig_room==BALLROOM)set_bkg_data(198,4,binding_meter);
+        set_bkg_data(202,2,partial_hearts);
         set_bkg_data(205,1,empty_heart);
         set_bkg_data(206,1,full_heart);
         VBK_REG=0;
@@ -147,9 +160,23 @@ static void window_text(void) {
     if(pig_dirty&4)line(2,pig_lines[2]);
     if(pig_room!=FIRST_RUN && pig_health!=RECAP_NO_HEARTS && ((pig_dirty&1) || last_health!=pig_health)){
         uint8_t hearts[3];
-        for(uint8_t i=0;i<3;++i)hearts[i]=i<pig_health?206:205;
+        static const uint8_t stages[]={205,202,203,206};
+        uint8_t remaining=pig_health;
+        for(uint8_t i=0;i<3;++i){
+            uint8_t fill=remaining>3?3:remaining;
+            hearts[i]=stages[fill];remaining-=fill;
+        }
         VBK_REG=0;set_win_tiles(17,0,3,1,hearts);
         last_health=pig_health;
+    }
+    if(pig_room==BALLROOM && !pig_outro && pig_health && pig_lines[2][0]=='V' &&
+       ((pig_dirty&4) || last_boss_hp!=pig_boss_hp)){
+        uint8_t bars[3],remain=pig_boss_hp;
+        for(uint8_t i=0;i<3;++i){
+            uint8_t count=remain>3?3:remain;
+            bars[i]=198+count;remain-=count;
+        }
+        VBK_REG=0;set_win_tiles(6,2,3,1,bars);last_boss_hp=pig_boss_hp;
     }
     pig_dirty=0;
 }
@@ -241,10 +268,11 @@ static void actors(void) {
     /* The player is always first; keep the suspended face intact before
        the remaining arena budget goes to projectiles and hit sparks. */
     if(pig_room==BALLROOM)cameo(0,124,88);
-    if(pig_fx_ticks) {
+    if(pig_pulse_live)
+        art(SWISH,pig_pulse_x,pig_pulse_y+8,PSYCHIC_INK|(pig_pulse_left?S_FLIPX:0),2);
+    if(pig_fx_ticks && pig_fx!=SWISH) {
         int16_t x=pig_x+(pig_left?-13:13);
-        if(pig_fx==SWISH)art(SWISH,x,pig_y-9,PSYCHIC_INK|face,2);
-        else art(pig_fx,x,pig_y-12,pig_fx==CRACK?HAZARD_INK:PSYCHIC_INK,1);
+        art(pig_fx,x,pig_y-12,pig_fx==CRACK?HAZARD_INK:PSYCHIC_INK,1);
     }
     for(uint8_t i=0;i<ENEMY_LIMIT;++i) {
         const PigEnemy *a=pig_enemies+i;
@@ -257,7 +285,7 @@ static void actors(void) {
             continue;
         }
         pose=a->action==WINDUP || a->action==CLING?2:a->action==ATTACK?3:
-             a->action==RECOVER?4:(pig_beat>>3)&1;
+             (a->action==RECOVER || a->action==STAGGER)?4:(pig_beat>>3)&1;
         pose+=a->kind==GUARD?GUARD_STAND:SMALL_STAND;
         uint8_t flip=a->left?S_FLIPX:0;
         art(pose,a->x,a->action==CLING?108:a->action==EMERGE?a->y-(a->timer>>3):a->y,(a->flash && (a->flash&2)?HAZARD_INK:ink)|flip,0);
@@ -277,11 +305,11 @@ static void ballroom_cast(void) {
     switch(pig_boss_action){
     case SWEEP_TELL:vecna=VECNA_LOW;break;
     case SWEEP:vecna=VECNA_CAST;break;
-    case CHAIR_TELL:vecna=VECNA_HIGH;break;
+    case FALL_TELL:case CEILING_FALL:vecna=VECNA_HIGH;break;
     case BOSS_OPEN:vecna=VECNA_KNEEL;break;
     case BOSS_REEL:case BOSS_DOWN:vecna=VECNA_HURT;break;
     }
-    if(!pig_door_open)art(vecna,112,118,VECNA_INK,0);
+    if(!pig_door_open)art(pig_phase_time>4?VECNA_HURT:vecna,pig_phase_time>4?114:112,118,VECNA_INK,0);
     if(pig_outro) {
         uint8_t t=RELEASE_END-pig_boss_ticks;
         uint8_t feet=t<RELEASE_LAND?88+t:120;
@@ -296,7 +324,9 @@ static void ballroom_cast(void) {
     if(pig_boss_phase<1)art(BINDING,117,68,HAZARD_INK,1);
     if(pig_boss_phase<2)art(BINDING,131,77,HAZARD_INK|S_FLIPX,1);
     if(pig_boss_phase<3 || (pig_boss_phase==3 && (pig_beat&8)))art(BINDING,123,88,HAZARD_INK,1);
-    if(pig_phase_time>84) {
+    if(pig_phase_time && pig_phase_time<=4 && pig_boss_action!=BOSS_OPEN)
+        art(GLINT,103,101,PSYCHIC_INK,1);
+    if(pig_phase_time>4) {
         art(CRACK,123,76,PSYCHIC_INK,1);
         art(GLINT,136,67,HAZARD_INK,1);
     }
@@ -306,6 +336,10 @@ static void ballroom_cast(void) {
     }else if(pig_boss_action==SWEEP){
         art(SPIKES,pig_sweep_x,120,HAZARD_INK,1);
         art(SPIKES,pig_sweep_x+6,120,HAZARD_INK|S_FLIPX,1);
+    }else if(pig_boss_action==FALL_TELL || pig_boss_action==CEILING_FALL){
+        art(CLAW,pig_drop_x-6,119,HAZARD_INK,1);
+        art(CLAW,pig_drop_x+6,119,HAZARD_INK|S_FLIPX,1);
+        art(DEBRIS,pig_drop_x,pig_drop_y+(pig_boss_action==FALL_TELL && (pig_beat&4)?1:0),HAZARD_INK,2);
     }else if(pig_boss_action==BOSS_OPEN){
         art(STAR,110,86,PSYCHIC_INK,1);
     }

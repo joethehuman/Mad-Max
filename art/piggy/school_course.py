@@ -115,52 +115,61 @@ def sheet():
             draw.line([(14,21),(17,21),(19,20)],rose)
             draw.line([(20,21),(22,20)],cream)
         image.paste(cel,(x,0))
-    def lunger(d,p):
-        # Low, four-footed coursing hound. Rest is flat; charge pulls the
-        # haunches together before the jaw and leading leg stretch forward.
-        hx=[15,15,14,16,15][p]; y=[15,14,18,15,20][p]
-        d.polygon([(1,y+5),(4,y+3),(6,y+1),(11,y),(15,y+3),(17,y+8),
-                   (14,y+10),(7,y+10),(3,y+8)],1)
-        d.polygon([(3,y+5),(6,y+2),(11,y+1),(14,y+4),(10,y+5),(7,y+7)],2)
-        legs=[(2,4,15,19),(7,4,13,21),(4,7,12,14),(0,1,17,23),(1,3,18,21)][p]
-        for i,(k,to) in enumerate(((6,legs[0]),(8,legs[1]),(13,legs[2]),(15,legs[3]))):
-            d.line([(k,y+6),(k+1,y+10),(to,30 if i&1 else 28)],fill=1,width=3)
-            d.line([(k,y+7),(to,29 if i&1 else 27)],fill=2,width=1)
-            # A small flat paw gathers the diagonal shin into a planted foot.
-            toe=min(to+2,23)
-            d.line([(to,30 if i&1 else 28),(toe,30 if i&1 else 28)],1)
-            d.point((toe-1,29 if i&1 else 27),2)
-        d.polygon([(hx-4,y+2),(hx-5,y-4),(hx-1,y-3),(hx+1,y-7),
-                   (hx+4,y-5),(hx+4,y-2),(hx+7,y-3),(hx+6,y+1),
-                   (hx+7,y+4),(hx+3,y+7),(hx,y+4),(hx-3,y+6)],2,outline=1)
-        d.line([(hx-1,y),(hx+2,y-2),(hx+5,y-1),(hx+4,y+2),(hx+1,y+2)],fill=1,width=2)
-        d.line([(hx,y),(hx+1,y-1)],3);d.point((hx+4,y),3)
-        d.line([(hx-3,y-3),(hx-1,y-1)],fill=3)
-        d.line([(1,y+2),(2,y+5),(4,y+6)],fill=2)
-    def guard(d,p):
-        # Oversized layered shoulder plate, dot eye under the brow, boots.
-        crouch=[0,1,3,4,8][p];x=[0,0,-1,2,-2][p];y=crouch
-        for left,foot in ((7,[2,6,4,1,4][p]),(14,[15,19,18,20,17][p])):
-            d.line([(left+x,21+y//2),(left+x-1,26),(foot,30)],1,width=5)
-            d.line([(left+x,22+y//2),(left+x,25),(foot,29)],2,width=2)
-            d.line([(foot-1,30),(foot+3,30)],1,width=2)
-        d.polygon([(3+x,10+y),(8+x,6+y),(14+x,6+y),(19+x,11+y),
-                   (17+x,20+y),(13+x,24+y//2),(5+x,22+y//2),(2+x,18+y)],1)
-        d.polygon([(4+x,10+y),(8+x,8+y),(14+x,8+y),(16+x,13+y),
-                   (11+x,17+y),(5+x,16+y)],2)
-        d.line([(5+x,12+y),(8+x,9+y),(12+x,9+y)],3)
-        d.polygon([(9+x,4+y),(13+x,1+y),(18+x,2+y),(20+x,6+y),(17+x,10+y),
-                   (11+x,9+y)],1)
-        d.line([(11+x,4+y),(14+x,3+y),(18+x,4+y)],2,width=2)
-        d.line([(16+x,6+y),(17+x,6+y)],3)
-        hand=[(19,21),(21,20),(17,12),(21,15),(20,29)][p]
-        d.line([(9+x,15+y),(12+x,18+y),hand],1,width=5)
-        d.line([(10+x,14+y),(13+x,17+y),hand],2,width=3)
-        d.line([(hand[0]-2,hand[1]),hand],3)
-        if p==2:d.line([(17,13),(9,17),(6,16)],3,width=2)
+    def petals(d,x,y,adult=False):
+        # Five fleshy lobes seen three-quarter on, around a single dark throat.
+        rows=("....22....", "...2332...", "22.2332.22", "2322222232",
+              ".32211223.", "..211112..", ".23211232.", ".232..232.", ".22....22.")
+        if adult:
+            rows=(".....22......","....2332.....","....2322...22","22..2222..233",
+                  "232222222222.","23223113223..",".2231111322..","..221111122..",
+                  "..2321132222.","..232222.232.","..32..22..32.","..2........2.")
+        for row,line in enumerate(rows):
+            for col,v in enumerate(line):
+                if v!='.':d.point((x+col,y+row),int(v))
+    def demodog(d,p):
+        # Shoulders taller than rump; the four feet alternate in a low gait.
+        lift=(0,0,2,-2,3)[p]
+        for hip,knee,foot in (
+            (5,(4,24),(2,29)), (8,(9,24),((10,6,8,3,8)[p],28)),
+            (15,(14,24),((13,16,13,20,14)[p],30)),
+            (17,(18,23),((20,18,17,23,18)[p],28))):
+            d.line([(hip,19+lift),knee,foot],fill=1,width=3)
+            d.line([knee,foot],fill=2)
+            d.line([foot,(min(foot[0]+2,23),foot[1])],fill=2)
+        d.polygon([(1,18+lift),(5,16+lift),(11,15+lift),(14,13+lift),
+                   (18,15+lift),(19,19+lift),(15,22+lift),(8,22+lift),
+                   (4,21+lift)],fill=1)
+        d.polygon([(3,18+lift),(7,17+lift),(12,16+lift),(15,14+lift),
+                   (17,16+lift),(14,19+lift),(9,20+lift)],fill=2)
+        d.line([(5,17+lift),(8,16+lift),(10,16+lift)],fill=3)
+        petals(d,14,10+lift)
+    def demogorgon(d,p):
+        # Narrow waist, long forearms and hooked three-quarter profile.
+        lean=(0,0,-1,1,-1)[p]; drop=(0,0,2,2,3)[p]
+        for hip,knee,foot in ((9,(7,24),((5,8,4,3,6)[p],30)),
+                              (12,(14,23),((16,13,16,18,14)[p],30))):
+            d.line([(hip,19+drop),knee,foot],1,width=4)
+            d.line([knee,foot],2,width=2)
+            d.line([foot,(foot[0]+2,30)],2)
+        shoulder=(8+lean,10+drop)
+        d.line([shoulder,(4,16+drop),(2,23+drop)],1,width=3)
+        d.line([(4,17+drop),(2,23+drop),(3,24+drop)],2)
+        d.polygon([(6+lean,10+drop),(12+lean,8+drop),(16+lean,11+drop),
+                   (13,16+drop),(12,21+drop),(8,21+drop),(9,15+drop)],1)
+        d.line([(8+lean,11+drop),(12+lean,10+drop),(14+lean,11+drop)],2,width=2)
+        d.line([(9,13+drop),(12,12+drop)],2)
+        d.line([(10,15+drop),(13,14+drop)],2)
+        d.point((12,13+drop),3)
+        d.line([(9,17+drop),(10,19+drop)],2)
+        hand=((19,23),(18,22),(19,17),(23,12),(19,26))[p]
+        elbow=(17,16+drop)
+        d.line([(14+lean,11+drop),elbow,hand],1,width=3)
+        d.line([elbow,hand],2)
+        d.point((hand[0],hand[1]+1),3)
+        petals(d,7+lean,drop,True)
     for p in range(5):
-        put(8+p,1,lambda d,p=p:lunger(d,p))
-        put(17+p,2,lambda d,p=p:guard(d,p))
+        put(8+p,1,lambda d,p=p:demodog(d,p))
+        put(17+p,2,lambda d,p=p:demogorgon(d,p))
     def vecna(d,pose):
         # Reuse the skull, branching ribs and gripping hand in both gyms.
         # The other arm sweeps toward Eleven. Keep its tell below the face.
@@ -192,7 +201,12 @@ def sheet():
             "...dddd..", "..dvvvvd.", ".dvvhhvvd",
             ".dvvvvvvd", "dvvddvvvd", "dhddvhvdd", "dvvvddvd.",
             ".dvddvvd.", "..dhvvd..", "...ddd..."))
-        if pose==3 or pose==2:
+        if pose==2:
+            # Lift the free arm above his brow before pulling the ceiling loose.
+            stamp(0,1,("h..h.....",".v.v..h..",".vvv.v...",".dvvv....",
+                       "..dvv....","...dvd...","...dvd...","....dvd..",
+                       "....dvvd.",".....dvvd","......dvd",".......dd"))
+        elif pose==3:
             # Open heel of palm and extended forefinger, clearly aimed left.
             stamp(0,10,("..h.......","..vh......","h..vv...dd",
                         "vhvvvddvvd",".dvhvvvvd.","hvvvddddd.",
@@ -210,6 +224,13 @@ def sheet():
                         "hvvvd....","v.vv.....","..h......"))
     for i in range(6):
         put(22+i,3,lambda d,i=i:vecna(d,i))
+    def ceiling_chunk(d):
+        d.polygon([(1,6),(5,2),(12,1),(15,4),(12,9),(6,12),(2,10)],1)
+        d.polygon([(2,6),(6,3),(12,2),(13,4),(9,7),(5,8)],2)
+        d.line([(3,6),(6,3),(11,2)],3)
+        d.line([(5,9),(9,8),(12,6)],2)
+        d.line([(8,10),(10,12),(13,13)],1)
+    put(31,7,ceiling_chunk)
     def bar(d):
         d.rectangle((0,3,15,8),1)
         d.line([(1,3),(14,3)],3)
@@ -217,7 +238,7 @@ def sheet():
         d.rectangle((1,7,3,10),1);d.rectangle((12,7,14,10),1)
     put(43,7,bar)
     put(44,1,lambda d:(d.line([(1,3),(2,4)],3),d.line([(5,4),(6,3)],3)))
-    save(HERE/'School fighters.aseprite',[('Eleven, lungers, guards and Vecna',[image])],image.size)
+    save(HERE/'School fighters.aseprite',[('Eleven, Demodogs, Demogorgons and Vecna',[image])],image.size)
 
 if __name__=='__main__':
     rooms()

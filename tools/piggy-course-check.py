@@ -76,7 +76,7 @@ class Run:
         for _ in range(550):
             if self.mem('campaign_track')==3 and self.mem('chapter_state')==10 and not self.val('intro'):break
             self.step()
-        assert self.val('room')==room and self.val('health')==3 and not self.val('intro')
+        assert self.val('room')==room and self.val('health')==9 and not self.val('intro')
 
     def snapshot(self):
         state=io.BytesIO();self.gb.save_state(state)
@@ -90,28 +90,34 @@ class Run:
     def boss_buttons(self):
         action,timer=self.val('boss_action'),self.val('boss_ticks')
         x=self.word('x')
-        buttons={'right'}
-        if action==1 and timer<11:buttons.add('a')
-        if action==2 and ('a' in self.held or self.val('y')<120):buttons.add('a')
-        if action==4 and x>=94 and self.val('y')==120 and 'b' not in self.held:buttons.add('b')
+        buttons={'b'}
+        if action in (3,7):
+            # The red floor markers stay where Eleven stood at the wind-up.
+            target=self.val('drop_x')
+            if target>=72 and x>target-19:buttons.add('left')
+            elif target<72 and x<target+19:buttons.add('right')
+        else:
+            if x<94 or self.val('left'):buttons.add('right')
+            if action==1 and timer<=9:buttons.add('a')
+            if action==2 and 'a' in self.held:buttons.add('a')
         return buttons
 
     def buttons(self,bypass=False):
         if self.val('room')==6:return self.boss_buttons()
-        x,y=self.word('x'),self.val('y')
         keys={'right'}
-        if y<120 and 'a' in self.held:keys.add('a')
+        if not bypass:
+            keys.add('b')
+            return keys
+        if 'a' in self.held and self.val('y')<120:keys.add('a')
         for ax,hp,kind,action,timer,left,flash in self.actors():
-            if not hp or not (-5<=ax-x<=65):continue
-            if not bypass or action==6:
-                if y>=106 and 0<=ax-x<=18 and (kind==0 or action==3) and 'b' not in self.held:
-                    keys.add('b');continue
-            if (kind==2 or bypass) and y==120 and action in (1,2) and (action==2 or timer<13) :
-                keys.add('a')
+            gap=ax-self.word('x')
+            if not hp or not -5<=gap<=68:continue
+            if action==6:keys.add('b')
+            elif self.val('y')==120 and (action==2 or action==1 and timer<12):keys.add('a')
         return keys
 
     def play(self,bypass=False):
-        start=self.frames;seen=set();entrances={0:self.snapshot()};hearts=3;history=[];photographed=set()
+        start=self.frames;seen=set();entrances={0:self.snapshot()};hearts=9;history=[];photographed=set();boss_hits=[];boss_moves=set()
         while self.frames-start<14500:
             r,w,h=self.val('room'),self.val('wave'),self.val('health')
             if h>hearts:raise AssertionError(('unplanned chapter restart',r,w,history))
@@ -120,9 +126,17 @@ class Run:
             if self.mem('campaign_track')==4:break
             if not self.val('outro') and self.val('encounter_live') and w not in seen:
                 seen.add(w)
+            if r==6 and not self.val('outro'):
+                hp=self.val('boss_hp')
+                if not boss_hits or boss_hits[-1]!=hp:
+                    boss_hits.append(hp)
+                move=(self.val('boss_phase'),self.val('boss_action'))
+                if move not in boss_moves:
+                    boss_moves.add(move)
+                    if move[1] in (1,3,4):self.snap(f'vecna-{move[0]}-{move[1]}')
             if self.artifacts and r!=6 and w in seen and w not in photographed:
                 for ax,hp,kind,action,timer,left,flash in self.actors():
-                    if hp and action==1 and 0<ax-self.word('camera')<150:
+                    if hp and action in (0,1,2,4) and 0<ax-self.word('x')<58:
                         self.snap(f'placement-{w+1:02d}')
                         photographed.add(w);break
             if r not in entrances:
@@ -132,6 +146,8 @@ class Run:
                 active=self.frames-start
                 self.snap('rescue')
                 assert seen==set(range(10)),seen
+                assert boss_hits==list(range(9,0,-1)),boss_hits
+                assert {(0,2),(1,7),(2,2),(2,7)}<=boss_moves,boss_moves
                 assert self.mem('pending_tracks')==3
                 for _ in range(800):
                     if self.mem('campaign_track')==4:break
@@ -144,50 +160,58 @@ class Run:
 
     def wrong_inputs(self,entrances):
         self.restore(entrances[0])
-        for _ in range(1000):
-            enemy=next(self.actors())
-            if (self.val('encounter_live') and enemy[1] and
-                25<enemy[0]-self.word('x')<35):break
+        while next(self.actors())[0]-self.word('x')>57 or not self.val('encounter_live'):
             self.step({'right'})
-        assert self.val('encounter_live') and self.val('wave')==0
-        self.step({'b'},4)
-        assert next(self.actors())[1] and self.val('fx_ticks')
+        self.step({'b'})
+        self.step([],20)
+        assert next(self.actors())[1]==0,'One tap must defeat the first Demodog from range.'
         self.restore(entrances[0])
-        for _ in range(2200):
+        while not self.val('encounter_live') or next(self.actors())[0]-self.word('x')>43:
+            self.step({'right'})
+        self.step({'a','b','right'},12)
+        assert self.val('y')<120 and next(self.actors())[1]==0,'A rising push should cross a nearby Demodog.'
+        self.restore(entrances[0])
+        for _ in range(2500):
             if self.val('barrier') and self.word('x')>=934:break
             keys=self.buttons(bypass=True);keys.discard('b');self.step(keys)
         assert self.val('barrier') and self.word('x')==934 and self.val('health')
         self.step({'right'},12);self.step({'right','a'},44);self.step({'right'},8)
         assert self.val('barrier') and self.word('x')==934
         self.snap('fire-door-wedged')
-        self.step({'b'},6);assert not self.val('barrier')
-        self.step({'right'},95);assert self.val('room')==1
+        self.step({'b'},12);assert not self.val('barrier')
         self.restore(entrances[1])
-        for _ in range(900):
-            x,hp,kind,action,*_=next(self.actors())
-            if hp and kind==2 and action==1 and 12<=x-self.word('x')<=18:break
-            self.step({'right'})
-        assert 12<=next(self.actors())[0]-self.word('x')<=18
-        self.step({'right','b'},3)
-        assert self.val('cause')==3 and next(self.actors())[1]==1
-        self.snap('guard-blocks-frontal-palm')
-        hp=self.val('health')
-        for _ in range(160):
-            if self.val('health')<hp:break
-            self.step()
-        assert self.val('health')==hp-1 and self.val('invincible')
-        self.step([],20);assert self.val('health')==hp-1
-        print('PASS out-of-range palm misses, wedged door resists jump until struck, frontal guard blocks, a rush costs one heart')
+        values=[];hearts=self.val('health')
+        for _ in range(600):
+            self.step({'right','b'})
+            hp=next(self.actors())[1]
+            if hp or values:
+                if not values or values[-1]!=hp:values.append(hp)
+            if values and hp==0:break
+        assert values==[3,2,1,0] and self.val('health')==hearts,values
+        print('PASS ranged tap defeats the Demodog, sustained pushes stagger and defeat the Demogorgon in three hits, fire door clears.')
 
     def failed(self,entrance,easy):
         self.restore(entrance)
         hp=self.val('health')
-        for _ in range(2200):
+        losses=[]
+        for _ in range(4200):
             if not self.val('health'):break
             self.step()
+            current=self.val('health')
+            if current==hp:continue
+            assert current==hp-1 and self.val('invincible')>0
+            if losses:assert self.frames-losses[-1]>=60
+            hp=current;losses.append(self.frames)
+            self.step([],5)
+            # The HUD stores empty, one-third, two-thirds and full heart tiles.
+            if current:
+                tiles=(205,202,203,206)
+                expected=[tiles[min(3,max(0,current-i*3))] for i in range(3)]
+                assert self.gb.memory[0x9c11:0x9c14]==expected
+        assert self.val('boss_hp')==9 and len(losses)>=7
         assert self.val('health')==0,(hp,self.val('boss_action'),self.word('x'))
         self.tap('a')
-        assert self.val('room')==(2 if easy else 0) and self.val('health')==3 and not self.val('intro')
+        assert self.val('room')==(2 if easy else 0) and self.val('health')==9 and not self.val('intro')
         print('PASS ballroom defeat, A restores three hearts at',('gym corridor' if easy else 'first hall'))
 
     def cold_continue(self,entrances):
@@ -203,7 +227,7 @@ class Run:
             self.gb.stop(save=True)
             self.open_emulator()
             self.boot(easy=True,room=room,cold=True)
-            assert self.word('x')==24 and self.val('health')==3
+            assert self.word('x')==24 and self.val('health')==9
             assert self.mem('saves',1)==2 and self.mem('pig_checkpoints')==anchor
             print('PASS cold Continue preserved Easy and returned to',('classrooms' if room==1 else 'gym corridor'))
 

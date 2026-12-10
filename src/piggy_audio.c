@@ -25,6 +25,7 @@ void pig_cue(uint8_t cue) BANKED {
     case 7:lead(3,0x54);break;
     case 8:chime(6);grit(0x54,0x83);break;
     case 9:chime(3);break;
+    case 11:grit(0x54,0x95);bass(3,0x83);break;
     default:grit(0x17,0x83);lead(5,0x53);break;
     }
 }

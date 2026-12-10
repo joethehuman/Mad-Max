@@ -121,9 +121,9 @@ def sprites():
         ox,oy = 24*(i%8),32*(i//8)
         colors = [(0,0,0,0)] + [tuple(bytes.fromhex(v[1:]))+(255,) for v in SPRITE_INKS[ink]]
         pose = []
-        if i in (6,13,14,15,16,24,30,31,32,40,41):
+        if i in (6,13,14,15,16,30,32,40,41):
             parts.append([0]);continue
-        sheet = fighters if i < 28 or i >= 43 else image
+        sheet = fighters if i < 28 or i == 31 or i >= 43 else image
         for y in range(0,32,8):
             for x in range(0,24,8):
                 pixels = [colors.index(v) for v in sheet.crop((ox+x,oy+y,ox+x+8,oy+y+8)).getdata()]
@@ -135,8 +135,8 @@ def sprites():
         parts.append([len(pose)//3, *pose])
     assert len(patterns)<=192,len(patterns)
     inks=list(SPRITE_INKS)
-    inks[:4]=[('#262035','#e57475','#ffedbd'),('#182935','#47796f','#fdcf91'),
-              ('#241a36','#946986','#ffdf9f'),('#281a32','#b05560','#ffc1a6')]
+    inks[:4]=[('#262035','#e57475','#ffedbd'),('#231e2a','#936363','#ffd4aa'),
+              ('#241d30','#aa646e','#ffe1b0'),('#281a32','#b05560','#ffc1a6')]
     return [v for pattern in patterns for v in pattern],parts,[bgr(c) for p in inks for c in
               [(0,0,0),*[tuple(bytes.fromhex(v[1:])) for v in p]]]
 
