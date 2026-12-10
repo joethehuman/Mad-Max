@@ -11,7 +11,7 @@ extern const uint16_t rise_accents[],rise_objects[];
 extern const uint8_t rise_count;
 extern const Shot title_shots[],rise_shots[],other_shots[],dedication_shots[],liner_shots[];
 extern const uint8_t *const road_banks[];
-extern const uint16_t *const sunsets[];
+extern const uint16_t tape_font_colors[];
 extern const char glyphs[];
 extern const uint8_t font[];
 #endif

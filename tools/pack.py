@@ -22,16 +22,30 @@ for start in range(0,width,48):
     name='road'+str(bank);roadnames.append(name)
     file(bank,name,array(name,chunks));registry+=f'extern const uint8_t {name}[];\n'
 registry+='const uint8_t *const road_banks[]={'+','.join(roadnames)+'};\n'
-# Dusk comes in slowly near the creek. Preserve the HUD colours.
-for n,t in enumerate([0,.14,.30,.45,.60,.73]):
-    theme=[]
-    for pi,p in enumerate(pals):
-        for col in p:
-            c=col.astype(float)
-            if pi!=7:c=c*(1-t*np.array([.36,.53,.25]))+t*np.array([5,0,13])
-            theme.append(rgb555(c.astype(int)))
-    registry+=array(f'sunset{n}',theme,'uint16_t')
-registry+='const uint16_t *const sunsets[]={'+','.join('sunset'+str(i) for i in range(6))+'};\n'
+# Each channel moves by at most one CGB intensity step per lighting update.
+# All tiles in the viewport share one instant of the afternoon-to-dusk transition.
+dusk = dict(zip("dfab83 f9cf9c bd8974 939381 56635d 30343a 45484a 765850 aa785f df843e ecb651".split(),
+                "a58da0 e0ad9b 9a778b 756b80 43465b 262338 373346 5f4458 986c73 cc714b c99355".split()))
+dusk_words = []
+for stage in range(64):
+    for ink, row in enumerate(pals):
+        for color in row:
+            key = bytes(color.astype("uint8")).hex()
+            to = np.array(list(bytes.fromhex(dusk[key])))
+            channels = ((63-stage)*(color>>3) + stage*(to>>3) + 31)//63
+            dusk_words.append(rgb555(channels*8))
+(GEN/'ride_dusk.inc').write_text('static '+array('ride_dusk',dusk_words,'uint16_t'))
+registry += array('tape_font_colors',[rgb555(bytes.fromhex(c)) for c in ('222537','727d87','f0b167','fce5ba')],'uint16_t')
+# Six 8x8 objects per pose, in row order. Use Max's ink/slate/cream palette.
+bird = np.asarray(Image.open(ROOT/'art/ride/Swallow.png').convert('RGBA'))
+assert bird.shape == (16,72,4)
+indices = np.zeros(bird.shape[:2], dtype=np.uint8)
+for index, value in enumerate(('282038','384860','f0e8d8'),1):
+    indices[np.all(bird[:,:,:3] == list(bytes.fromhex(value)),axis=2)] = index
+assert np.array_equal(indices != 0,bird[:,:,3] == 255)
+bits = b''.join(tilebytes(indices[y:y+8,frame*24+x:frame*24+x+8])
+                for frame in range(3) for y in (0,8) for x in (0,8,16))
+(GEN/'ride_bird.inc').write_text('static '+array('swallow_tiles',bits))
 chars=" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-:.'!+>#*?"
 registry+='const char glyphs[]="'+chars+'";\n'
 fonts=[]

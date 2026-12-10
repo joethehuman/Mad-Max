@@ -8,6 +8,10 @@
 #include "tape.h"
 #include "reunion.h"
 #include "course.h"
+void road_light(uint8_t stage) BANKED;
+void road_birds_init(void) BANKED;
+uint8_t road_bird_step(uint16_t encounter,uint16_t rider,uint8_t feet,uint8_t tucked) BANKED;
+void road_bird_draw(uint16_t camera_x) BANKED;
 uint8_t road_height(uint16_t x) BANKED;
 void road_caption(uint8_t index) BANKED;
 void road_end_captions(uint8_t mode) BANKED;
@@ -25,7 +29,7 @@ uint8_t loaded=255,slot; /* Read by the course-only bank selector. */
 static uint8_t previous_count;
 static uint8_t jump_buffer,ride_anchor;
 
-enum { HIT_LIP=21, SHORT_LANDING, HIT_OVERHEAD, STOOD_UP, ROUGH_LANDING };
+enum { HIT_LIP=21, SHORT_LANDING, HIT_OVERHEAD, HIT_RUBBLE, ROUGH_LANDING };
 static uint8_t rough_time,ride_replay;
 enum { PUSH_SPEED=52, FAST_SPEED=58, ROLL_SPEED=28 };
 static int16_t height,lift;
@@ -304,7 +308,7 @@ static void cemetery_film(void){
         IE_REG=old_ie;STAT_REG=old_stat;LYC_REG=old_lyc;DISABLE_OAM_DMA;
     }
     wake_plate(other_shots,other_pal);chapter_state=WAKE;timer=0;
-    set_bkg_palette(7,1,sunsets[0]+28);font_load();silence();
+    set_bkg_palette(7,1,tape_font_colors);font_load();silence();
 }
 /* The caller supplies a palette for a cold load. A live transition leaves
    the card black while the caller draws its text, then reveals it together. */
@@ -348,14 +352,16 @@ static void cues(void){
     if(mark<MARK_COUNT && world_x+105>=marks[mark].x){
         const Mark *m=&marks[mark];
         if(m->kind==ROUGH){tip(10);return;}
-        if(m->kind==LIP){tip(8);return;}
+        if(m->kind==RUBBLE){tip(8);return;}
+        if(m->kind==BIRD){tip(9);return;}
+        if(m->kind==CONES){tip(17);return;}
         if(m->kind==GAP){tip(m->width>32?18:2);return;}
     }
     if(world_x>=5968)tip(16);
     else tip(5+district());
 }
 static uint8_t ride_palette(void){
-    return world_x<=4020?0:world_x<7900?1+(world_x-4021)/970:5;
+    return world_x>>7;
 }
 static uint16_t checkpoint_x(uint8_t cleared){
     return cleared==24?4025:cleared==11?2010:34;
@@ -370,7 +376,7 @@ static void begin_ride(void){
     rough_time=0;
     height=lift=0;palette_stage=ride_palette();last_tip=255;
     for(uint8_t i=0;i<22;i++)column(next_col+i);
-    set_bkg_palette(0,8,sunsets[palette_stage]);set_sprite_palette(0,8,pal);
+    road_birds_init();road_light(palette_stage);set_sprite_palette(0,8,pal);
     static const uint8_t contact[64]={
 #include "contact.inc"
     };
@@ -415,9 +421,11 @@ static void ride(uint8_t j,uint8_t hit){
     if(mark<MARK_COUNT){
         const Mark *m=&marks[mark];
         uint16_t far=m->x+m->width;
-        if(m->kind==LOW && world_x+5>=m->x && world_x<far+5){
-            if(!(j&(J_DOWN|J_B)) || air){crash(granted?STOOD_UP:HIT_OVERHEAD);return;}
-            granted=1;
+        if(road_bird_step(m->kind==BIRD?m->x:0,world_x,pavement()-z,!air && (j&(J_DOWN|J_B)))){
+            crash(HIT_OVERHEAD);return;
+        }
+        if((m->kind==RUBBLE || m->kind==CONES) && world_x>=m->x && world_x<far && z<5){
+            crash(HIT_RUBBLE);return;
         }
         /* The board needs ground under its trucks on landing. A clipped far
            rim is survivable only after the front truck has found pavement. */
@@ -426,19 +434,18 @@ static void ride(uint8_t j,uint8_t hit){
                 granted=1;speed=speed*3/4;rough_time=25;grit(0x47,0x63);
             }else{crash(world_x<m->x+4?HIT_LIP:SHORT_LANDING);return;}
         }
-        if((m->kind==ROUGH || m->kind==LIP) && world_x>=m->x && world_x<far && z<4){
+        if(m->kind==ROUGH && world_x>=m->x && world_x<far && z<4){
             if(!granted){grit(0x47,0x52);rough_time=26;granted=1;}
-            if(m->kind==ROUGH && speed>ROLL_SPEED)speed=(speed-ROLL_SPEED>7)?speed-7:ROLL_SPEED;
-            if(m->kind==LIP && speed>35)speed=35;
+            if(speed>ROLL_SPEED)speed=(speed-ROLL_SPEED>7)?speed-7:ROLL_SPEED;
         }
-        if(world_x>=far+(m->kind==LOW?5:m->kind==GAP?3:0)){
+        if(world_x>=far+(m->kind==GAP?3:0)){
             ++mark;granted=0;
             if(course_assist && (mark==11 || mark==24)){ride_anchor=mark;save_ride(mark);}
         }
     }
     if(world_x>=FINISH){save_ride_clear();chapter_state=TRANCE;timer=0;silence();tip(15);return;}
     uint8_t stage=ride_palette();
-    if(stage!=palette_stage){set_bkg_palette(0,8,sunsets[stage]);palette_stage=stage;}
+    if(stage!=palette_stage){road_light(stage);palette_stage=stage;}
     if(!air && before>=4032 && world_x<=5968 && before!=world_x && !(j&J_LEFT)){
         uint8_t from=road_height(before),to=road_height(world_x);
         if(to>from && speed>1)--speed;
@@ -505,14 +512,14 @@ void main(void){
                 vsync();chapter_state=FILM;
                 if (story_play(STORY_CEMETERY, 0, 0)) {
                     wake_plate(other_shots, other_pal);
-                    set_bkg_palette(7, 1, sunsets[0] + 28); font_load();
+                    set_bkg_palette(7, 1, tape_font_colors); font_load();
                     draw_max(33, 84, 128, 0); silence();
                     end_card(); save_seen(1); last = joypad();
                 } else cemetery_film();
                 continue;
             }
         }
-        follow();draw_max(pose(j),world_x-camera,pavement()-z,(uint8_t)camera);
+        follow();DISABLE_OAM_DMA;road_bird_draw(camera);draw_max(pose(j),world_x-camera,pavement()-z,(uint8_t)camera);
     }
 }
 

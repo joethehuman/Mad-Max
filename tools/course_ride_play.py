@@ -26,10 +26,10 @@ def ride(run, out, *, easy=False, fast=True, exercise=False, enter_mind=True):
         if state==5:
             break
         if exercise and mark==42:
-            # Late cemetery branch: stand upright to hit the overhead.
+            # Stand upright in the cemetery to meet the incoming swallow.
             while run.byte('chapter_state')==1:
                 run.step(1,'right')
-            assert run.byte('chapter_state')==3
+            assert run.byte('chapter_state')==3 and run.byte('mark')==42
             run.step(95)
             expected_mark,expected_x=(24,4025) if easy else (0,34)
             assert (run.byte('mark'),run.word('world_x'))==(expected_mark,expected_x)

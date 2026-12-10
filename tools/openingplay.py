@@ -17,7 +17,7 @@ FPS = 262144 / 4389
 
 
 class RideLine:
-    """Controller inputs for taking the cable covers slow or ollieing the fast line."""
+    """Controller inputs for rolling through gravel or ollieing the fast line."""
     def __init__(self, fast=False):
         self.fast = fast
 
@@ -28,9 +28,9 @@ class RideLine:
         distance = at-x
         if kind == 'clear':
             return {'right'}
-        if kind == 'low':
-            return {'right','b'} if distance<=15 else {'right'}
-        if kind in ('lip','rough') and not self.fast:
+        if kind == 'bird':
+            return {'right','b'} if distance<=25 else {'right'}
+        if kind == 'rough' and not self.fast:
             return {'right'}
         # Leave both wheels time to clear the far rim. Releasing A at the
         # leading edge shortens the arc at a narrow seam or gravel patch.

@@ -6,7 +6,7 @@ import re
 import sys
 
 import numpy as np
-from export_ase import frames
+from export_ase import frames, layered_frames
 from gameplay_inks import swatches
 from palette import ROOT
 from pack_journey import SOURCES
@@ -96,6 +96,51 @@ def ride():
             )
     actual = np.concatenate(strips, axis=1)
     compare("ride/whole route", actual, cgb(master("After School")[0]))
+
+    ride_materials(actual)
+
+
+def ride_materials(actual):
+    """Check source ink identities in the linked pixels, including tile boundaries."""
+    from after_school import steelwork, school_bus, pines, INK, RIDGE, PINE, SHADE, SKY, BARK, BRICK
+    from prepare import rise_at
+
+    steel = steelwork()
+    fixed = {"Riveted water tower and bridge": steel, "School bus": school_bus(),
+             "Cemetery canopies": pines()[0]}
+    ramps = {"Sidewalk trees": (INK, RIDGE, PINE, SHADE),
+             "School and brick shopfronts": (INK, BARK, BRICK, SKY),
+             "Painted metal and green shopfronts": (INK, PINE, RIDGE, SKY)}
+    size, _, layers = next(layered_frames(ROOT / "art/After School.aseprite"))
+    visible = np.ones(actual.shape, dtype=bool)
+    checked = set()
+    for name, x, y, cel in reversed(layers):
+        area = np.s_[y:y+cel.height, x:x+cel.width]
+        opaque = np.asarray(cel)[:, :, 3] != 0
+        exposed = visible[area] & opaque
+        if name in fixed:
+            expected = cgb(fixed[name])[area]
+            compare("ride materials/" + name, actual[area], expected, exposed)
+            checked.add(name)
+        elif name in ramps:
+            inks = words([list(bytes.fromhex(c[1:])) for c in ramps[name]])
+            valid = np.isin(actual[area], inks)
+            compare("ride materials/" + name, valid, np.ones_like(valid), exposed)
+            checked.add(name)
+        visible[area] &= ~opaque
+    assert checked == fixed.keys() | ramps.keys()
+    assert not visible.any()
+    for y in range(132, size[1]):
+        assert np.all(actual[y] == actual[y, 0]), f"broken curb at row {y}"
+    # Inspect the visible lower face all the way across the rising timber deck.
+    x = np.arange(4056,5929)
+    y = np.array([101-rise_at(int(pos)) for pos in x])
+    mask = np.asarray(steel)
+    assert np.all(mask[y,x,3] == 255)
+    compare("bridge/continuous deck joint", actual[y,x], words(mask[y,x,:3]))
+    dusk = unit("ride_dusk.inc",148)["ride_dusk"].reshape(64,32).astype(int)
+    for shift in (0,5,10):
+        assert np.abs(np.diff((dusk >> shift) & 31, axis=0)).max() <= 1
 
 
 def maze():
