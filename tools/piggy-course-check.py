@@ -89,16 +89,12 @@ class Run:
         if easy:assert self.mem('course_assist')==1
         self.tap('a')
         for _ in range(550):
-            if self.mem('campaign_track')==3 and self.mem('chapter_state')==10 and not self.val('intro'):break
-            if self.mem('story_holding'):self.tap('a')
-            else:self.step()
-        assert self.val('room')==room and self.val('health')==9 and not self.val('intro')
-        if room==0:
-            for _ in range(120):
-                if self.mem('field_pending'):break
-                self.step()
-            assert self.mem('field_pending')
-            self.tap('a')
+            if self.mem('campaign_track')==3 and self.mem('chapter_state')==10:break
+            assert not self.mem('story_holding')
+            self.step()
+        self.step([],4)
+        assert self.val('room')==room and self.val('health')==9
+        assert not self.mem('field_pending')
 
     def snapshot(self):
         state=io.BytesIO();self.gb.save_state(state)
@@ -247,8 +243,8 @@ class Run:
                 assert self.mem('pending_tracks')==3
                 for _ in range(800):
                     if self.mem('campaign_track')==4:break
-                    if self.mem('story_holding'):self.tap('a')
-                    else:self.step()
+                    assert not self.mem('story_holding')
+                    self.step()
                 assert self.mem('campaign_track')==4
                 print('PASS','crouch and counter' if crouch else 'combat',f'{active} emulator fields ({active/59.7275:.1f} s), ten encounters, health history {history}, rescue saved then Track 4',flush=True)
                 return entrances
@@ -288,10 +284,7 @@ class Run:
             tiles = (205, 202, 203, 206)
             assert self.gb.memory[0x9c11:0x9c14] == [tiles[min(3, max(0, hp-i*3))] for i in range(3)]
             self.snap(f'waffle-{room}-after')
-            x=self.word('x')
-            self.step({'left','b','start'},270)
-            assert self.mem('field_pending') and self.word('x')==x and self.val('health')==hp
-            self.tap('a')
+            assert not self.mem('field_pending')
             # Leave its original position and make a second pass.
             self.step({'left'}, 25)
             self.step({'right', 'a'}, 52)
@@ -592,7 +585,7 @@ class Run:
         self.snap('eleven-defeated');self.tap('b');self.step([],40)
         assert self.mem('opening_page')==1 and self.mem('chapter_state')==0
         self.restore(defeat);self.tap('a')
-        assert self.val('room')==(2 if easy else 0) and self.val('health')==9 and not self.val('intro')
+        assert self.val('room')==(2 if easy else 0) and self.val('health')==9
         assert self.word('waffle_x') == WAFFLES[self.val('room')]
         print('PASS ballroom defeat, A restores three hearts at',('gym corridor' if easy else 'first hall'))
 

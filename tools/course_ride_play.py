@@ -15,11 +15,11 @@ def ride(run, out, *, easy=False, fast=True, exercise=False, enter_mind=True):
     run.press('up');run.press('left' if easy else 'right');run.press('down')
     run.press('a')
     assert run.byte('course_assist')==easy
-    run.check_prompt()
-    coast=run.byte('shown_pose')
-    run.step(12,'a')
-    assert not run.byte('field_pending') and run.word('world_x')==34 and run.byte('shown_pose')==coast
-    run.step(3)
+    assert not run.byte('field_pending') and run.g.memory[0xff40]&0x20
+    run.step(12,'right')
+    assert run.word('world_x')>34 and run.g.memory[0xff40]&0x20
+    run.step(185)
+    assert not (run.g.memory[0xff40]&0x20)
     line = RideLine(fast)
     frames = 0
     sample = []
@@ -38,6 +38,7 @@ def ride(run, out, *, easy=False, fast=True, exercise=False, enter_mind=True):
             assert run.byte("chapter_state")==3;run.press("a");run.step(20)
             expected_mark,expected_x=(42,ROUTE[41][0]+ROUTE[41][2]+16) if easy else (0,34)
             assert (run.byte('mark'),run.word('world_x'))==(expected_mark,expected_x)
+            assert not (run.g.memory[0xff40]&0x20)
             return {'failed_at':mark,'restart_mark':expected_mark,'restart_x':expected_x}
         assert state==1, (state,mark,x,ROUTE[mark] if mark<len(ROUTE) else None)
         if mark in starts and mark not in sectors:
@@ -56,7 +57,7 @@ def ride(run, out, *, easy=False, fast=True, exercise=False, enter_mind=True):
             if run.byte('chapter_state')==8:break
             run.step(1,*(["a"] if run.byte("chapter_state")==5 and _%12==2 else []))
         assert run.byte('chapter_state')==8
-        run.press('start')
+        run.press('a')
         assert run.byte('chapter_state')==9,run.byte('chapter_state')
     return {'marks':len(ROUTE),'active_frames':frames,'seconds':round(frames/FPS,2)}
 

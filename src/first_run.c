@@ -316,7 +316,7 @@ static void run_noise(uint8_t tone,uint8_t volume){
 }
 static void miss(uint8_t why){
     run_state=RETRY;run_fail=why;age=0;
-    field_card(FIELD_RETRY,why==FALL?"MISSED THE LEDGE":"CAUGHT BY THE STORM","a CONTINUE    b QUIT");
+    field_card(FIELD_RETRY,why==FALL?"MISSED THE LEDGE":"CAUGHT BY THE STORM","a RETRY  b TITLE");
     silence();run_noise(0x67,0x94);
 }
 static void finish(void){
@@ -438,7 +438,7 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
         ++age;
         if(run_state==CHASING){
             if(newly&J_START){
-                run_state=RUN_PAUSE;silence();field_card(FIELD_PAUSE,"r RUN    a JUMP","s RESUME    b EXIT");vsync();continue;
+                run_state=RUN_PAUSE;silence();field_card(FIELD_PAUSE,"r RUN  a JUMP","s RESUME  b TITLE");vsync();continue;
             }
             motion(keys,newly);
         }else if(run_state==RETRY){

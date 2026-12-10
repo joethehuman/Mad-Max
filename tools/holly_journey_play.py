@@ -1,6 +1,6 @@
 """Walk Chapter 5 and exercise the three boards with actual controller input."""
 from course_puzzles import check_door_hint, move, wait
-from holly_boards_play import clock, scope, rocks
+from holly_boards_play import caption, clock, scope, rocks
 
 SHELTER, WOODS, CREEK, HOUSE, SHELF, BARRENS, CAVE, BOTTOM = range(8)
 
@@ -35,7 +35,7 @@ def journey(run, capture=lambda label:None):
 
     wait(run,lambda: run.byte('chapter_state')==12)
     settled(SHELTER);capture('holly-shelter')
-    at(16);tap('select');run.check_prompt();tap('a')
+    at(16);tap('select');assert not run.byte('field_pending')
     at(50);tap('up');run.step(120);tap('b');tap('up')
     assert progress()==0
     run.step(60,'a');assert progress()==0  # One press cannot dismiss both pages.
@@ -51,13 +51,20 @@ def journey(run, capture=lambda label:None):
     door(WOODS)
     hint_at(91);hint_at(92,'RIDGE PATH');hint_at(133,'RIDGE PATH');hint_at(134)
     at(102);capture('forked-pine')
+    door(SHELF)
+    tap('select');assert not run.byte('field_pending')
+    tap('up')
+    assert caption(run,2)=='I NEED A TELESCOPE.' and run.byte('field_pending')
+    tap('a');tap('up');assert not run.byte('field_pending')
+    cross(WOODS,'left')
     cross(CREEK,'right')
     hint_at(172);hint_at(173,'ENTER HOUSE');hint_at(203,'ENTER HOUSE');hint_at(204)
     at(188);capture('creel-porch');door(HOUSE)
     at(154);capture('clock-in-the-house');board_open(1)
     clock(run,capture)
     board_closed();assert progress()==3
-    tap('a');tap('a');run.step(6)
+    assert not run.byte('field_pending')
+    tap('up');assert not run.byte('field_pending') and not board()
     cross(CREEK,'left');cross(WOODS,'left');at(102);door(SHELF)
     at(46);board_open(2);scope(run,False,capture);board_closed();assert progress()==3
     at(119);capture('pine-and-peak');board_open(2)
@@ -69,7 +76,7 @@ def journey(run, capture=lambda label:None):
     door(CAVE);at(153);capture('covered-shaft');board_open(3)
     rocks(run,capture)
     board_closed();assert progress()==15
-    hint_at(127);hint_at(128,'CLIMB THROUGH');hint_at(168,'CLIMB THROUGH');hint_at(169)
+    hint_at(127);hint_at(128,'CLIMB DOWN');hint_at(168,'CLIMB DOWN');hint_at(169)
     at(153);capture('open-shaft');tap('down')
     wait(run,lambda:room()==BOTTOM)
     for _ in range(2):

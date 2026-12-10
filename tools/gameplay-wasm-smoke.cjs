@@ -72,7 +72,6 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
       assert.equal(byte('opening_cursor'),track-1);
       tap('A');
       until(()=>byte('campaign_track')===track && byte('chapter_state')===[0,1,9,10,10,12,13][track],900,true);
-      if(track===3)until(()=>byte('pig_intro')===0,550,true);
       if(track===4||track===6)until(()=>byte('run_state')===2,550,true);
       repeat(8);
       until(()=>numColors()>=5 && image()!==title,140);

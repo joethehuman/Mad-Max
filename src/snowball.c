@@ -50,7 +50,7 @@ static void caption_tiles(void) {
     VBK_REG=1;
     fill_win_rect(0,0,20,2,15);
     VBK_REG=0;
-    field_prompt(FIELD_VECNA,"MAX...","");
+    field_prompt(FIELD_VECNA,"MAXINE.","");
 }
 
 static void pulse(uint8_t channel, uint16_t pitch, uint8_t envelope) {
@@ -211,7 +211,7 @@ void snowball_film(uint8_t return_mode) BANKED {
     if (return_mode) {
         /* The dance really happened; the selected tape ends here. Keep Max and
            the actual gym visible instead of announcing a chapter we will not play. */
-        field_prompt(FIELD_GOAL,"TRACK 02 COMPLETE",return_mode==2?"RETURNING TO TITLE":"BACK TO TRACK LIST");
+        field_card(FIELD_GOAL,"TRACK 02 COMPLETE",return_mode==2?"a BACK TO TITLE":"a TRACK LIST");
     } else {
         HIDE_SPRITES;
         DISABLE_OAM_DMA;

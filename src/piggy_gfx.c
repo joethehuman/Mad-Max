@@ -215,10 +215,10 @@ static void vine_tiles(void) {
 
 static void window_text(void) {
     uint8_t fight=pig_room==BALLROOM && !pig_outro;
-    if(pig_dirty && !field_pending){
+    if(pig_dirty){
         if(*pig_lines[0])field_card(pig_role,pig_lines[0],pig_lines[1]);
         else if(pig_health!=RECAP_NO_HEARTS){
-            line(0,fight?"BIND":"");move_win(7,136);SHOW_WIN;
+            line(0,"");move_win(7,136);SHOW_WIN;
         }else {HIDE_WIN;}
     }
     if(pig_room!=FIRST_RUN && pig_health!=RECAP_NO_HEARTS && (pig_dirty || last_health!=pig_health)){
@@ -232,7 +232,7 @@ static void window_text(void) {
         VBK_REG=0;set_win_tiles(17,0,3,1,hearts);
         last_health=pig_health;
     }
-    if(fight && !field_pending && !*pig_lines[0] && pig_health && (pig_dirty || last_boss_hp!=pig_boss_hp)){
+    if(fight && !*pig_lines[0] && pig_health && (pig_dirty || last_boss_hp!=pig_boss_hp)){
         uint8_t bars[3],remain=pig_boss_hp;
         for(uint8_t i=0;i<3;++i){
             uint8_t count=remain>3?3:remain;
@@ -464,11 +464,7 @@ void pig_draw(void) BANKED {
     }
     memset(usage,118,sizeof(usage));object_slot=0;
     if(pig_outro)art(pig_pose,pig_x,120,ELEVEN_INK|(pig_left?S_FLIPX:0),0);
-    else if(!pig_intro)actors();
-    else {
-        art(ELEVEN_FOCUS,24,120,ELEVEN_INK,0);
-        if(pig_beat&4)art(AURA,36,110,PSYCHIC_INK,1);
-    }
+    else actors();
     if(pig_room==BALLROOM)ballroom_cast();
     for(uint8_t i=object_slot;i<40;++i)shadow_OAM[i].y=0;
     commit_actor_frame((uint8_t)pig_camera);

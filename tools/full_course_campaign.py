@@ -48,34 +48,27 @@ def campaign(rom,out,run_factory=Run):
             report['skate']=ride(r,out)
             chapter(2);maze(r,capture=snap)
             chapter(3)
-            # Let the skippable arrival finish before the combat controller presses A.
             wait(r,lambda:r.byte('story_active')==7)
-            for page in range(2):
-                wait(r,lambda:r.byte('story_holding'))
-                r.step(4)
-                cel=r.byte('story_cel')
-                if page:assert cel!=previous_cel
-                picture=r.g.screen.image.tobytes()
-                r.step(270,'b','start','right')
-                assert r.byte('story_holding') and r.g.screen.image.tobytes()==picture
-                if not page:
-                    previous_cel=cel
-                    r.step(300,'a')  # The second caption needs its own press.
-                    assert r.byte('story_holding') and r.byte('story_cel')!=cel
-                else:r.press('a')
-            wait(r,lambda:r.byte('story_active')==0)
+            for _ in range(600):
+                if r.byte('story_active')==0:break
+                assert not r.byte('story_holding')
+                r.step(1)
+            wait(r,lambda:r.byte('chapter_state')==10 and r.byte('pig_beat')>2)
+            assert not r.byte('field_pending') and r.g.memory[0xff40]&0x20
+            start_x=r.word('pig_x')
+            r.step(8,'right')
+            assert r.word('pig_x')>start_x and not r.byte('field_pending')
+            tutorial_check=r.g.frame_count+185
             driver=combat_controller().attach(r.g,syms,r.held)
             for _ in range(13000):
                 if r.byte('campaign_track')==4:break
+                if r.g.frame_count==tutorial_check:
+                    assert r.g.memory[0xff4a]==136  # Only the icon strip remains.
                 if (r.byte('pig_wave')==4 and r.byte('pig_encounter_live') and not (out/'school-fight.png').exists()
                     and any(hp and action==1 and 8<ax-r.word('pig_camera')<145 for ax,hp,kind,action,timer,left,flash in driver.actors())):
                     snap('school-fight')
-                if r.byte('field_pending'):
-                    r.check_prompt();r.press('a')
-                elif r.byte('story_holding'):
-                    r.press('a')
-                else:
-                    driver.held=r.held;r.step(1,*driver.buttons())
+                assert not r.byte('field_pending') and not r.byte('story_holding')
+                driver.held=r.held;r.step(1,*driver.buttons())
             chapter(4)
             wait(r,lambda:r.byte('run_state')==CHASING)
             report['first_run']=drive(r,False,capture=out)

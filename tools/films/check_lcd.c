@@ -85,10 +85,10 @@ int main(int argc, char **argv) {
             ended = true;
             break;
         }
-        advance(gb, 1, waiting && frame % 20 == 5 ? GB_KEY_A_MASK : 0);
+        advance(gb, 1, 0);
     }
     GB_dealloc(gb);
     printf("School arrival: %u captions, %u palette writes, %u during LCD drawing.\n",
            captions, palette_writes, blocked_writes);
-    return ended && captions == 2 && palette_writes && !blocked_writes ? 0 : 1;
+    return ended && captions == 0 && palette_writes && !blocked_writes ? 0 : 1;
 }

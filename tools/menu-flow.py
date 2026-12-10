@@ -20,13 +20,15 @@ s={k:int(v,16) for k,v in re.findall(
 a.frames.mkdir(parents=True,exist_ok=True)
 errors=[]
 
-def tape(flags,cleared):
-    r=bytearray((77,88,7,1,0,0,39,0,flags&255,flags>>8,116,0,cleared,0,1,0,0,0,0))
+def tape(cleared):
+    r=bytearray((77,88,12,1,0,0,39,0,0,0,116,0,cleared,0,1,0,0,0,0))
+    r+=bytes((7,3,0,0,0,0,0,0))  # West corridor checkpoint, full hearts, no pending film.
+    r+=bytes(7)+bytes((1,0,0))   # Reserved bytes, Easy mode, no runner checkpoints.
     r+=crc_hqx(r[1:],0xffff).to_bytes(2,'little')
-    result=bytearray(8192); result[0x40:0x40+len(r)]=r
+    result=bytearray(8192); result[0x100:0x100+len(r)]=r
     return result
 
-def attempt(label, battery, function):
+def attempt(label, battery, function, last_play=None):
     with TemporaryDirectory(prefix='menu-check-') as d:
         r=menu.Run(d,s,battery,rom=a.rom.resolve())
         assert r.cart.read_bytes()==a.rom.read_bytes()
@@ -45,7 +47,10 @@ def attempt(label, battery, function):
             r.g.screen.image.save(a.frames/f'{label}-{suffix}.png')
             r.g.stop(save=True)
         if battery is not None:
-            assert r.ram.read_bytes()==battery, ('browse/test changed checkpoint',label)
+            expected=battery.copy()
+            if last_play is not None:
+                expected[0x200]=last_play|((15-last_play)<<4)
+            assert r.ram.read_bytes()==expected, ('browse/test changed checkpoint',label)
 
 def respect_preview(r):
     r.press('up'); r.page(1,2)
@@ -64,19 +69,19 @@ def track_back(r):
 def next_track(r):
     r.press('down'); r.press('a'); r.press('a'); r.page(5,2)
     r.press('a')
-    # Do not wait out the intro: selecting existing Track 03 must start
-    # at the retained gym checkpoint just like Continue → Resume.
-    assert (r.byte('chapter_state'),r.byte('pig_room'),r.byte('pig_intro'))==(10,5,0), (
-        r.byte('chapter_state'),r.byte('pig_room'),r.byte('pig_intro'))
+    # Selecting the newest track uses the same west corridor checkpoint as Continue.
+    assert (r.byte('chapter_state'),r.byte('pig_room'),r.byte('story_active'))==(10,2,0)
 
 def replay_track(r):
     r.press('down'); r.press('a'); r.press('a'); r.page(5,3)
     r.press('up'); r.press('a')
-    assert (r.byte('chapter_state'),r.byte('pig_room'),r.byte('pig_intro'))==(10,0,1)
+    assert r.byte('campaign_track')==3 and r.byte('story_active')==7
+    r.step(550)
+    assert (r.byte('chapter_state'),r.byte('pig_room'),r.byte('story_active'))==(10,0,0)
 
 attempt('fresh-preview-backs-through-liner',None,respect_preview)
-attempt('title-track-list-backs-through-slot-picker',tape(8192,2),track_back)
-attempt('unlocked-track-retains-gym-checkpoint',tape(8192,2),next_track)
-attempt('cleared-track-replays-from-hall',tape(8192,3),replay_track)
+attempt('title-track-list-backs-through-slot-picker',tape(2),track_back)
+attempt('unlocked-track-retains-west-corridor-checkpoint',tape(2),next_track,last_play=0)
+attempt('cleared-track-replays-from-hall',tape(3),replay_track,last_play=3)
 print('ROM SHA-256',sha256(a.rom.read_bytes()).hexdigest())
 assert not errors,errors

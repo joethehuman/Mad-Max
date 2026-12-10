@@ -28,24 +28,30 @@ def clock(run, capture=lambda label: None):
     ready(run, 1)
     capture("clock-drawer")
     run.press("select")
-    assert caption(run, 1) == "EXACT / RIGHT SLOT"
-    assert caption(run, 2) == "ELSE / WRONG SLOT"
+    assert caption(run, 1) == "MATCHING SYMBOLS:"
+    assert caption(run, 2) == "IN OR OUT OF PLACE."
     run.check_prompt();run.press("a")
     assert caption(run, 2).endswith("BACK")
     run.press("a")  # One / one / one, only the middle copy counts.
-    assert caption(run, 1) == "1 EXACT  0 ELSEWHERE", caption(run, 1)
-    run.press("a")
+    assert caption(run, 1) == "1 IN PLACE" and caption(run, 2) == "0 OUT OF PLACE"
+    assert not run.byte("field_pending")
     for key in ("up", "right", "up", "up"):  # Spider / clock face / one.
         run.press(key)
     run.press("a")
-    assert caption(run, 1) == "0 EXACT  3 ELSEWHERE", caption(run, 1)
+    assert caption(run, 1) == "0 IN PLACE" and caption(run, 2) == "3 OUT OF PLACE"
     capture("clock-wrong-guess")
-    run.press("a")
+    run.step(130)
+    assert caption(run, 2).endswith("BACK")
     for key in ("down", "down", "left", "up", "right", "right", "up"):
         run.press(key)
     run.press("a")
+    assert caption(run, 1)=="A BRASS TELESCOPE!" and run.byte("field_pending")
     capture("clock-telescope")
-    run.step(90);run.press("a");finish(run, 1)
+    run.step(10);run.step(90,"a")
+    assert caption(run, 2)=="THE OLD PINE." and run.byte("field_pending")
+    assert run.byte("holly_board")==1 and not run.byte("journey_ready")
+    capture("holly-ridge-clue")
+    run.press("a");finish(run, 1)
 
 
 def scope(run, aligned=True, capture=lambda label: None):
@@ -53,12 +59,11 @@ def scope(run, aligned=True, capture=lambda label: None):
     if not aligned:
         assert "BRANCHES" in caption(run, 1)
         capture("telescope-branches")
-        run.check_prompt();run.press("a")
+        assert not run.byte("field_pending")
         finish(run, 2)
         return
     run.press("select")
-    assert caption(run, 2) == "MATCH THE RIDGE"
-    run.check_prompt();run.press("a")
+    assert caption(run, 2).endswith("LOWER") and not run.byte("field_pending")
     for _ in range(4):
         run.press("right")
     capture("telescope-1x")
@@ -74,7 +79,7 @@ def scope(run, aligned=True, capture=lambda label: None):
     assert run.byte("holly_board") == 2  # Right cap, wrong zoom.
     run.press("down")
     run.step(32)
-    assert "WHITE ROCK" in caption(run, 2), caption(run, 2)
+    assert "WHITE LEDGE" in caption(run, 2), caption(run, 2)
     capture("telescope-matched")
     run.step(38)
     run.press("a");run.step(30);capture("telescope-cave")
@@ -84,22 +89,23 @@ def scope(run, aligned=True, capture=lambda label: None):
 def rocks(run, capture=lambda label: None):
     ready(run, 3)
     capture("cave-board")
-    run.check_prompt();run.press("a")
+    assert caption(run, 1)=="UNCOVER THE SHAFT" and not run.byte("field_pending")
     # Try to drive the cap into the rock directly beneath it.
     for key in ("down", "right", "down", "down"):
         run.press(key)
-    assert caption(run, 1) == "TWO ROCKS TOGETHER", caption(run, 1)
-    run.press("a")
+    assert caption(run, 1) == "A ROCK BLOCKS IT", caption(run, 1)
+    assert not run.byte("field_pending")
     for key in ("up", "left", "left"):
         run.press(key)
     run.press("b")
-    assert caption(run, 1) == "LAST PUSH UNDONE", caption(run, 1)
-    run.press("a")
+    assert caption(run, 1) == "PUSH UNDONE", caption(run, 1)
+    assert not run.byte("field_pending")
     # Now back at the first pushing position. Clear the left shaft and reach B.
     path = "LLU LDDD RRDRRU".replace(" ", "")
     key_for = {"L":"left", "R":"right", "U":"up", "D":"down"}
     for key in path:
         run.press(key_for[key])
-    assert caption(run, 1) == "A LADDER DROPS AWAY", caption(run, 1)
+    assert caption(run, 1) == "SHAFT OPEN", caption(run, 1)
     capture("cave-uncovered")
-    run.step(100);run.press("a");finish(run, 3)
+    assert not run.byte("field_pending")
+    finish(run, 3)

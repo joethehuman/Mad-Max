@@ -35,7 +35,7 @@ def native_plan(name, folder):
             or any(type(t) is not int or not 4 <= t <= 255 for t in ticks)):
         raise ValueError(f"{name}: expected increasing cel indices with matching 4..255-field exposures")
     ranges, words = plan.get("captions", []), plan.get("caption_text", [])
-    expected = {"school-arrival": 2, "chapter-02": 1, "chapter-03": 1, "chapter-05": 2}.get(name, 0)
+    expected = {"chapter-02": 1, "chapter-05": 2}.get(name, 0)
     if len(ranges) != expected or len(words) != expected:
         raise ValueError(f"{name}: expected {expected} authored dialogue ranges with text")
     captions = {}

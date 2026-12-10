@@ -123,7 +123,7 @@ static void footer(void) {
         else message = "a PLAY      b BACK";
         break;
     }
-    case ERASE_SLOT: message = "a SELECT    b KEEP"; break;
+    case ERASE_SLOT: message = "a CONFIRM  b BACK"; break;
     default: message = "a OPEN      b BACK"; break;
     }
     print_at(1,17,18,BLUE_INK,message);

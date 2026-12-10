@@ -56,10 +56,15 @@ void field_dismiss(void) NONBANKED {
     field_pending=0;
 }
 
-uint8_t field_wait(void) BANKED {
+uint8_t field_acknowledge(void) BANKED {
     uint8_t keys;
     while(joypad() & J_A)vsync();
     do { vsync(); keys=joypad(); } while(!(keys & J_A));
+    return keys;
+}
+
+uint8_t field_wait(void) BANKED {
+    uint8_t keys=field_acknowledge();
     field_dismiss();
     return keys;
 }

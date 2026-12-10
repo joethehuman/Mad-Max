@@ -9,7 +9,7 @@ uint8_t mind_room,mind_face,mind_y,mind_step;
 uint16_t mind_flags,mind_x,mind_mask;
 uint16_t maze_room_colors[28];
 static uint8_t last_keys,walk_phase,room_view,prompt_id;
-enum { OUT_OF_TRANCE=1, REMEMBER_DANCE=2, THOUGHT_GRAVE=1, THOUGHT_DANCE, THOUGHT_JAM, THOUGHT_LOCKER };
+enum { OUT_OF_TRANCE=1, REMEMBER_DANCE=2, THOUGHT_GRAVE=1, THOUGHT_DANCE };
 
 static uint8_t floor_at(const MazeRoom *r,uint8_t x){
     if(mind_room==MAZE_ATTIC && x>=84 && x<=184){
@@ -59,8 +59,6 @@ static void speak(uint8_t kind){
     switch(kind){
         case THOUGHT_GRAVE:field_prompt(FIELD_MAX,"HE'S STILL HERE.","I NEED A WAY OUT.");break;
         case THOUGHT_DANCE:field_prompt(FIELD_MAX,"THE SNOW BALL...","LUCAS WAS HERE.");break;
-        case THOUGHT_JAM:field_prompt(FIELD_MAX,"I CAN SEE THE STARS.","BLEACHERS BLOCK IT.");break;
-        default:field_prompt(FIELD_MAX,"NO HANDLE HERE.","A PUSH BAR INSIDE.");break;
     }
 }
 static void upload(uint8_t group,uint8_t plate){
@@ -111,7 +109,7 @@ static uint8_t use_exit(uint8_t index,uint8_t edge){
     if(!(edge&(d->kind==MZ_DROP?J_DOWN:J_UP)))return 0;
     if(d->kind==MZ_BLOCKED){
         grit(0x54,0x53);
-        speak(mind_room==MAZE_LOBBY?THOUGHT_JAM:THOUGHT_LOCKER);return 1;
+        return 1;
     }
     uint8_t same_hall=0;
     if(d->kind==MZ_DROP){

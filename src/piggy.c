@@ -9,7 +9,6 @@ enum { HEARTS=3, FULL_HEALTH=3*HEARTS, FIRE_BAR=947, PULSE_TICKS=10, PULSE_SPEED
 enum { CUE_JUMP, CUE_SHOVE, CUE_FOCUS, CUE_CATCH, CUE_THROW, CUE_HIT,
        CUE_DAMAGE, CUE_TELL, CUE_BREAK, CUE_DOOR, CUE_CLANG, CUE_DEFEAT, CUE_WAFFLE, CUE_VINE_PUNCH };
 enum { LUNGE_HIT=1, SWEEP_HIT, FALL_HIT, BAR_CLEAR, WAFFLE_HEAL, PUNCH_HIT, LANDING_HIT };
-enum { SCHOOL_CONTROLS=1, WAFFLE_NOTICE=2, DOOR_NOTICE=4 };
 enum { BOSS_LEFT_MARK=27, BOSS_RIGHT_MARK=132, BOSS_FEET=118, ARENA_RIGHT=149,
        LEAP_FRAMES=42, BOLT_TELL_FRAMES=42, FALL_TELL_FRAMES=40, PUNCH_TELL_FRAMES=46 };
 enum { BOLT_ATTACK, CEILING_ATTACK, PUNCH_ATTACK };
@@ -19,7 +18,7 @@ enum { PATROL, REAR, CLINGER };
 uint8_t pig_room, pig_health, pig_boss_phase, pig_boss_action, pig_boss_ticks, pig_phase_time;
 uint8_t pig_boss_x, pig_boss_y, pig_boss_left, pig_vine_tip, pig_guard_contact;
 uint8_t pig_y, pig_left, pig_pose, pig_invincible, pig_fx, pig_fx_ticks;
-uint8_t pig_barrier, pig_intro, pig_outro, pig_door_open;
+uint8_t pig_barrier, pig_outro, pig_door_open;
 uint8_t pig_beat, pig_wave, pig_cause, pig_freeze, pig_encounter_live;
 uint16_t pig_x, pig_camera, pig_barrier_x;
 int16_t pig_sweep_x, pig_pulse_x;
@@ -37,7 +36,6 @@ uint8_t pig_dirty;
 static int16_t fx, fy, vy;
 static int8_t knock;
 static uint8_t grounded, jump_buffer, cooldown, strike_gap, pulse_hits;
-static uint8_t notices;
 static uint8_t failure, paused, assist_room, damage_face;
 static uint16_t walk_limit;
 static const char *captions[2];
@@ -88,7 +86,6 @@ static void enter(uint8_t room) {
     pig_outro=pig_door_open=pig_cause=failure=strike_gap=pig_pulse_live=0;
     pig_barrier=0; pig_barrier_x=FIRE_BAR; pig_encounter_live=0;
     pig_wave=room<BALLROOM?first_bout[room]:10;
-    notices=room==HALL?SCHOOL_CONTROLS:0;
     memset(pig_enemies,0,sizeof(pig_enemies));
     memset(captions,0,sizeof(captions));
     chapter_state=SCHOOL_STATE;
@@ -102,7 +99,7 @@ static void collect_waffle(void) {
     pig_waffle_x=0;
     pig_health+=3;
     if(pig_health>FULL_HEALTH)pig_health=FULL_HEALTH;
-    pig_cause=WAFFLE_HEAL;notices|=WAFFLE_NOTICE;
+    pig_cause=WAFFLE_HEAL;
     pig_cue(CUE_WAFFLE);
 }
 
@@ -327,7 +324,7 @@ static void pulse_tick(void) {
         uint8_t tall=a->kind==GUARD?30:19;
         if(pig_pulse_y+7<feet-tall || pig_pulse_y>feet+2)continue;
         pulse_hits|=1u<<i;
-        if(a->action==CLING){pig_barrier=0;pig_cause=BAR_CLEAR;notices|=DOOR_NOTICE;}
+        if(a->action==CLING){pig_barrier=0;pig_cause=BAR_CLEAR;}
         impact_height[i]=GROUND-feet;
         --a->hp;a->action=STAGGER;a->left=!pig_pulse_left;
         a->timer=RECOIL_AIR+RECOIL_PLANT;a->flash=8;
@@ -513,23 +510,6 @@ static void school_text(uint8_t role,const char *first,const char *second) {
     }
 }
 
-static uint8_t school_prompt(uint8_t role,const char *text) {
-    field_prompt(role,text,"");
-    pig_dirty=1;
-    pig_draw();
-    uint8_t keys=field_wait();
-    pig_dirty=1;
-    return keys;
-}
-
-static uint8_t read_notices(uint8_t last) {
-    if(notices&SCHOOL_CONTROLS)last=school_prompt(FIELD_ACTION,"a JUMP    b PUSH");
-    if(notices&WAFFLE_NOTICE)last=school_prompt(FIELD_ELEVEN,"EGGO!");
-    if(notices&DOOR_NOTICE)last=school_prompt(FIELD_ACTION,"FIRE DOOR OPEN");
-    notices=0;
-    return last;
-}
-
 /* Display the actual open-door gym, native Eleven and approved Max cameo.
    No combat setup, chapter-start, journal, checkpoint, score or boss tick.
    This is called only when Ch4 begins independently, never after a live or
@@ -540,7 +520,7 @@ void piggy_release_recap(void) BANKED {
         return;
     }
     uint8_t last;
-    pig_room=BALLROOM;pig_camera=0;pig_x=62;pig_left=pig_intro=0;
+    pig_room=BALLROOM;pig_camera=0;pig_x=62;pig_left=0;
     pig_pose=ELEVEN_STAND;
     pig_health=RECAP_NO_HEARTS;pig_door_open=pig_outro=1;
     pig_boss_phase=4;pig_boss_action=BOSS_DOWN;
@@ -556,8 +536,7 @@ void piggy_release_recap(void) BANKED {
         if(tick>=76 && ((keys&~last)&(J_A|J_START|J_RIGHT)))break;
         last=keys;
         pig_boss_ticks=RELEASE_END-RELEASE_LAND-tick;
-        if(!tick)last=school_prompt(FIELD_ELEVEN,"MAX. RUN!");
-        else pig_draw();
+        pig_draw();
     }
     pig_outro=0;
 }
@@ -573,20 +552,16 @@ uint8_t piggy_play(uint8_t entry) BANKED {
     }
     if(entry==PIG_RELEASE)start=BALLROOM;
     pig_health=FULL_HEALTH;paused=pig_beat=0;
-    pig_intro=start==HALL && entry!=PIG_RELEASE;
-    if (pig_intro && story_play(STORY_SCHOOL, J_A | J_START, 24)) pig_intro=0;
+    uint8_t tutorial=start==HALL;
+    if(tutorial)story_play(STORY_SCHOOL, 0, 0);
     enter(start);
     if(entry==PIG_RELEASE){
         pig_door_open=pig_outro=1;pig_boss_phase=4;
         pig_boss_action=BOSS_DOWN;pig_boss_ticks=RELEASE_END;
     }
     uint8_t last=joypad();
+    uint16_t tutorial_start=sys_time;
     for(;;){
-        if(pig_intro){
-            last=school_prompt(FIELD_ELEVEN,"MAX?");
-            pig_intro=0;
-        }
-        if(!paused && !failure && !pig_outro)last=read_notices(last);
         uint8_t j=joypad(), e=j&~last;
         last=j;
         if(pig_outro){
@@ -599,14 +574,13 @@ uint8_t piggy_play(uint8_t entry) BANKED {
                 pig_left=0;pig_pose=ELEVEN_STAND;
             }
             if(!--pig_boss_ticks){silence();return 1;}
-            if(pig_boss_ticks==RELEASE_END-RELEASE_LAND)last=school_prompt(FIELD_ELEVEN,"MAX. RUN!");
         }else if(failure){
-            if(e&J_A){pig_health=FULL_HEALTH;enter(course_assist?assist_room:HALL);continue;}
+            if(e&J_A){tutorial=0;pig_health=FULL_HEALTH;enter(course_assist?assist_room:HALL);continue;}
             if(e&J_B)return 0;
         }else if(paused){
             if(e&J_B)return 0;
             if(e&J_START)paused=0;
-        }else if(e&J_START){paused=1;silence();}
+        }else if(e&J_START){tutorial=0;paused=1;silence();}
         else if(pig_freeze)--pig_freeze;
         /* The previous draw presented Eleven at the center of the doorway. */
         else if(pig_room<=DIRECT && pig_x==walk_limit && grounded && pig_wave>=end_bout[pig_room]){
@@ -632,10 +606,10 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             camera_follow();
             pig_score();
         }
-        if(paused)school_text(FIELD_PAUSE,"s  RESUME","b  RETURN TO TITLE");
-        else if(failure)school_text(FIELD_RETRY,"ELEVEN FELL","a CONTINUE    b QUIT");
-        else if(!pig_outro && pig_room==BALLROOM && pig_boss_action==BOSS_OPEN)school_text(FIELD_ACTION,"b  PUSH VECNA","");
-        else if(!pig_outro && pig_x==walk_limit && pig_encounter_live)school_text(FIELD_ACTION,"CLEAR THE HALL","");
+        if(tutorial && (pig_room!=HALL || (uint16_t)(sys_time-tutorial_start)>=FIELD_TUTORIAL_FRAMES))tutorial=0;
+        if(paused)school_text(FIELD_PAUSE,"s RESUME","b BACK TO TITLE");
+        else if(failure)school_text(FIELD_RETRY,"ELEVEN FELL","a RETRY  b TITLE");
+        else if(tutorial)school_text(FIELD_ACTION,"lr MOVE  a JUMP","b PUSH  d DUCK");
         else school_text(FIELD_ACTION,"","");
         pig_draw();
     }

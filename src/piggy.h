@@ -29,7 +29,7 @@ typedef struct {
 extern uint8_t pig_room, pig_health, pig_boss_phase, pig_boss_action, pig_boss_ticks, pig_phase_time;
 extern uint8_t pig_boss_x, pig_boss_y, pig_boss_left, pig_vine_tip, pig_guard_contact;
 extern uint8_t pig_y, pig_left, pig_pose, pig_invincible, pig_fx, pig_fx_ticks;
-extern uint8_t pig_barrier, pig_intro, pig_outro, pig_door_open;
+extern uint8_t pig_barrier, pig_outro, pig_door_open;
 extern uint8_t pig_beat, pig_wave, pig_cause, pig_freeze, pig_encounter_live;
 extern uint16_t pig_x, pig_camera, pig_barrier_x;
 extern int16_t pig_sweep_x, pig_pulse_x;

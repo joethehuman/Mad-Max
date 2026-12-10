@@ -25,7 +25,7 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
     def blocked(x):
         room=run.byte('mind_room')
         walk(x);run.press('up');assert run.byte('mind_room')==room
-        run.step(8);run.press('a')
+        assert not run.byte('field_pending') and run.g.memory[0xff40]&0x20
     walk(48);capture('cemetery-thought')
     run.check_prompt()
     assert run.word('mind_x')==48
@@ -83,8 +83,8 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
     if detours:
         take(76,22);blocked(145);capture('locker-bay');take(219,15);take(22,14)
         walk(120)  # Acknowledge Max's one-time thought before testing the door.
-        hint_at(127);hint_at(128,'JAMMED GYM DOORS')
-        hint_at(175,'JAMMED GYM DOORS');hint_at(176)
+        hint_at(127);hint_at(128,'GYM DOORS JAMMED')
+        hint_at(175,'GYM DOORS JAMMED');hint_at(176)
         blocked(152);capture('school-jammed-doors')
     take(228,15);take(223,16);capture('school-art-room')
     if detours:
@@ -106,8 +106,9 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
     capture('snow-ball-pinned')
     # The next track opens with the corridor film before loading its playable room.
     if run.byte('dev_mode'):
-        wait(run,lambda:run.byte('field_pending'))
-        run.check_prompt();run.press('a')
+        wait(run,lambda:run.g.memory[0xff40]&0x20)
+        assert caption(run,2).endswith('BACK TO TITLE')
+        run.press('a')
     wait(run,lambda:run.byte('campaign_track')==3 or run.byte('chapter_state')!=9,limit=1800)
 
 if __name__=='__main__':

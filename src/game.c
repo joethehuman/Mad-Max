@@ -30,7 +30,7 @@ uint8_t loaded=255,slot; /* Read by the course-only bank selector. */
 static uint8_t previous_count;
 static uint8_t jump_buffer,ride_anchor;
 
-enum { HIT_LIP=21, SHORT_LANDING, HIT_OVERHEAD, HIT_RUBBLE, ROUGH_LANDING };
+enum { HIT_LIP=21, SHORT_LANDING, HIT_OVERHEAD, HIT_RUBBLE };
 static uint8_t rough_time,ride_replay;
 enum { PUSH_SPEED=52, FAST_SPEED=58, ROLL_SPEED=28 };
 static int16_t height,lift;
@@ -371,7 +371,9 @@ static uint8_t ride_palette(void){
 static uint16_t checkpoint_x(uint8_t cleared){
     return cleared?marks[cleared-1].x+marks[cleared-1].width+16:34;
 }
-static void begin_ride(void){
+static uint8_t ride_tutorial;
+static uint16_t ride_tutorial_start;
+static void begin_ride(uint8_t show_tutorial){
     DISPLAY_OFF;blanks();flags();SPRITES_8x8;
     if(!course_assist) ride_anchor=0;
     mark=ride_anchor;
@@ -387,22 +389,25 @@ static void begin_ride(void){
     };
     VBK_REG=0;set_sprite_data(64,4,contact);
     font_load();VBK_REG=1;fill_bkg_rect(0,17,32,1,8);VBK_REG=0;fill_bkg_rect(0,17,32,1,208);
-    if(world_x<72)road_caption(0);
+    ride_tutorial=show_tutorial && world_x<72;
+    if(ride_tutorial)road_caption(0);
     SHOW_BKG;SHOW_SPRITES;
     SCX_REG=(uint8_t)camera;chapter_state=RIDE;DISPLAY_ON;draw_max(COAST,world_x-camera,pavement(),(uint8_t)camera);
     if(pending_tracks[active_slot]==1){chapter_state=TRANCE;timer=0;silence();road_caption(15);}
-    else {
-        chime(8);
-        if(field_pending)field_wait();
-    }
+    else chime(8);
+    ride_tutorial_start=sys_time;
     last=joypad();
 }
 static void crash(uint8_t reason){
+    ride_tutorial=0;
     chapter_state=CRASH;timer=0;speed=z=air=jump_buffer=0;height=lift=0;
     grit(0x64,0xa2);road_caption(reason);
 }
 static void ride(uint8_t j,uint8_t hit){
-    if(hit&J_START){chapter_state=PAUSED;road_caption(12);silence();return;}
+    if(ride_tutorial && (uint16_t)(sys_time-ride_tutorial_start)>=FIELD_TUTORIAL_FRAMES){
+        ride_tutorial=0; HIDE_WIN;
+    }
+    if(hit&J_START){ride_tutorial=0;chapter_state=PAUSED;road_caption(12);silence();return;}
     uint16_t before=world_x;
     ++phase;
     if(rough_time)--rough_time;
@@ -458,7 +463,7 @@ static void ride(uint8_t j,uint8_t hit){
             if(ride_checkpoint(course_assist,mark)){ride_anchor=mark;save_ride(mark);}
         }
     }
-    if(world_x>=FINISH){save_ride_clear();chapter_state=TRANCE;timer=0;silence();road_caption(15);return;}
+    if(world_x>=FINISH){ride_tutorial=0;save_ride_clear();chapter_state=TRANCE;timer=0;silence();road_caption(15);return;}
     uint8_t stage=ride_palette();
     if(stage!=palette_stage){road_light(stage);palette_stage=stage;}
     if(!air && before>=4032 && world_x<=5968 && before!=world_x && !(j&J_LEFT)){
@@ -498,7 +503,7 @@ void main(void){
             if(!track)continue;
         }
         if(track){
-            if(track==1){ride_replay=dev_mode || saves[active_slot].cleared>=1; campaign_track=1;ride_anchor=(!ride_replay && course_assist)?saves[active_slot].ride_mark:0;begin_ride();continue;}
+            if(track==1){ride_replay=dev_mode || saves[active_slot].cleared>=1; campaign_track=1;ride_anchor=(!ride_replay && course_assist)?saves[active_slot].ride_mark:0;begin_ride(1);continue;}
             menu_page=campaign_play_from(track);
             chapter_state=TITLE;
             continue;
@@ -517,7 +522,7 @@ void main(void){
             if(timer<7)++timer;
             if(hit&J_B){chapter_state=TITLE;menu_page=MAIN_MENU;continue;}
             if(hit&J_A){
-                begin_ride();continue;
+                begin_ride(0);continue;
             }
         }else if(chapter_state==TRANCE){
             if(timer==1 || timer==39){

@@ -54,8 +54,7 @@ uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED 
     const uint16_t length = story_lengths[scene];
     uint16_t score_start = tape_score_frame;
     uint8_t fade_wait = 0;
-    uint8_t pending=(scene==STORY_SCHOOL || scene==STORY_TAPE)?2:
-                    (scene==STORY_RELEASE || scene==STORY_SNOW_BALL);
+    uint8_t pending=scene==STORY_TAPE?2:scene==STORY_SNOW_BALL;
     uint8_t acknowledged=0;
     story_holding=0;
     story_skip_mask = skip_keys | (pending ? J_A : 0);

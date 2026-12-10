@@ -9,6 +9,7 @@
 uint8_t vecna_room, vecna_progress, vecna_stop, vecna_x, vecna_y, vecna_holly_x;
 volatile uint8_t journey_ready;
 static uint8_t partner_y, partner_pose, partner_left, last_keys, walk, scroll, current_view;
+static uint8_t ridge_explained;
 static uint8_t trail_x[19], trail_y[19], trail, idle_frame, last_hint;
 static const uint8_t widths[]={160,240,240,208,240,240,208,160};
 static const uint8_t floors[]={120,117,117,114,118,117,116,120};
@@ -89,7 +90,7 @@ static void light_plate(void){
     default:journey_light_7();break;
     }
 }
-enum { NO_HINT, HOLLY, WAIT_HOLLY, SHELTER_DOOR, PINE, FRONT_DOOR, DRAWER, CASE,
+enum { NO_HINT, HOLLY, WAIT_HOLLY, SHELTER_DOOR, PINE, FRONT_DOOR, DRAWER,
        SHELF_NO_GLASS, SCOPE_VIEW, TRAIL_AHEAD, CAVE_DOOR, ROCKS, SHAFT };
 static uint8_t at_door(uint8_t left,uint8_t right){
     return door_frame_distance(vecna_x,left,right)<=DOOR_MARGIN;
@@ -102,7 +103,7 @@ static uint8_t hint(void){
         break;
     case JOURNEY_WOODS:if(at_door(95,130))return PINE;break;
     case JOURNEY_CREEK:if(at_door(176,200))return FRONT_DOOR;break;
-    case JOURNEY_HOUSE:if(close_to(vecna_x,154,20))return (vecna_progress&J_SCOPE)?CASE:DRAWER;break;
+    case JOURNEY_HOUSE:if(close_to(vecna_x,154,20))return (vecna_progress&J_SCOPE)?NO_HINT:DRAWER;break;
     case JOURNEY_SHELF:
         if(vecna_progress&J_SIGHT)return TRAIL_AHEAD;
         return (vecna_progress&J_SCOPE)?SCOPE_VIEW:SHELF_NO_GLASS;
@@ -114,15 +115,14 @@ static uint8_t hint(void){
     }
     return NO_HINT;
 }
-static const char *const prompts[]={"","u  TALK TO HOLLY","HOLLY IS WAITING","u  WOODLAND PATH",
-    "u  RIDGE PATH","u  ENTER HOUSE","u  CLOCK DRAWER","u  READ THE CASE","A PEAK IN THE PINES",
-    "u  LOOK THROUGH","WHITE LEDGE AHEAD  >","u  ENTER CAVE","u  INSPECT STONES","d  CLIMB THROUGH"};
+static const char *const prompts[]={"","u  TALK TO HOLLY","","u  WOODLAND PATH",
+    "u  RIDGE PATH","u  ENTER HOUSE","u OPEN DRAWER","",
+    "u USE TELESCOPE","","u  ENTER CAVE","u  INSPECT STONES","d CLIMB DOWN"};
 static void hud(uint8_t request){
     if(field_pending)return;
     uint8_t h=hint();
-    if(h==NO_HINT || h==WAIT_HOLLY || h==TRAIL_AHEAD || h==SHELF_NO_GLASS){
-        if(request && h!=NO_HINT)field_prompt(FIELD_CLUE,prompts[h],"");
-        else if(last_hint==SHELTER_DOOR || last_hint==PINE || last_hint==FRONT_DOOR ||
+    if(!*prompts[h]){
+        if(last_hint==SHELTER_DOOR || last_hint==PINE || last_hint==FRONT_DOOR ||
                 last_hint==CAVE_DOOR || last_hint==SHAFT)field_dismiss();
         else field_linger_hint();
     }else if(request || h!=last_hint)field_hint(FIELD_ACTION,prompts[h]);
@@ -190,10 +190,6 @@ static void dialogue(uint8_t role,const char *first,const char *second){
     field_prompt(role,first,second);
     last_keys=field_wait();last_hint=NO_HINT;
 }
-static void read_case(void){
-    dialogue(FIELD_CASE,"A PEAK IN A FORK.","");
-    dialogue(FIELD_HOLLY,"THE OLD PINE!","ACROSS THE CREEK.");
-}
 static void ascend(uint8_t room){
     HIDE_WIN;
     uint8_t target=feature_x[vecna_room];
@@ -209,8 +205,9 @@ static void ascend(uint8_t room){
 static void interact(void){
     switch(hint()){
     case HOLLY:
-        dialogue(FIELD_HOLLY,"THE CLOCK IN","HENRY'S HOUSE...");
-        dialogue(FIELD_HOLLY,"HIS SCOPE IS INSIDE.","PAST THE CREEK.");
+        field_prompt(FIELD_HOLLY,"HENRY'S HOUSE IS","PAST THE CREEK.");
+        field_acknowledge();
+        dialogue(FIELD_HOLLY,"I FOUND A LOCKBOX","INSIDE HIS CLOCK.");
         vecna_progress|=J_TALKED;checkpoint(JOURNEY_LEFT);place_partner(vecna_holly_x);repaint();break;
     case SHELTER_DOOR:ascend(JOURNEY_WOODS);break;
     case PINE:ascend(JOURNEY_SHELF);break;
@@ -219,10 +216,13 @@ static void interact(void){
         journey_ready=0;
         if(holly_clock()){vecna_progress|=J_SCOPE;checkpoint(JOURNEY_FEATURE);}
         repaint();
-        if(vecna_progress&J_SCOPE)read_case();
         break;
-    case CASE:read_case();break;
-    case SHELF_NO_GLASS:dialogue(FIELD_MAX,"THE RIDGE IS BLURRY.","WE NEED THE SCOPE");break;
+    case SHELF_NO_GLASS:
+        if(!ridge_explained){
+            ridge_explained=1;
+            dialogue(FIELD_MAX,"IT'S TOO BLURRY.","I NEED A TELESCOPE.");
+        }
+        break;
     case SCOPE_VIEW:
         journey_ready=0;
         if(holly_scope(shelf_view(vecna_x)==3)){vecna_progress|=J_SIGHT;checkpoint(JOURNEY_FEATURE);}
@@ -266,7 +266,7 @@ static void descend(void){
     bottom();
 }
 uint8_t vecna_play(uint8_t resume) BANKED {
-    chapter_state=12;silence();journey_beat=journey_wait=0;
+    chapter_state=12;silence();journey_beat=journey_wait=ridge_explained=0;
     const SaveGame *s=saves+active_slot;
     uint8_t room=resume?s->vecna_room:JOURNEY_SHELTER, port=resume?s->vecna_stop:JOURNEY_LEFT;
     vecna_progress=resume?s->vecna_progress:0;

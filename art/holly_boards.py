@@ -92,7 +92,11 @@ d.rectangle((34,1,126,12),fill=1,outline=0)
 centered(d,"HENRY'S CLOCK",4,3)
 d.rectangle((4,18,155,64),fill=2,outline=0)
 for x in (61,97): d.line((x,18,x,64),fill=1)
-lettering(d,"TRIES",17,20,0);lettering(d,"EXACT",66,20,0);lettering(d,"ELSEWHERE",100,20,0)
+lettering(d,"TRIES",17,23,0)
+lettering(d,"IN",75,19,0)
+lettering(d,"PLACE",65,27,0)
+lettering(d,"OUT OF",110,19,0)
+lettering(d,"PLACE",112,27,0)
 for idx,(seq,n) in enumerate([((0,1,2),3),((1,2,3),2)]):
     y=31+idx*16
     for j,s in enumerate(seq):symbol(d,8+j*17,y,s,0)
