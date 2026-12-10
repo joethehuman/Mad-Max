@@ -1,7 +1,9 @@
 #ifndef MAD_MAX_MIND_PLATES_H
 #define MAD_MAX_MIND_PLATES_H
 #include "game.h"
-/* These routines execute in the plate's own ROM bank, with the LCD blank. */
+#include <string.h>
+extern uint16_t maze_room_colors[28];
+/* These routines execute in the plate's own ROM bank, under the dark transition palette. */
 typedef struct {
     const uint8_t *patterns,*map,*attrs;
     const uint16_t *palette;
@@ -21,6 +23,6 @@ static inline void load_maze_plate(const MazePlate *p){
     VBK_REG=1;set_bkg_tiles(0,0,p->cols,16,p->attrs);
     VBK_REG=0;set_bkg_tiles(0,0,p->cols,16,p->map);
     VBK_REG=1;fill_bkg_rect(0,16,32,2,8);VBK_REG=0;fill_bkg_rect(0,16,32,2,208);
-    set_bkg_palette(0,7,p->palette);
+    memcpy(maze_room_colors,p->palette,sizeof(maze_room_colors));
 }
 #endif

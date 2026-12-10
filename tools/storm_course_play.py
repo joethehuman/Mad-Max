@@ -26,13 +26,14 @@ def boot(run,track,easy=False):
     run.title()
     run.step(4,'select','start');run.step(6)
     run.page(8,0)
-    if easy:run.press("right")
+    run.press("up");run.press("left" if easy else "right");run.press("down")
     for _ in range(track-1):run.press('down')
     run.press('a')
     for _ in range(350):
         if run.byte('run_state')==CHASING and run.byte('chapter_state') in (10,13):
             run.step(2);return
-        run.step(1)
+        if run.byte('story_holding'):run.press('a')
+        else:run.step(1)
     raise AssertionError(('chapter did not start',track))
 
 def drive(run,final,*,capture=None,alternate=False,stop_on=None):
@@ -162,6 +163,7 @@ def check_mechanics(run,track,out):
         if run.byte('run_state')==RETRY:break
         run.step(1)
     assert run.byte('run_fail')==2
+    run.step(140);assert run.byte("run_state")==RETRY;run.press("a")
     for _ in range(140):
         run.step(1)
         if run.byte('run_state')==CHASING:break
@@ -192,13 +194,14 @@ def check_mechanics(run,track,out):
                       'crumble_updates':fuse}),flush=True)
 
 def easy_retry(run,track):
-    stop=28 if track==6 else 24
+    stop=23 if track==6 else 21
     main,_=get_rocks(track==6)
     drive(run,track==6,stop_on=stop)
     for _ in range(270):
         run.step(1)
         if run.byte('run_state')==RETRY:break
     assert run.byte('run_state')==RETRY
+    run.step(140);assert run.byte("run_state")==RETRY;run.press("a")
     for _ in range(140):
         run.step(1)
         if run.byte('run_state')==CHASING:break
@@ -223,13 +226,14 @@ def run_checks(rom,out,tracks,alternate=False,mechanics=False,easy=False):
                         if r.byte('run_state')==RETRY:break
                         r.step(1,*keys)
                     assert (r.byte('run_state'),r.byte('run_fail'))==(RETRY,reason)
+                    r.step(125);assert r.byte("run_state")==RETRY;r.press("a")
                     for _ in range(120):
                         r.step(1)
                         if r.byte('run_state')==CHASING:break
                     assert r.word('run_x')==32 and r.byte('run_support')==0
                 result=drive(r,track==6,capture=out,alternate=alternate)
                 for _ in range(320):
-                    r.step(1,'right')
+                    r.step(1,*(['a'] if _%30==12 else ['right']))
                     if out and _==25:r.g.screen.image.save(out/f'{track}-inside-light.png')
                     if r.byte('run_state')==STORY:break
                 assert r.byte('run_state')==STORY

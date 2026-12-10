@@ -65,9 +65,9 @@ def vines(patterns,maps,master,cels,tile,data):
     ids={pattern:i for i,pattern in enumerate(patterns)}
     cells=[]
     for phase,map_index in enumerate((0,1,2)):
-        for num in range(110):
+        for num in range(130):
             vertical=num<90
-            x,y=(LANES[num//15]//8,num%15) if vertical else (num-90,11)
+            x,y=(LANES[num//15]//8,num%15) if vertical else ((num-90)%20,11+(num-90)//20)
             ident,attr=maps[map_index][18*x+y]
             bg=patterns[ident+(128 if attr&8 else 0)]
             # One branching and one shallow turn per sixteen pixels.
@@ -77,11 +77,12 @@ def vines(patterns,maps,master,cels,tile,data):
             covers_max=False
             for j in range(8):
                 lo,hi=bg[2*j:2*j+2]
+                source_y=24+j if vertical else 8*y+j-67
                 for k in range(8):
                     pixels.append(((lo>>(7-k))&1)+2*((hi>>(7-k))&1))
                     protected=phase<2 and (x*8+k-108,y*8+j-52) in master
                     covers_max |= protected
-                    bark.append(0 if protected else cel[(24+j)*32+12+k])
+                    bark.append(cel[source_y*32+12+k] if not protected and 0<=source_y<32 else 0)
             palette=attr&7
             # Any uncovered pixel will duplicate its source color exactly.
             # The outline uses the existing wall shadow, exactly as in the

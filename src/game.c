@@ -38,7 +38,21 @@ static uint8_t palette_stage,last_tip=255;
 static volatile uint8_t cam_latch,pending;
 uint8_t font_id(char c){const char *p=glyphs;while(*p && *p!=c)++p;return *p?208+(uint8_t)(p-glyphs):208;}
 void line(uint8_t y,const char *s){
-    uint8_t row[20];for(uint8_t i=0;i<20;i++)row[i]=*s?font_id(*s++):208;
+    uint8_t row[20], attrs[20];
+    for(uint8_t i=0;i<20;i++){
+        char c=*s ? *s++ : ' ';
+        attrs[i]=15;
+        switch(c){
+        case 'a': row[i]=239;break; case 'b': row[i]=240;break;
+        case 's': row[i]=241;break; case 't': row[i]=242;break;
+        case 'r': attrs[i]|=S_FLIPX; /* fall through */
+        case 'l': row[i]=243;break;
+        case 'd': attrs[i]|=S_FLIPY; /* fall through */
+        case 'u': row[i]=244;break;
+        default: row[i]=font_id(c);break;
+        }
+    }
+    VBK_REG=1;set_win_tiles(0,y,20,1,attrs);
     VBK_REG=0;set_win_tiles(0,y,20,1,row);
 }
 void font_load(void){
@@ -355,7 +369,7 @@ static uint8_t ride_palette(void){
     return world_x>>7;
 }
 static uint16_t checkpoint_x(uint8_t cleared){
-    return cleared==24?4025:cleared==11?2010:34;
+    return cleared?marks[cleared-1].x+marks[cleared-1].width+16:34;
 }
 static void begin_ride(void){
     DISPLAY_OFF;blanks();flags();SPRITES_8x8;
@@ -380,8 +394,6 @@ static void begin_ride(void){
 static void crash(uint8_t reason){
     chapter_state=CRASH;timer=0;speed=z=air=jump_buffer=0;height=lift=0;
     grit(0x64,0xa2);tip(reason);
-    line(2,ride_anchor==24?"RETRY AT THE BRIDGE":ride_anchor==11?"RETRY AT THE HAWK":"RETRY AT SCHOOL");
-    move_win(7,120);
 }
 static void ride(uint8_t j,uint8_t hit){
     if(hit&J_START){chapter_state=PAUSED;tip(12);silence();return;}
@@ -437,7 +449,7 @@ static void ride(uint8_t j,uint8_t hit){
             if(air && !granted && (j&J_RIGHT) && !(j&J_LEFT) &&
                (m->kind==ROUGH || m->kind==RUBBLE || m->kind==CONES || m->kind==GAP))jump_clear=1;
             ++mark;granted=0;
-            if(course_assist && (mark==11 || mark==24)){ride_anchor=mark;save_ride(mark);}
+            if(ride_checkpoint(course_assist,mark)){ride_anchor=mark;save_ride(mark);}
         }
     }
     if(world_x>=FINISH){save_ride_clear();chapter_state=TRANCE;timer=0;silence();tip(15);return;}
@@ -496,15 +508,20 @@ void main(void){
         }
         if(chapter_state==RIDE){ride(j,hit);if(chapter_state==PAUSED){vsync();continue;}}
         else if(chapter_state==CRASH){
-            ++timer;
-            if((timer>=6 && hit&J_A)||timer>=42){
+            if(timer<7)++timer;
+            if(hit&J_B){chapter_state=TITLE;menu_page=MAIN_MENU;continue;}
+            if(hit&J_A){
                 begin_ride();continue;
             }
         }else if(chapter_state==TRANCE){
+            if(timer==1 || timer==39){
+                if(!(hit&J_A)){draw_max(pose(j),world_x-camera,pavement()-z,(uint8_t)camera);continue;}
+                HIDE_WIN;
+                if(timer==1){chime(2);timer=37;}
+                else{chime(1);timer=76;}
+            }
             if(timer==38)tip(20);
             if(timer==0)chime(3);
-            if(timer==34)chime(2);
-            if(timer==68)chime(1);
             if(++timer==101){
                 vsync();chapter_state=FILM;
                 if (story_play(STORY_CEMETERY, 0, 0)) {

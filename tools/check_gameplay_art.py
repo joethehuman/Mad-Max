@@ -199,20 +199,23 @@ def school():
             for i, (from_id, attr, to_id, new_attr) in enumerate(
                 d["pig_vine_cells"].reshape(-1, 4)
             ):
-                phase, num = divmod(i, 110)
+                phase, num = divmod(i, 130)
                 if num < 90:
                     x = 2 + (num // 15) * 3
                     y = num % 15
                     cel = 15 if y & 1 else 7
                 else:
-                    x = num - 90
-                    y = 11
+                    x = (num - 90) % 20
+                    y = 11 + (num - 90) // 20
                     cel = 14 if x & 1 else 8
                 orig = pal.reshape(-1, 4)[attr & 7][raw[int(from_id) + (128 if attr & 8 else 0)]]
                 new = active.reshape(-1, 4)[new_attr & 7][
                     raw[int(to_id) + (128 if new_attr & 8 else 0)]
                 ]
                 alpha = np.asarray(shafts)[24:32, cel * 32 + 12 : cel * 32 + 20, 3]
+                if num>=90:
+                    strip=np.pad(np.asarray(shafts)[:,cel*32+12:cel*32+20,3],((0,8),(0,0)))
+                    alpha=strip[y*8-67:y*8-59]
                 keep = alpha == 0
                 if phase < 2:
                     for xx, yy in actor:

@@ -9,17 +9,26 @@ from course_puzzles import move, old_tape, resume, wait
 def maze(run,capture=lambda name:None,detours=False,cold=None):
     wait(run,lambda:run.byte('chapter_state')==9)
     run.step(50)
-    def walk(x):move(run,'mind_x',x,wide=True)
+    def walk(x):
+        if run.byte('mind_room')==14 and not run.word('mind_flags')&2 and max(run.word('mind_x'),x)>=98:
+            if run.word('mind_x')<98:move(run,'mind_x',98,wide=True)
+            wait(run,lambda:run.word('mind_flags')&2);run.step(5);run.press('a')
+        elif run.byte('mind_room')==14:
+            run.press('a')
+        move(run,'mind_x',x,wide=True)
     def take(x,target,key='up'):
         source=run.byte('mind_room')
-        walk(x);run.press(key)
+        walk(x);run.press(key);wait(run,lambda:run.byte('mind_room')==target)
         assert run.byte('mind_room')==target,(source,x,key,target,run.byte('mind_room'))
         run.step(8)
     def blocked(x):
         room=run.byte('mind_room')
         walk(x);run.press('up');assert run.byte('mind_room')==room
         run.step(8);run.press('a')
-    walk(48);capture('cemetery-thought');run.step(95);take(224,1)
+    walk(48);capture('cemetery-thought')
+    run.step(150);run.press('b');run.step(15,'right')
+    assert run.word('mind_x')==48 and run.g.memory[0xff40]&0x20
+    run.press('a');take(224,1)
     capture('creel-foyer')
     if detours:
         take(18,0);take(224,1)
@@ -58,6 +67,7 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
     wait(run,lambda:run.byte('mind_room')==10,('right',))
     wait(run,lambda:run.byte('story_active')==2 and run.word('story_elapsed')>=40)
     capture('snow-ball-film')
+    wait(run,lambda:run.byte('story_holding')==1);run.step(120);run.press('a')
     wait(run,lambda:run.byte('story_active')==2 and run.word('story_next')==0,limit=750)
     run.step(2)
     capture('snow-ball-pinned')

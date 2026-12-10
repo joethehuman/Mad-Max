@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+import json
 import re
 import subprocess
 import sys
@@ -20,6 +21,36 @@ BUILD = ROOT / "build/films"
 SDK = Path.home() / "Library/Application Support/modretro-chromatic/toolchain/.local/gbdk/bin"
 
 
+def caption_cels(name):
+    directory = ROOT / "art/films"
+    if name in ("chapter-02", "chapter-05"):
+        folder = "02-dance-floor" if name == "chapter-02" else "05-tape"
+        rows = json.loads((directory / folder / "timings.json").read_text())["frames"]
+        return {i: row["caption"] for i, row in enumerate(rows) if row["caption"]}
+    if name in ("chapter-03", "school-arrival"):
+        folder = "release" if name == "chapter-03" else "arrival"
+        timeline = json.loads((directory / "03-school" / folder / "timeline.json").read_text())
+        return {i: text for a, b, text in timeline["captions_inclusive"] for i in range(a, b+1)}
+    return {}
+
+
+def mark_dialogue(image, name):
+    # Place the native button in the free bottom-right margin of the caption.
+    color=image.getpixel((80,140))
+    if name=="chapter-02":
+        left,top=143,127
+    else:
+        # The source caption has a flat lower border at y=140.
+        left=80
+        while left<150 and image.getpixel((left,140))==color:left+=1
+        top=131
+        image.paste(color,(left,129,min(160,left+10),141))
+    rows = (0x3c,0x7e,0xe7,0xdb,0xc3,0xdb,0x5a,0x3c)
+    for y, row in enumerate(rows):
+        for x in range(8):
+            image.putpixel((left+x,top+y), (252,229,186) if row & (128>>x) else color)
+
+
 def compile_film(name):
     source = ROOT / "art/films" / f"{name}.gif"
     if not source.is_file():
@@ -28,6 +59,9 @@ def compile_film(name):
     source_bytes = source.read_bytes()
     digest = sha256(source_bytes + b"native-hicolor-type3-L2-R2-nodedupe-v1"
                     + Path(__file__).with_name("encode.py").read_bytes() + converter.read_bytes()).hexdigest()
+    captions=caption_cels(name)
+    if captions:
+        digest=sha256((digest+repr(captions)+"button-v2").encode()).hexdigest()
     target = BUILD / f"{name}-{digest[:16]}.npz"
     if not target.exists():
         with TemporaryDirectory(dir=BUILD) as tmp:
@@ -39,7 +73,9 @@ def compile_film(name):
                     if cel.size != (160, 144) or cel.info.get("duration", 0) <= 0:
                         raise ValueError(f"Invalid cel {index} in {source}")
                     prefix = work / str(index)
-                    cel.convert("RGB").save(prefix.with_suffix(".png"))
+                    picture=cel.convert("RGB")
+                    if index in captions: mark_dialogue(picture,name)
+                    picture.save(prefix.with_suffix(".png"))
                     times.append(cel.info["duration"])
                     prefixes.append(prefix)
             period = 70224 * 1000
@@ -110,12 +146,16 @@ def main():
             banks.append(bank)
         if banks[-1] >= len(rom) // BANK_SIZE:
             rom.extend(b"\xff" * (512 * BANK_SIZE - len(rom)))
+        captions=caption_cels(name)
         for i, (bank, payload) in enumerate(zip(banks, payloads)):
             base = bank * BANK_SIZE
             if len(set(rom[base:base + BANK_SIZE])) != 1:
                 raise ValueError(f"Refusing to overwrite nonblank ROM bank {bank}")
             successor = banks[i + 1] if i + 1 < len(banks) else 0
-            block = payload + bytes([ticks[i]]) + successor.to_bytes(2, "little") + bytes([fades[i]])
+            caption_state=0
+            if i in captions:
+                caption_state=1 if captions.get(i+1)==captions[i] else 2
+            block = payload + bytes([ticks[i]]) + successor.to_bytes(2, "little") + bytes([fades[i],caption_state])
             rom[base:base + len(block)] = block
         rom[catalog + index * 2:catalog + index * 2 + 2] = banks[0].to_bytes(2, "little")
         rom[lengths + index * 2:lengths + index * 2 + 2] = sum(ticks).to_bytes(2, "little")

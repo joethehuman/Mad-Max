@@ -417,11 +417,11 @@ static void punch(void) {
         }
     }
     pig_vine_tip=tip;
-    /* The fist occupies y=90..95 and the stalk crosses y=92..94.
+    /* The stalk spans y=90..97. The grounded crouch begins at y=98.
        On descent, the tucked shoe must meet the stalk before a hit registers. */
     uint8_t left=pig_boss_left?pig_vine_tip:pig_boss_x;
     uint8_t right=pig_boss_left?pig_boss_x:pig_vine_tip;
-    if(!punch_connected && !pig_invincible && !pig_crouch && shoe_y()>=94 &&
+    if(!punch_connected && !pig_invincible && !pig_crouch && shoe_y()>=90 &&
        pig_x+4>=left && pig_x-4<=right){
         damage(PUNCH_HIT,!pig_boss_left);
         wall_push=direction;punch_connected=1;
@@ -487,7 +487,7 @@ static void boss_tick(void) {
 }
 
 static void safe_marker(void) {
-    if(!course_assist || pig_room==BALLROOM)return;
+    if(!course_assist || pig_room==BALLROOM || (course_assist==MODE_MEDIUM && pig_room!=CLASSROOM))return;
     assist_room=pig_room;
     PigCheckpoint p;
     memset(&p,0,sizeof(p));
@@ -537,23 +537,24 @@ void piggy_release_recap(void) BANKED {
             strcpy(pig_lines[0],release_line());pig_dirty=1;
         }
         pig_draw();
+        if(!tick){field_wait();last=joypad();}
     }
     pig_outro=0;
 }
 
 static const char *caption(void) {
-    if(paused)return "START  RESUME";
-    if(failure)return assist_room?"A  RETRY THIS WING":"A  RETRY FROM HALL";
+    if(paused)return "s  RESUME";
+    if(failure)return "ELEVEN FELL";
     if(pig_intro)return "MAX?";
     if(pig_outro)return release_line();
     if(message_time){
         if(pig_cause==WAFFLE_HEAL)return "EGGO!";
         if(pig_cause==BAR_CLEAR)return "FIRE DOOR OPEN";
     }
-    if(pig_room==BALLROOM && pig_boss_action==BOSS_OPEN)return "B  PUSH VECNA";
+    if(pig_room==BALLROOM && pig_boss_action==BOSS_OPEN)return "b  PUSH VECNA";
     if(pig_x==walk_limit && pig_encounter_live)return "CLEAR THE HALL";
 
-    if(pig_room==HALL && room_frames<90 && pig_x<144)return "A JUMP   B PUSH";
+    if(pig_room==HALL && room_frames<90 && pig_x<144)return "a JUMP    b PUSH";
     return "";
 }
 
@@ -562,7 +563,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
     assist_room=HALL;
     if(entry==PIG_CONTINUE && course_assist && !dev_mode && saves[active_slot].cleared==2){
         uint8_t anchor=pig_checkpoints[active_slot].anchor;
-        if(anchor>=PIG_WEST_START || (saves[active_slot].flags&PIG_GYM_SAVE))start=DIRECT;
+        if(anchor>=PIG_WEST_START || (saves[active_slot].flags&PIG_GYM_SAVE))start=course_assist==MODE_MEDIUM?CLASSROOM:DIRECT;
         else if(anchor>=PIG_CLASS_START)start=CLASSROOM;
         assist_room=start;
     }
@@ -580,7 +581,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
         uint8_t j=joypad(), e=j&~last;
         last=j;
         if(pig_intro){
-            if(++room_frames>115 || (room_frames>24 && e&(J_A|J_START))){pig_intro=0;room_frames=0;}
+            if(e&J_A){pig_intro=0;room_frames=0;}
             ++pig_beat;
         }else if(pig_outro){
             if (story_play(STORY_RELEASE, 0, 0)) { silence(); return 1; }
@@ -591,10 +592,10 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             }else{
                 pig_left=0;pig_pose=ELEVEN_STAND;
             }
-            if(!--pig_boss_ticks){silence();return 1;}
+            if(pig_boss_ticks!=RELEASE_END-RELEASE_RUN+1 || (e&J_A)){if(!--pig_boss_ticks){silence();return 1;}}
         }else if(failure){
             if(e&J_A){pig_health=FULL_HEALTH;enter(course_assist?assist_room:HALL);continue;}
-            if(e&J_START)return 0;
+            if(e&J_B)return 0;
         }else if(paused){
             if(e&J_B)return 0;
             if(e&J_START)paused=0;
@@ -628,7 +629,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
         }
         uint8_t role=paused?FIELD_PAUSE:failure?FIELD_RETRY:pig_intro||pig_outro?FIELD_ELEVEN:FIELD_ACTION;
         if(role!=pig_role){pig_role=role;pig_dirty=1;}
-        const char *labels[]={caption(),paused?"B  RETURN TO TITLE":failure?"START  TO TITLE":""};
+        const char *labels[]={caption(),paused?"b  RETURN TO TITLE":failure?"a CONTINUE    b QUIT":""};
         for(uint8_t i=0;i<2;++i){
             if(captions[i]==labels[i])continue;
             captions[i]=labels[i];strcpy(pig_lines[i],labels[i]);pig_dirty=1;

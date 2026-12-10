@@ -13,10 +13,16 @@ extern SaveGame saves[SAVE_SLOTS+1];
 extern uint8_t pending_tracks[SAVE_SLOTS+1];
 void save_seen(uint8_t track) BANKED;
 uint8_t campaign_play_from(uint8_t track) BANKED;
+enum { MODE_HARD, MODE_EASY, MODE_MEDIUM };
+/* Mode values 0 and 1 are also the original on-cartridge assist flag. */
+static inline uint8_t ride_checkpoint(uint8_t mode,uint8_t mark){
+    if(mode==MODE_MEDIUM)return mark==24;
+    return mode==MODE_EASY && (mark==9 || mark==20 || mark==30 || mark==42);
+}
 extern uint8_t course_assist;
 uint8_t course_get_anchor(uint8_t track) BANKED;
 void course_save_anchor(uint8_t track,uint8_t anchor) BANKED;
-void course_set_assist(uint8_t easy) BANKED;
+void course_set_assist(uint8_t mode) BANKED;
 void course_select_assist(uint8_t slot) BANKED;
 extern uint8_t active_slot, dev_mode, campaign_resume;
 extern volatile uint8_t campaign_track;
@@ -42,7 +48,7 @@ void save_first_run_clear(void) BANKED;
 uint8_t save_track_clear(uint8_t track) BANKED;
 void save_mind(uint8_t room, uint16_t x, uint8_t y) BANKED;
 
-enum { DEDICATION, MAIN_MENU, NEW_SLOT, CONTINUE_SLOT, SLOT_MENU, TRACK_LIST, BUILD_END, ERASE_SLOT, DEV_TRACKS, TRACK_PREVIEW };
+enum { DEDICATION, MAIN_MENU, NEW_SLOT, CONTINUE_SLOT, TRACK_LIST=5, ERASE_SLOT=7, DEV_TRACKS, TRACK_PREVIEW };
 void opening_dedication(void) BANKED;
 uint8_t opening_menu(uint8_t first_page) BANKED;
 void opening_background(const Shot *shot, const uint16_t *colors);

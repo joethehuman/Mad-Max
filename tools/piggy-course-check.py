@@ -80,13 +80,17 @@ class Run:
     def boot(self,easy=False,room=0,cold=False):
         self.step([],300);assert self.mem('opening_page')==1
         for _ in range(2):self.tap('a')
-        assert self.mem('opening_page')==4
-        if easy and not cold:self.tap('right')
+        assert self.mem('opening_page')==5
+        if easy and not cold:
+            for _ in range(4):self.tap('down')
+            self.tap('right')
+            for _ in range(4):self.tap('up')
         if easy:assert self.mem('course_assist')==1
         self.tap('a')
         for _ in range(550):
             if self.mem('campaign_track')==3 and self.mem('chapter_state')==10 and not self.val('intro'):break
-            self.step()
+            if self.mem('story_holding'):self.tap('a')
+            else:self.step()
         assert self.val('room')==room and self.val('health')==9 and not self.val('intro')
 
     def snapshot(self):
@@ -235,7 +239,8 @@ class Run:
                 assert self.mem('pending_tracks')==3
                 for _ in range(800):
                     if self.mem('campaign_track')==4:break
-                    self.step()
+                    if self.mem('story_holding'):self.tap('a')
+                    else:self.step()
                 assert self.mem('campaign_track')==4
                 print('PASS','crouch and counter' if crouch else 'combat',f'{active} emulator fields ({active/59.7275:.1f} s), ten encounters, health history {history}, rescue saved then Track 4',flush=True)
                 return entrances
@@ -466,6 +471,8 @@ class Run:
                     if self.val('health') < health and hit_x is None:
                         hit_x, hit_y = x, y
                         self.snap(f'vecna-hit-{attack}-{response}')
+                    if action==PUNCH and response=='duck' and self.val('vine_tip') in (0,159):
+                        self.snap('vecna-duck-clearance')
                     if action == attack:
                         if attack == BOLT:
                             near = abs(x - self.signed_word('sweep_x')) <= 7
@@ -568,7 +575,11 @@ class Run:
                 assert self.gb.memory[0x9c11:0x9c14]==expected
         assert self.val('boss_hp')==9 and len(losses)>=7
         assert self.val('health')==0,(hp,self.val('boss_action'),self.word('x'))
-        self.tap('a')
+        defeat=self.snapshot()
+        self.step([],180);assert not self.val('health')
+        self.snap('eleven-defeated');self.tap('b');self.step([],40)
+        assert self.mem('opening_page')==1 and self.mem('chapter_state')==0
+        self.restore(defeat);self.tap('a')
         assert self.val('room')==(2 if easy else 0) and self.val('health')==9 and not self.val('intro')
         assert self.word('waffle_x') == WAFFLES[self.val('room')]
         print('PASS ballroom defeat, A restores three hearts at',('gym corridor' if easy else 'first hall'))

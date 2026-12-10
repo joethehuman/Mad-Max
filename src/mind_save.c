@@ -15,15 +15,21 @@ uint8_t pending_tracks[SAVE_SLOTS+1];
 uint8_t dev_mode, campaign_resume, course_assist;
 static uint8_t saved_assist[SAVE_SLOTS],storm_anchor[SAVE_SLOTS][2];
 static void commit(uint8_t slot);
-void course_set_assist(uint8_t easy) BANKED {
-    course_assist=!!easy;
-    if(dev_mode || active_slot>=SAVE_SLOTS || !saves[active_slot].occupied || saved_assist[active_slot]==course_assist)return;
-    saved_assist[active_slot]=course_assist;
-    if(!course_assist){
-        saves[active_slot].ride_mark=0;
-        memset(&pig_checkpoints[active_slot],0,sizeof(PigCheckpoint));
-        memset(storm_anchor[active_slot],0,2);
+void course_set_assist(uint8_t mode) BANKED {
+    course_assist=mode;
+    if(dev_mode || active_slot>=SAVE_SLOTS || !saves[active_slot].occupied || saved_assist[active_slot]==mode)return;
+    SaveGame *s=&saves[active_slot];
+    uint8_t old=saved_assist[active_slot];saved_assist[active_slot]=mode;
+    for(uint8_t i=0;i<2;++i){
+        uint8_t reached=storm_anchor[active_slot][i];
+        storm_anchor[active_slot][i]=mode==MODE_HARD?0:old==MODE_MEDIUM && reached?2:old==MODE_EASY && reached>=3?1:0;
     }
+    if(mode==MODE_HARD){
+        s->ride_mark=0;s->flags&=~(PIG_GYM_SAVE|PIG_SHORTCUT_SAVE);
+        memset(&pig_checkpoints[active_slot],0,sizeof(PigCheckpoint));
+    }else if(mode==MODE_MEDIUM){
+        s->ride_mark=s->ride_mark>=24?24:0;
+    }else if(old==MODE_MEDIUM && s->ride_mark){s->ride_mark=20;}
     commit(active_slot);
 }
 void course_select_assist(uint8_t slot) BANKED { course_assist=slot<SAVE_SLOTS?saved_assist[slot]:0; }
@@ -60,7 +66,7 @@ static uint8_t record_end(const uint8_t *p) {
     case 6: case 7: return RECORD_CRC;
     case 8: return DOOR_CRC;
     case 9: return SCENE_CRC;
-    case 10: case 11: return NEW_CRC;
+    case 10: case 11: case 12: return NEW_CRC;
     }
     return 0;
 }
@@ -90,8 +96,11 @@ static uint8_t valid(const uint8_t *p, uint8_t slot, uint8_t legacy) {
             (door[5]&0xf0) || (door[6]&0xe0)) return 0;
     }
     if (p[2] >= 10) {
-        if (p[ANCHOR_OFFSET] > 2 || p[ANCHOR_OFFSET+1] > 2 || p[MODE_OFFSET] > 1 ||
-            (p[13] && (!p[MODE_OFFSET] || (p[13] != 11 && p[13] != 24))) || p[18] > 1) return 0;
+        uint8_t mode=p[MODE_OFFSET],mark=p[13];
+        uint8_t limit=p[2]<12?2:mode==MODE_EASY?4:mode==MODE_MEDIUM?1:0;
+        if(mode>(p[2]<12?1:MODE_MEDIUM) || p[ANCHOR_OFFSET]>limit || p[ANCHOR_OFFSET+1]>limit || p[18]>1)return 0;
+        if(mark && (!mode || (p[2]<12 ? mark!=11 && mark!=24 :
+           !ride_checkpoint(mode,mark))))return 0;
         if (p[2] == 10) {  /* Last mirror board 7, last mine room 7, three footing positions. */
             return p[5] <= 7 && word(p+6) < 160 && p[15] < 8 && p[16] < 16 && p[17] <= 2;
         }
@@ -111,8 +120,8 @@ static uint8_t valid(const uint8_t *p, uint8_t slot, uint8_t legacy) {
 
 static uint8_t read_pair(uint8_t slot, uint8_t journal) {
     uint8_t legacy=journal==2;
-    /* v10 and v11 alternate in the same 64-byte pair. A power cut during
-       the first v11 write must leave the previous v10 copy recoverable. */
+    /* Modern versions alternate in the same 64-byte pair. A power cut during
+       migration must leave the last valid older record recoverable. */
     const uint8_t *base = (const uint8_t *)(journal==10 ? 0xa100u + slot*128u : legacy ? 0xa000u : 0xa040u + slot * 64u);
     uint8_t records[2][RECORD_SIZE];
     ENABLE_RAM; SWITCH_RAM(0);
@@ -144,6 +153,10 @@ static uint8_t read_pair(uint8_t slot, uint8_t journal) {
         memcpy(&pig_checkpoints[slot],p+RECORD_CRC,sizeof(PigCheckpoint));
         saved_assist[slot]=p[MODE_OFFSET];
         memcpy(storm_anchor[slot],p+ANCHOR_OFFSET,2);
+        if(p[2]<12 && saved_assist[slot]){
+            s->ride_mark=s->ride_mark==24?20:s->ride_mark==11?9:0;
+            for(uint8_t i=0;i<2;++i)if(storm_anchor[slot][i]==2)storm_anchor[slot][i]=3;
+        }
     } else {
         s->ride_mark=0;
     }
@@ -168,7 +181,7 @@ static void commit(uint8_t slot) {
     if (slot >= SAVE_SLOTS || dev_mode) return;
     const SaveGame *s = &saves[slot];
     uint8_t p[RECORD_SIZE];
-    p[0] = 'M'; p[1] = 'X'; p[2] = 11; put(p+3, ++sequence[slot]);
+    p[0] = 'M'; p[1] = 'X'; p[2] = 12; put(p+3, ++sequence[slot]);
     p[5] = s->room; put(p+6, s->x); put(p+8, s->flags); p[10] = s->y;
     p[11] = slot; p[12] = s->cleared; p[13] = s->ride_mark; p[14] = s->occupied;
     p[15] = s->vecna_room; p[16] = s->vecna_progress; p[17] = s->vecna_stop; p[18] = s->first_run_clear;
@@ -195,7 +208,7 @@ uint8_t course_get_anchor(uint8_t track) BANKED {
 void course_save_anchor(uint8_t track,uint8_t anchor) BANKED {
     if(!course_assist || dev_mode || active_slot>=SAVE_SLOTS ||
        (track!=4 && track!=6) || saves[active_slot].cleared!=track-1 || pending_tracks[active_slot] ||
-       !anchor || anchor>2 || anchor<=storm_anchor[active_slot][track==6])return;
+       !anchor || anchor>(course_assist==MODE_EASY?4:1) || anchor<=storm_anchor[active_slot][track==6])return;
     storm_anchor[active_slot][track==6]=anchor;commit(active_slot);
 }
 uint8_t save_create(uint8_t slot) BANKED {
@@ -222,7 +235,7 @@ void save_erase(uint8_t slot) BANKED {
 
 void save_ride(uint8_t next_mark) BANKED {
     SaveGame *s = &saves[active_slot];
-    if (!course_assist || (next_mark!=11 && next_mark!=24) || s->cleared || next_mark <= s->ride_mark) return;
+    if (!ride_checkpoint(course_assist,next_mark) || s->cleared || next_mark <= s->ride_mark) return;
     s->ride_mark = next_mark;
     commit(active_slot);
 }

@@ -66,11 +66,11 @@ uint8_t road_height(uint16_t x) BANKED { return deck_height[x-4032]; }
 
 void road_caption(uint8_t index) BANKED {
     static const char *const trouble[]={"MISSED THE LIP","LANDED TOO SHORT","DUCK THE BIRD","JUMP THE OBSTACLE","WHEELS RATTLED"};
-    if(index==0)field_card(FIELD_ACTION,"RIGHT  PUSH  A OLLIE","DOWN TUCK LEFT BRAKE");
-    else if(index==12)field_card(FIELD_PAUSE,"START RESUME  B EXIT","A OLLIE / DOWN TUCK");
+    if(index==0)field_card(FIELD_ACTION,"r PUSH    a OLLIE","d TUCK    l BRAKE");
+    else if(index==12)field_card(FIELD_PAUSE,"s RESUME    b EXIT","a OLLIE   d TUCK");
     else if(index==15)field_card(FIELD_VOICE,"MAX?","");
     else if(index==20)field_card(FIELD_VECNA,"MAXINE.","");
-    else if(index>=21)field_card(FIELD_RETRY,trouble[index-21],"");
+    else if(index>=21)field_card(FIELD_RETRY,trouble[index-21],"a CONTINUE    b QUIT");
 }
 
 void road_end_captions(uint8_t mode) BANKED {
@@ -82,6 +82,6 @@ void road_end_captions(uint8_t mode) BANKED {
         for(uint8_t x=0;x<sizeof(row);x++)row[x]=font_id(captions[(mode?2:0)+y][x]);
         set_bkg_tiles(1,1+y,12,1,row);
     }
-    if(mode)field_card(FIELD_ACTION,mode==2?"A / B  RETURN TITLE":"A / B  TRACK LIST","START  ALSO RETURNS");
-    else field_card(FIELD_ACTION,"START  INTO THE MIND","B  TRACK LIST");
+    if(mode)field_card(FIELD_ACTION,mode==2?"a / b  RETURN TITLE":"a / b  TRACK LIST","s  ALSO RETURNS");
+    else field_card(FIELD_ACTION,"s  INTO THE MIND","b  TRACK LIST");
 }

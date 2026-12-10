@@ -49,7 +49,7 @@ def skate_home(step, byte, world_x, stop_at_mark=None, fast=False):
             step(6)
             return
         if state in (5, 6, 7):
-            step(1)
+            step(1,*(['a'] if state==5 and _%12==3 else []))
             continue
         assert state == 1, ('unexpected ride state', state, mark, world_x())
         step(1, *line.buttons(mark, world_x()))
@@ -138,13 +138,10 @@ class Run:
         if self.byte('opening_cursor') != slot:
             self.press('down')
         self.press('a')
-        self.page(SLOT, 0)
+        self.page(LIST)
 
     def track_list(self, slot):
         self.manage(slot)
-        self.press('down')
-        self.press('a')
-        self.page(LIST)
 
     def journal(self, slot):
         # A fresh emulator has the SRAM gate shut. Inspect battery bytes on disk

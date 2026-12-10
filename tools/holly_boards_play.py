@@ -42,7 +42,7 @@ def clock(run, capture=lambda label: None):
         run.press(key)
     run.press("a")
     capture("clock-telescope")
-    finish(run, 1)
+    run.step(90);run.press("a");finish(run, 1)
 
 
 def scope(run, aligned=True, capture=lambda label: None):
@@ -71,7 +71,7 @@ def scope(run, aligned=True, capture=lambda label: None):
     assert "WHITE ROCK" in caption(run, 2), caption(run, 2)
     capture("telescope-matched")
     run.step(38)
-    capture("telescope-cave")
+    run.press("a");run.step(30);capture("telescope-cave")
     finish(run, 2)
 
 
@@ -93,4 +93,4 @@ def rocks(run, capture=lambda label: None):
         run.press(key_for[key])
     assert caption(run, 1) == "A LADDER DROPS AWAY", caption(run, 1)
     capture("cave-uncovered")
-    finish(run, 3)
+    run.step(100);run.press("a");finish(run, 3)

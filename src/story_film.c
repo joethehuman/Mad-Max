@@ -14,7 +14,8 @@ void story_log_register(uint8_t reg, uint8_t value) NONBANKED {
     story_emit(reg); story_emit(value);
 }
 extern uint16_t story_bank, story_next;
-extern uint8_t story_ticks;
+extern uint8_t story_ticks, story_caption_state;
+uint8_t story_holding;
 void story_init(void) NONBANKED;
 void story_field(void) NONBANKED;
 void story_flip(void) NONBANKED;
@@ -45,7 +46,11 @@ uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED 
     const uint16_t length = story_lengths[scene];
     uint16_t score_start = tape_score_frame;
     uint8_t fade_wait = 0;
-    story_skip_mask = skip_keys;
+    uint8_t pending=(scene==STORY_SCHOOL || scene==STORY_TAPE)?2:
+                    (scene==STORY_RELEASE || scene==STORY_SNOW_BALL);
+    uint8_t acknowledged=0;
+    story_holding=0;
+    story_skip_mask = skip_keys | (pending ? J_A : 0);
     story_sound_enabled = scene != STORY_SCHOOL && scene != STORY_RELEASE;
     story_recording = 1;
     story_audio_overflow = 0;
@@ -80,12 +85,27 @@ uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED 
     for (;;) {
         story_field();
         ++story_elapsed;
-        if (skip_keys) {
+        if(pending){
+            if(story_caption_state && (story_keys & ~last & J_A))acknowledged=1;
+            last=story_keys;
+        }else if (skip_keys) {
             uint8_t keys = story_keys;
             if (story_elapsed > skip_after && ((keys & ~last) & skip_keys)) break;
             last = keys;
         }
         if (!--story_ticks) {
+            if(story_caption_state==2){
+                story_holding=1;
+                last=story_keys;
+                while(!acknowledged){
+                    story_field();
+                    uint8_t hit=story_keys & ~last;
+                    last=story_keys;
+                    if(hit & J_A)break;
+                }
+                acknowledged=0;story_holding=0;
+                if(pending)--pending;
+            }
             if (!story_next) break;
             story_flip();
         }

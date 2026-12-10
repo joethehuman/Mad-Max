@@ -6,8 +6,8 @@ A six-chapter *Stranger Things* fan game for Game Boy Color and ModRetro Chromat
 
 ## The cassette
 
-- **New Game** starts one of two independent tapes. Press Left or Right on the slot screen to choose **Normal** or **Easy**. Normal starts each action course at the beginning after defeat. Easy keeps two checkpoints per course. Both modes use the same obstacle placements and controls.
-- **Continue** opens a tape. Its Resume screen also lets you switch difficulty with Left or Right. Choosing Normal clears that tape’s Easy checkpoints. The house and school save room entrances. Holly’s journey saves the room and completed puzzle milestones. Older tapes keep their chapter unlocks and earned story scenes. The redesigned puzzle rooms start from a valid entrance on import. Replaying an earlier track keeps the tape’s furthest progress.
+- **New Game** starts one of two independent tapes. On the slot screen, move down to Difficulty. Left and Right change the checked setting. New tapes start on Medium. Easy places four checkpoints near the fifths of each run, Medium places one near halfway, and Hard starts you at the beginning. After defeat, press A to continue or B to quit.
+- **Continue** opens the selected tape’s six-track list. The header counts completed tracks. Select the current track to resume, or replay a completed track. Difficulty sits below the list and is saved per tape. Switching to Hard clears action checkpoints. House and school entrances and Holly’s puzzle progress still save separately. Press A to advance dialogue and thoughts.
 - **Track List:** all six titles are visible from the start. Chapter 1 is open on a blank tape. Each clear unlocks the next track. After Chapter 6, replay the whole tape in any order.
 - **Developer mode:** on the title, press **Start + Select** together (browser: **Enter + Shift**), then choose any track. This uses a temporary third slot held only in working memory. Checkpoints and clears cannot write either player's battery save.
 

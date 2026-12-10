@@ -19,12 +19,12 @@ typedef struct {
     const Rock *rocks,*shelves;
     const uint16_t *faces;
     uint8_t count,extras;
-    uint8_t sectors[5], checkpoints[2];
+    uint8_t sectors[5], checkpoints[5];
 } Course;
 static const Course first={first_steps,first_shelves,first_faces,COUNT(first_steps),COUNT(first_shelves),
-    {0,7,14,21,29},{13,24}};
+    {0,7,14,21,29},{6,14,21,29,17}};
 static const Course last={last_steps,last_shelves,last_faces,COUNT(last_steps),COUNT(last_shelves),
-    {0,8,16,25,34},{15,28}};
+    {0,8,16,25,34},{8,15,23,33,19}};
 static const Course *course;
 uint8_t finale;
 volatile uint8_t run_state,run_fail,run_support,run_step;
@@ -306,7 +306,7 @@ static void run_noise(uint8_t tone,uint8_t volume){
 }
 static void miss(uint8_t why){
     run_state=RETRY;run_fail=why;age=0;
-    field_card(FIELD_RETRY,why==FALL?"MISSED THE LEDGE":"CAUGHT BY THE STORM","A  TRY AGAIN");
+    field_card(FIELD_RETRY,why==FALL?"MISSED THE LEDGE":"CAUGHT BY THE STORM","a CONTINUE    b QUIT");
     silence();run_noise(0x67,0x94);
 }
 static void finish(void){
@@ -373,10 +373,12 @@ static void motion(uint8_t keys,uint8_t newly){
                 if(r->kind==THRESHOLD){finish();return;}
                 if(found<EXTRA){
                     run_step=found;
-                    if(course_assist && found>checkpoint &&
-                       (found==course->checkpoints[0] || found==course->checkpoints[1])){
-                        checkpoint=found;
-                        course_save_anchor(finale?FINAL_RUN_TRACK:FIRST_RUN_TRACK,1+(found==course->checkpoints[1]));
+                    uint8_t count=course_assist==MODE_EASY?4:course_assist==MODE_MEDIUM?1:0;
+                    for(uint8_t n=count;n;--n){
+                        uint8_t site=course->checkpoints[course_assist==MODE_MEDIUM?4:n-1];
+                        if(found>=site && site>checkpoint){
+                            checkpoint=site;course_save_anchor(finale?FINAL_RUN_TRACK:FIRST_RUN_TRACK,n);break;
+                        }
                     }
                 }
             }
@@ -409,7 +411,7 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
     checkpoint=0;
     if(course_assist && campaign_resume && !dev_mode && recap!=2){
         uint8_t n=course_get_anchor(finale?FINAL_RUN_TRACK:FIRST_RUN_TRACK);
-        if(n && n<=2)checkpoint=course->checkpoints[n-1];
+        if(n && n<=(course_assist==MODE_EASY?4:1))checkpoint=course->checkpoints[course_assist==MODE_MEDIUM?4:n-1];
     }
     restart(recap==2);
     uint8_t previous=joypad();
@@ -426,20 +428,22 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
         ++age;
         if(run_state==CHASING){
             if(newly&J_START){
-                run_state=RUN_PAUSE;silence();field_card(FIELD_PAUSE,"RIGHT RUN / A JUMP","START RESUME  B EXIT");vsync();continue;
+                run_state=RUN_PAUSE;silence();field_card(FIELD_PAUSE,"r RUN    a JUMP","s RESUME    b EXIT");vsync();continue;
             }
             motion(keys,newly);
         }else if(run_state==RETRY){
-            if(age>=30 || (age>=6 && (newly&J_A))){
+            if(newly&J_B){run_state=OUTSIDE;tape_music_end();return FIRST_RUN_EXIT;}
+            if(newly&J_A){
                 tape_music_begin();noise_hold=0;restart(0);previous=joypad();continue;
             }
         }else if(run_state==CLEAR){
             ++run_phase;
-            if(clear_walk<20 && ((keys&J_RIGHT) || age>26)){
+            if(clear_walk<20 && (clear_walk || (newly&J_A))){
+                HIDE_WIN;
                 ++clear_walk;++run_x;++stride;
                 if(clear_walk==20){age=0;field_card(FIELD_MAX,finale?"LUCAS?":"I MADE IT.","");}
             }
-            if(clear_walk==20 && (age>=72 || (age>28 && (newly&(J_A|J_START))))){
+            if(clear_walk==20 && age && (newly&J_A)){
                 run_state=STORY;if(!finale)tape_music_end();return FIRST_RUN_OPENING_REACHED;
             }
         }

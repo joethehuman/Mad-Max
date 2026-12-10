@@ -213,7 +213,7 @@ void snowball_film(uint8_t return_mode) BANKED {
             set_bkg_palette(0,8,snow_bg_pal+32u*light);
         }
         if (!tick) SHOW_SPRITES;
-        if (tick==VECNA_LINE) SHOW_WIN;
+        if (tick==VECNA_LINE){SHOW_WIN;field_wait();}
         snow_frame=light+1;
         film_audio(tick);
     }

@@ -177,10 +177,14 @@ static void vine_cell(uint8_t axis,uint8_t position,uint8_t active) {
     uint8_t row=horizontal?11:position;
     uint8_t index=horizontal?90+position:axis*15+position;
     uint8_t cell[2];
-    const uint8_t *p=pig_vine_cells+440u*last_variant+4u*index+(active?2:0);
+    const uint8_t *p=pig_vine_cells+520u*last_variant+4u*index+(active?2:0);
     read_bank(scene->room,cell,p,2);
     vine_accent[position]=active && (cell[1]&16);
     queue(col,row,cell[0],cell[1]&~16);
+    if(horizontal){
+        read_bank(scene->room,cell,p+80,2);
+        queue(col,row+1,cell[0],cell[1]&~16);
+    }
 }
 
 static uint8_t tip_y(void) {
@@ -406,7 +410,7 @@ static void ballroom_cast(void) {
     if(action==FALL_TELL || action==CEILING_FALL){
         motion(VINE_TIP,pig_drop_x,tip_y(),HAZARD_INK);
     }else if(action==WALL_PUNCH){
-        motion(WHIP_TIP,(int16_t)pig_vine_tip+(pig_boss_left?4:-3),96,HAZARD_INK|(prop&S_FLIPX));
+        motion(WHIP_TIP,(int16_t)pig_vine_tip+(pig_boss_left?4:-3),99,HAZARD_INK|(prop&S_FLIPX));
     }else if(action==SWEEP){
         motion(RUNNER,pig_sweep_x,120-((pig_beat>>2)&1),HAZARD_INK|(prop&S_FLIPX));
     }
@@ -430,7 +434,7 @@ static void ballroom_cast(void) {
        rose pigment across decorations whose original palette has no red. */
     for(uint8_t i=vine_first;i<vine_end;++i){
         if(!vine_accent[i])continue;
-        if(vine_axis==6)motion((i&1)?WHIP_BEND:WHIP,8*i+4,96,HAZARD_INK);
+        if(vine_axis==6)motion((i&1)?WHIP_BEND:WHIP,8*i+4,99,HAZARD_INK);
         else motion((i&1)?SHAFT_BEND:SHAFT,pig_drop_x,(i+1)*8,HAZARD_INK);
     }
     if(pig_phase_time && pig_guard_contact)

@@ -33,7 +33,10 @@ def journey(run, capture=lambda label:None):
 
     wait(run,lambda: run.byte('chapter_state')==12)
     settled(SHELTER);capture('holly-shelter')
-    at(50);tap('up');tap('a');tap('a')
+    at(50);tap('up');run.step(120);tap('b');tap('up')
+    assert progress()==0
+    run.step(60,'a');assert progress()==0  # One press cannot dismiss both pages.
+    tap('a')
     wait(run,lambda:progress()==1);run.step(48)
     at(130);door(WOODS);at(102);capture('forked-pine')
     cross(CREEK,'right');at(188);capture('creel-porch');door(HOUSE)
@@ -52,4 +55,6 @@ def journey(run, capture=lambda label:None):
     board_closed();assert progress()==15
     capture('open-shaft');tap('down')
     wait(run,lambda:room()==BOTTOM)
+    for _ in range(2):
+        wait(run,lambda:run.byte('story_holding'));run.press('a')
     wait(run,lambda:run.byte('campaign_track')==6,limit=1600)

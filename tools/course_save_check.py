@@ -4,14 +4,29 @@ from pathlib import Path
 import argparse
 import re
 import tempfile
-from openingplay import MAIN, NEW, SLOT, Run
+from openingplay import MAIN, NEW, LIST, Run
+from prepare import ROUTE
 from course_puzzles import old_tape, wait
 from storm_course_play import CHASING, drive
 
 def choose_continue(r,slot):
     r.page(MAIN,1);r.press('a')
     if r.byte('opening_cursor')!=slot:r.press('down')
-    r.press('a');r.page(SLOT,0)
+    r.press('a');r.page(LIST)
+
+def difficulty(r, key):
+    page=r.byte('opening_page')
+    original=r.byte('opening_cursor')
+    while r.byte('opening_cursor')!=(2 if page==NEW else 6):r.press('down')
+    r.press(key)
+    while r.byte('opening_cursor')!=original:r.press('up')
+
+def enter_storm(r,track):
+    for _ in range(1200):
+        if r.byte('campaign_track')==track and r.byte('run_state')==CHASING:return
+        if r.byte('story_holding'):r.press('a')
+        else:r.step(1)
+    raise AssertionError('storm entrance timed out')
 
 def storm_cold_start(rom,symbols,track,anchor):
     class CheckpointReached(Exception):
@@ -26,14 +41,14 @@ def storm_cold_start(rom,symbols,track,anchor):
     with tempfile.TemporaryDirectory() as folder:
         r=StormRun(folder,symbols,rom=rom,battery=old_tape(track-1))
         try:
-            r.title();choose_continue(r,0);r.press('right');r.press('a')
-            wait(r,lambda:r.byte('campaign_track')==track and r.byte('run_state')==CHASING)
+            r.title();choose_continue(r,0);difficulty(r,'right');r.press('a')
+            enter_storm(r,track)
             r.watch=True
             try:drive(r,track==6)
             except CheckpointReached:pass
             else:raise AssertionError(('missed checkpoint',track,anchor))
             r.step(16);r.restart();choose_continue(r,0);r.press('a')
-            wait(r,lambda:r.byte('campaign_track')==track and r.byte('run_state')==CHASING)
+            enter_storm(r,track)
             assert (r.byte('run_support'),r.byte('course_assist'))==(anchor,1)
             print('Easy cold Continue on track',track,'restored ledge',anchor)
         finally:r.g.stop(save=False)
@@ -65,10 +80,10 @@ def previous_review_journals(rom, symbols):
             assert_import(r,0,1); assert_import(r,1,4)
             choose_continue(r,0)
             assert r.byte('course_assist')==1
-            r.press('left')  # A legitimate tape write; only slot one's mode changed.
+            difficulty(r,'left')  # A legitimate tape write; only slot one's mode changed.
             mixed = r.restart()
             assert mixed[0x100:0x140] == tape[0x100:0x140]
-            assert mixed[0x142] == 11 and mixed[0x180:0x200] == tape[0x180:0x200]
+            assert mixed[0x142] == 12 and mixed[0x180:0x200] == tape[0x180:0x200]
             choose_continue(r,0)
             assert r.byte('course_assist')==0
             assert_import(r,1,4)
@@ -82,11 +97,11 @@ def previous_review_journals(rom, symbols):
             choose_continue(r,0)
             assert r.byte('course_assist')==1
         finally: r.g.stop(save=False)
-    print('Both prior-review slots imported. A torn first v11 record recovered the original Easy tape.')
+    print('Both prior-review slots imported. A torn first v12 record recovered the original Easy tape.')
 
     # The old coda can already be owed at power-off. Continue it, then pay the
     # clear once when the film finishes, even though its former room was retired.
-    for slot, track, signal in ((0,2,'snow_frame'),(1,5,'tape_shot')):
+    for slot, track in ((0,2),(1,5)):
         owed = bytearray(tape)
         start = 0x100+128*slot
         owed[start+26] = track
@@ -95,7 +110,8 @@ def previous_review_journals(rom, symbols):
             r = Run(folder,symbols,battery=owed,rom=rom)
             try:
                 r.title(); choose_continue(r,slot); r.press('a')
-                wait(r,lambda: r.byte(signal) != 0)
+                for _ in range(2 if track==5 else 1):
+                    wait(r,lambda:r.byte('story_holding'));r.press('a')
                 wait(r,lambda: r.byte('campaign_track') == track+1,limit=2200)
                 r.restart()
                 assert r.g.memory[symbols['saves']+13*slot+1] == track
@@ -120,14 +136,14 @@ def check(rom):
             r.title();r.page(MAIN,1)
             assert r.g.memory[symbols['saves']+1]==4
             r.press('up');r.press('a');r.page(NEW,1)
-            r.press('left');r.press('a');r.step(15)
+            difficulty(r,'left');r.press('a');r.step(15)
             assert r.byte('active_slot')==1 and r.byte('course_assist')==1
-            r.ride(11,fast=True)
+            r.ride(9,fast=True)
             original=r.restart()
             assert original[64:93]==old
             choose_continue(r,1);r.press('a');r.step(15)
-            assert (r.byte('mark'),r.word('world_x'))==(11,2010)
-            r.pause_and_exit();choose_continue(r,1);r.press('left')
+            assert (r.byte('mark'),r.word('world_x'))==(9,ROUTE[8][0]+ROUTE[8][2]+16)
+            r.pause_and_exit();choose_continue(r,1);difficulty(r,'left')
             r.restart();choose_continue(r,1);r.press('a')
             assert r.byte('course_assist')==0 and r.byte('mark')==0 and r.word('world_x')==34
             r.pause_and_exit();choose_continue(r,0);r.press('a')
@@ -135,9 +151,9 @@ def check(rom):
                 if r.byte('campaign_track')==5:break
                 r.step(1)
             assert r.byte('campaign_track')==5
-            print('v9 tape retained four clears; independent Easy tape cold-resumed at the Hawk; switching to Normal restored school after power cycle.')
+            print('v9 tape retained four clears; independent Easy tape cold-resumed at its first checkpoint; switching to Hard restored school after power cycle.')
         finally:r.g.stop(save=False)
-    for track,anchors in ((4,(13,24)),(6,(15,28))):
+    for track,anchors in ((4,(6,14,21,29)),(6,(8,15,23,33))):
         for anchor in anchors:storm_cold_start(rom,symbols,track,anchor)
 
 if __name__=='__main__':

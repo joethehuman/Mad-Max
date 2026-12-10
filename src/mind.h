@@ -26,6 +26,8 @@ extern uint16_t mind_flags,mind_x,mind_mask;
 void silence(void);void chime(uint8_t);void grit(uint8_t,uint8_t);
 enum FieldRole { FIELD_ACTION, FIELD_CLUE, FIELD_PAUSE, FIELD_RETRY, FIELD_MAX,
     FIELD_HOLLY, FIELD_ELEVEN, FIELD_VECNA, FIELD_LUCAS, FIELD_CASE, FIELD_GOAL, FIELD_VOICE };
+void field_fade(void) BANKED;
+void field_wait(void) BANKED;
 void field_tag(uint8_t role) BANKED;
 void field_card(uint8_t role,const char *first,const char *second) NONBANKED;
 void line(uint8_t,const char *);void font_load(void);void blanks(void);void flags(void);

@@ -13,6 +13,8 @@ _story_next:: .ds 2
 _story_ticks:: .ds 1
 _story_fade:: .ds 1
 _story_cel:: .ds 1
+_story_caption_state:: .ds 1
+.globl _story_holding
 story_sp: .ds 2
 audio_cursor: .ds 2
 audio_bank: .ds 1
@@ -168,8 +170,10 @@ frame_info:
     ld (_story_next),a
     ld a,(hl+)
     ld (_story_next+1),a
-    ld a,(hl)
+    ld a,(hl+)
     ld (_story_fade),a
+    ld a,(hl)
+    ld (_story_caption_state),a
     ret
 _story_init::
     ld hl,#_story_bank
@@ -214,8 +218,12 @@ _story_field::
     call raster
     ; Once the last visible row has the correct palette, its remaining LCD
     ; time is available for the next APU event ahead of the VBlank DMA.
+    ld a,(_story_holding)
+    or a
+    jr nz,sample_keys
     call film_clock
     call audio_field
+sample_keys:
     ld a,(_story_skip_mask)
     or a
     jr z,wait_dma

@@ -251,7 +251,7 @@ void cave_play(uint8_t from_opening) BANKED {
                 static const uint16_t pause_colors[] = {RGB(3,5,8),0,RGB(22,21,17),RGB_WHITE};
                 set_bkg_palette(7, 1, pause_colors);
                 font_load();
-                field_card(FIELD_PAUSE,"START  RESUME","B  BACK TO TITLE");
+                field_card(FIELD_PAUSE,"s  RESUME","b  BACK TO TITLE");
                 cave_state = CAVE_PAUSED;
                 silence();
             }

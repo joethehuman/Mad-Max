@@ -12,8 +12,7 @@ from prepare import ROUTE
 def ride(run, out, *, easy=False, fast=True, exercise=False, enter_mind=True):
     run.title()
     run.press('a')
-    if easy:
-        run.press('right')
+    run.press('up');run.press('left' if easy else 'right');run.press('down')
     run.press('a')
     assert run.byte('course_assist')==easy
     line = RideLine(fast)
@@ -31,7 +30,8 @@ def ride(run, out, *, easy=False, fast=True, exercise=False, enter_mind=True):
                 run.step(1,'right')
             assert run.byte('chapter_state')==3 and run.byte('mark')==42
             run.step(95)
-            expected_mark,expected_x=(24,4025) if easy else (0,34)
+            assert run.byte("chapter_state")==3;run.press("a");run.step(20)
+            expected_mark,expected_x=(42,ROUTE[41][0]+ROUTE[41][2]+16) if easy else (0,34)
             assert (run.byte('mark'),run.word('world_x'))==(expected_mark,expected_x)
             return {'failed_at':mark,'restart_mark':expected_mark,'restart_x':expected_x}
         assert state==1, (state,mark,x,ROUTE[mark] if mark<len(ROUTE) else None)
@@ -47,9 +47,9 @@ def ride(run, out, *, easy=False, fast=True, exercise=False, enter_mind=True):
     for i,pic in enumerate(sample): sheet.paste(pic,(i%2*160,i//2*144))
     sheet.save(out/'ride.png')
     if enter_mind:
-        for _ in range(1000):
+        for _ in range(1200):
             if run.byte('chapter_state')==8:break
-            run.step(1)
+            run.step(1,*(["a"] if run.byte("chapter_state")==5 and _%12==2 else []))
         assert run.byte('chapter_state')==8
         run.press('start')
         assert run.byte('chapter_state')==9,run.byte('chapter_state')

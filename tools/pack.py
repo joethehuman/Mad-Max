@@ -149,7 +149,31 @@ def plate(name, bank, ticks, tiles, palettes):
     registry += 'const Shot '+name+'_shots[]={{'+f'{bank},{ticks},{key}'+'}};\n'
 
 
-plate('title',24,1,*opening_tiles(Image.open(BUILD/'title.png'),MENU_SWATCHES))
+title=Image.open(BUILD/'title.png').convert('RGB')
+plate('title',24,1,*opening_tiles(title,MENU_SWATCHES))
+# The bottom edge of the cassette shares tile row 11 with the top pixel
+# of the first menu highlight. Keep the seven artwork rows in both states.
+strip=title.crop((24,88,136,96))
+rows=[]
+attrs=[]
+for selected in (False,True):
+    if selected:strip.paste((248,224,176),(0,7,112,8))
+    tiles,_=opening_tiles(strip,MENU_SWATCHES)
+    rows.extend(raw for raw,_ in tiles)
+    attrs.extend(8|pal for _,pal in tiles)
+menu="static "+array("sleeve_edge",b"".join(rows))+"static "+array("sleeve_attr",attrs)
+# Six-pixel letter advances leave clear gaps between the three checkboxes.
+from PIL import ImageDraw
+from lettering import lettering
+for mode,name in enumerate(("hard","easy","medium")):
+    band=Image.new("L",(144,8));draw=ImageDraw.Draw(band)
+    for left,label in ((0,"EASY"),(46,"MEDIUM"),(108,"HARD")):
+        draw.rectangle((left,1,left+6,7),outline=3)
+        if label.lower()==name:draw.line([(left+1,4),(left+3,6),(left+6,2)],fill=3)
+        lettering(draw,label,left+9,1,3)
+    tiles=b"".join(tilebytes(np.asarray(band)[:,x:x+8]) for x in range(0,144,8))
+    menu+="static "+array("mode_"+name,tiles)
+(GEN/"menu_details.inc").write_text(menu)
 rise, rise_palettes, rise_accents, rise_objects = encode_levitation()
 # An incremental build can still have banks from an earlier, longer timeline.
 for stale in GEN.glob('rise*.c'):
