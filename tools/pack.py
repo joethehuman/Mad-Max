@@ -5,30 +5,9 @@ shadow_bytes=b''.join(tilebytes(np.asarray(shadow.crop((x,0,x+8,8)))[:,:,3].asty
 (GEN/'contact.inc').write_text(','.join(map(str,shadow_bytes))+'\n')
 # These inks belong to the Hawkins painting. Letting the much larger asphalt
 # and sky fields choose all palettes lost letters and cut holes in the clouds.
-RIDE_SWATCHES = (
-    "f4bd93 ffe3af dc9c93 537b80", "dc9c93 b991a1 937f91 537b80",
-    "335665 477d80 80a79a bfd0ac", "884e5a bd7363 e29c72 ffe6ba",
-    "335665 bd7363 477d80 80a79a", "39364a 884e5a f4bd93 ffe6ba",
-    "39364a b2a893 c9baa0 f2ac56", "222537 727d87 f0b167 fce5ba",
-)
-
-
-def ride_tiles(image):
-    palettes = np.array([color_table([int(c, 16) for c in row.split()]) for row in RIDE_SWATCHES])
-    rgb, indices = np.unique(rgbrows(tileviews(image)), return_inverse=True)
-    indices = indices.reshape(-1, 64)
-    distance = ((color_table(rgb)[:, None, None, :] - palettes) ** 2) @ np.array([2, 3, 2])
-    # A long flat region has to meet the same ink across a tiled edge.
-    # Give the sky, asphalt and three ridgelines extra weight at mixed edges.
-    fields = (0xf4bd93, 0xc9baa0, 0xdc9c93, 0xb991a1, 0x937f91)
-    importance = np.where(np.isin(rgb, fields), 3, 1)
-    scores = distance.min(axis=2) * importance[:, None]
-    owners = scores[indices].sum(axis=1).argmin(axis=1)
-    nearest = distance.argmin(axis=2)
-    return [(tilebytes(nearest[t, p]), int(p)) for t, p in zip(indices, owners)], palettes
-
-
-road,pals=ride_tiles(Image.open(BUILD/'ride.png'))
+from gameplay_inks import exact_cells, swatches
+pals = np.array(swatches('ride'))
+road = exact_cells(Image.open(BUILD/'ride.png'),pals,'After School')
 width=len(road)//17
 registry=''
 roadnames=[]

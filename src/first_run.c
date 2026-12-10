@@ -34,30 +34,9 @@ static int8_t vx,vy;
 static uint8_t fraction,pressed_age,air,stride,age,checkpoint,front,sector,previous_sector;
 static uint8_t crack_time[COUNT(last_steps)];
 uint8_t run_phase;
-static uint8_t clear_walk,gate_upload;
+static uint8_t clear_walk;
 static int16_t edge_col;
-static const uint16_t inks[2][8][4]={
-  { /* Twilight over the school: plum clouds, warm brick, cool shadow. */
-    {RGB(10,6,14),RGB(16,9,17),RGB(24,14,17),RGB(30,22,21)},
-    {RGB(7,6,13),RGB(11,9,16),RGB(17,13,20),RGB(22,16,21)},
-    {RGB(6,4,12),RGB(14,4,12),RGB(24,6,13),RGB(30,16,16)},
-    {RGB(5,5,11),RGB(10,10,16),RGB(17,17,22),RGB(30,27,21)},
-    {RGB(5,5,11),RGB(6,15,19),RGB(13,23,25),RGB(25,31,28)},
-    {RGB(5,5,11),RGB(15,10,14),RGB(24,16,14),RGB(31,24,14)},
-    {RGB(6,5,12),RGB(15,12,19),RGB(26,21,20),RGB(31,30,25)},
-    {RGB(4,4,9),RGB(9,7,14),RGB(17,14,21),RGB(31,29,24)}
-  },{
-    /* The cassette return has a hot vermilion sky and black basalt. */
-    {RGB(14,3,6),RGB(21,4,8),RGB(29,9,8),RGB(31,20,13)},
-    {RGB(9,3,8),RGB(14,5,9),RGB(21,9,11),RGB(25,12,12)},
-    {RGB(7,3,9),RGB(17,2,7),RGB(29,6,9),RGB(31,18,12)},
-    {RGB(6,3,8),RGB(13,6,10),RGB(23,12,13),RGB(31,24,19)},
-    {RGB(6,3,8),RGB(7,14,18),RGB(14,23,23),RGB(27,31,27)},
-    {RGB(6,3,8),RGB(16,6,9),RGB(27,12,10),RGB(31,23,12)},
-    {RGB(5,3,8),RGB(12,12,17),RGB(22,23,25),RGB(31,30,26)},
-    {RGB(5,3,8),RGB(13,6,10),RGB(20,10,14),RGB(31,29,24)}
-  }
-};
+#include "storm_inks.inc"
 static const char *const places[2][5]={
     {"SCHOOLYARD","ROOFTOPS","WATER TOWER","THE QUARRY","THE OPENING"},
     {"MINE MOUTH","BROKEN BRIDGE","CLOCK TOWER","SPLIT RIDGE","HOSPITAL LIGHT"}
@@ -130,19 +109,32 @@ static void rock_overlay(uint8_t *p,uint16_t col){
         paint_rock(p,course->rocks+i,col,i);
     for(uint8_t j=0;j<course->extras;++j)paint_rock(p,course->shelves+j,col,EXTRA+j);
 }
-static void column(uint16_t col,uint8_t queued){
-    uint8_t p[36];
+static void scenery(uint16_t col,uint8_t edge,uint8_t *p){
     uint8_t s=sector;
     uint16_t x=col<<3;
     while(s<4 && x>=course->rocks[course->sectors[s+1]].x)++s;
     while(s && x<course->rocks[course->sectors[s]].x)--s;
     int16_t door=(int16_t)col-(int16_t)(course->rocks[course->count-1].x>>3)+2;
-    if(finale)storm_last_column(col,s,(door>=0 && door<11)?door:255,p);
-    else storm_first_column(col,s,(door>=0 && door<11)?door:255,p);
+    uint8_t opening=(door>=0 && door<11)?door:255;
+    switch(s+(finale?5:0)){
+        case 0:storm_sector_0(col,opening,edge,p);break;
+        case 1:storm_sector_1(col,opening,edge,p);break;
+        case 2:storm_sector_2(col,opening,edge,p);break;
+        case 3:storm_sector_3(col,opening,edge,p);break;
+        case 4:storm_sector_4(col,opening,edge,p);break;
+        case 5:storm_sector_5(col,opening,edge,p);break;
+        case 6:storm_sector_6(col,opening,edge,p);break;
+        case 7:storm_sector_7(col,opening,edge,p);break;
+        case 8:storm_sector_8(col,opening,edge,p);break;
+        case 9:storm_sector_9(col,opening,edge,p);break;
+    }
+}
+static void column(uint16_t col,uint8_t queued){
+    uint8_t p[36];scenery(col,(int16_t)col==edge_col,p);
     rock_overlay(p,col);
     for(uint8_t y=0;y<18;++y){
-        if((int16_t)col<=edge_col && y<10){
-            p[2*y]=(int16_t)col==edge_col?STORM_EDGE:STORM_BODY;p[2*y+1]=2;
+        if((int16_t)col<edge_col && y<10){
+            p[2*y]=STORM_BODY;p[2*y+1]=2;
         }
         if(queued)enqueue(col,y,p[2*y],p[2*y+1]);
     }
@@ -205,11 +197,14 @@ static void render(void){
                 for(uint8_t y=0;y<10;y++)enqueue(old,y,STORM_BODY,2);
             }else{
                 uint8_t p[36];
-                if(finale)storm_last_column(old,sector,255,p);else storm_first_column(old,sector,255,p);
+                scenery(old,0,p);
                 for(uint8_t y=0;y<10;y++)enqueue(old,y,p[2*y],p[2*y+1]);
             }
         }
-        if(edge_col>=0 && visible(edge_col))for(uint8_t y=0;y<10;y++)enqueue(edge_col,y,STORM_EDGE,2);
+        if(edge_col>=0 && visible(edge_col)){
+            uint8_t p[36];scenery(edge_col,1,p);
+            for(uint8_t y=0;y<10;++y)enqueue(edge_col,y,p[2*y],p[2*y+1]);
+        }
     }
     uint8_t pose=run_support==NONE ? (vy < -10 ? 21 : vy<10 ? 22 : 23)
                 : vx || (clear_walk && clear_walk<20) ? 12+((stride>>2)%7) : ((age>>4)&3);
@@ -234,10 +229,8 @@ static void restart(uint8_t coda){
     cursor();previous_sector=sector;
     view_x=cam();left_col=view_x>>3;
     edge_col=((int16_t)run_x-(int16_t)(run_gap>>4))>>3;
-    if(finale)storm_last_tiles();else storm_first_tiles();
-    gate_upload=0;
-    if(finale && sector>=3)while(storm_last_gate_tile(gate_upload++)){}
-    font_load();set_sprite_palette(0,8,pal);set_bkg_palette(0,8,(const uint16_t*)inks[finale]);
+    storm_surfaces();
+    font_load();set_sprite_palette(0,8,pal);set_bkg_palette(0,8,storm_inks+(finale?32:0));
     for(uint8_t i=0;i<22;i++)column(left_col+i,0);
     SCX_REG=view_x;run_state=coda?CLEAR:CHASING;
     if(coda)caption(finale?"LUCAS / MAX?":"THE LIGHT IS HERE");else status();
@@ -330,9 +323,6 @@ static void motion(uint8_t keys,uint8_t newly){
         if(run_support==NONE){++air;if(vy<80)vy+=2;}
     }
     cursor();
-    if(finale && sector>=3 && gate_upload!=255){
-        if(!storm_last_gate_tile(gate_upload++))gate_upload=255;
-    }
     if((!before || front==1 || sector!=previous_sector) && previous_sector!=255){
         if(front!=0 && (sector!=previous_sector || before<course->rocks[1].x)){
             status();previous_sector=sector;

@@ -34,14 +34,18 @@ def bgr(ink):
 
 
 def scene(i, kind, name, width, masters):
-    colors = palette(kind)
+    if kind in ('hall','class','west'):
+        from gameplay_inks import swatches
+        colors = [(*c,255) for row in swatches('combat-'+kind) for c in row]
+    else:
+        colors = palette(kind)
     groups = [colors[n:n+4] for n in range(0,len(colors),4)]
     # These rooms stream authored tile IDs through shared hardware. Preserve
     # every accepted underlying slot even when a small sign or silhouette
     # changes its first encounter in column order. The shorter First Run HUD
     # can still show an untouched prior room cell underneath it.
     pattern_locks = json.loads((ART/'registered-bg-slots.json').read_text())['patterns']
-    old_slots = [tuple(bytes.fromhex(value)) for value in pattern_locks.get(name,())]
+    old_slots = [tuple(bytes.fromhex(value)) for value in pattern_locks.get(name,())] if kind not in ('hall','class','west','ballroom') else []
     patterns = {}
     maps = []
     for frame,_ in frames(ART/(name+'.aseprite')):
@@ -51,7 +55,7 @@ def scene(i, kind, name, width, masters):
             for y in range(0,144,8):
                 cell = list(frame.crop((x,y,x+8,y+8)).getdata())
                 used = set(cell)
-                p = next((j for j,g in enumerate(groups) if used.issubset(g)),None)
+                p = next((j for j,g in enumerate(groups) if used.issubset(g) and (kind!="ballroom" or j!=1)),None)
                 if p is None:
                     raise ValueError(f'{name} tile at {x},{y} uses colors outside a single CGB palette')
                 if kind=="ballroom" and len(maps)<2:
@@ -60,7 +64,6 @@ def scene(i, kind, name, width, masters):
                 # The live fight borrows the speaker palette for illuminated
                 # vines. Its housing shares the existing lilac doorway trim;
                 # the released and cold-recap plate keeps its original palette.
-                if kind=="ballroom" and len(maps)<2 and p==1:p=6
                 idx = patterns.setdefault(pixels,len(patterns))
                 tilemap.append((idx if idx<128 else idx-128,p|(8 if idx>=128 else 0)))
         maps.append(tilemap)
@@ -104,7 +107,7 @@ def scene(i, kind, name, width, masters):
         variant=f'pig_variants_{i}'
         cells = []
         for loc in locations:
-            cells += [loc//18,loc%18,*maps[1][loc],*maps[0][loc],*maps[2][loc]]
+            cells += [loc//18,loc%18,*maps[0][loc],*maps[1][loc],*maps[2][loc]]
         assert len(locations)<=60
         content += data(variant,[len(locations),*cells])
         # The fixed open-door tableau shares the game's exact BG palettes and patterns.
@@ -121,7 +124,7 @@ def scene(i, kind, name, width, masters):
     return len(patterns), variant
 
 
-OBJ_BASE = 16
+OBJ_BASE = 8
 
 
 def sprites():
@@ -184,6 +187,14 @@ def waffle():
 def main():
     content = '#pragma bank 135\n#include "piggy.h"\n'
     content += waffle()
+    indicators=[tile([p[0]//85 for p in im.getdata()]) for im,_ in frames(ART/'Health and bindings.aseprite')]
+    if len(indicators)!=8:raise ValueError('Expected four heart states and four binding states')
+    def local(name,seq):
+        return 'static '+data(name,[v for cell in seq for v in cell])
+    (GEN/'pig_vitals.h').write_text(local('empty_heart',indicators[:1])
+        +local('partial_hearts',indicators[1:3])+local('full_heart',indicators[3:4])
+        +local('binding_meter',indicators[4:]))
+
     rooms = []
     masters=cameo.load(ROOT)
     for i,(kind,name,width,*_) in enumerate(ROOMS):
@@ -200,7 +211,7 @@ def main():
     content+='const uint8_t *const pig_cameos[]={'+','.join(f'pig_cameo_{i}' for i in range(len(poses)))+'};\n'
     content+=data('pig_cameo_inks',[v for pal in cameo.COLORS for v in [0,*[bgr(bytes.fromhex(c)) for c in pal]]],'uint16_t')
     tiles,parts,colors=sprites()
-    content+=motion.objects(motion.cels(ART,SPRITE_INKS),tile,data,len(native)//16,tiles)
+    content+=motion.objects(motion.cels(ART,SPRITE_INKS),tile,data,len(native)//16,tiles,OBJ_BASE)
     cameo.check_release(poses,parts[0])
     standing=len(set(parts[0][3::3]))
     content+=f'const uint8_t pig_obj_base={OBJ_BASE};\n'

@@ -3,11 +3,19 @@ import sys
 from pathlib import Path
 from math import pi, sin, cos
 from PIL import Image, ImageDraw
+import numpy as np
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "tools"))
 from lettering import lettering, centered
 from creel_rose import rose
+from export_ase import frames
+from functools import lru_cache
+@lru_cache(None)
+def details(asset):
+    source=root/'art/vecna/journey'/(asset+'.aseprite')
+    return [im.getchannel('R').point(lambda v:v//85) for im,_ in frames(source)]
+
 
 out = root / "build/gen"
 out.mkdir(parents=True, exist_ok=True)
@@ -17,16 +25,16 @@ palettes = [
     ("29212b", "78514b", "c7965c", "ffe3a1"),  # antique brass
     ("24232e", "4a5962", "85a4a8", "e2ebce"),  # steel & moon
     ("1b1d30", "454152", "84617a", "dba298"),  # velvet
-    ("1d2433", "3c445a", "738691", "bdd7bf"),  # cave limestone
+    ("201e2b", "574b50", "928178", "edc99d"),  # cave limestone
     ("1d2433", "78604e", "738691", "ffe19c"),  # loose stones
     ("1d2433", "405e6b", "738691", "fcf5b4"),  # player / shaft rim
     ("171b2c", "46445c", "8c8190", "fff2d1"),  # UI text
 ]
 scope_palettes = [
-    ("161923","302937","78544d","c9a16d"), ("1e2939","574449","a78061","eed49b"),
-    ("202738","3d465a","738396","d5c9bc"), ("1e2939","425967","789998","c6d8c3"),
+    ("161923","302937","78544d","c9a16d"), ("262330","655148","ab875c","eac399"),
+    ("262330","ab875c","544656","eac399"), ("262330","544656","947979","eac399"),
     ("202738","3d465a","738396","d5c9bc"), ("152333","514b54","948077","f0d4a6"),
-    ("1e2939","425967","789998","c6d8c3"), palettes[7],
+    ("262330","544656","947979","eac399"), palettes[7],
 ]
 def rgb555(code):
     r,g,b = bytes.fromhex(code)
@@ -58,18 +66,6 @@ class Atlas:
         tiles=b"".join(self.tiles)
         (out/filename).write_text(f"#define BOARD_TILE_COUNT {len(self.tiles)}\n"+arr("board_patterns",tiles)+"".join(self.output))
         print(filename,len(self.tiles),"tiles")
-def panel():
-    img=Image.new("L",(160,120)); d=ImageDraw.Draw(img)
-    d.rectangle((0,0,159,119), fill=1)
-    # Sliding faces, inset brass rails and two chased end pieces.
-    for x in [0,4,8,151,155,159]:
-        d.line((x,0,x,119),fill=2 if x in (4,155) else 0)
-    for y in (2,13,16,65,68,113,116):
-        d.line((4,y,155,y),fill=2 if y%2 else 0)
-    for x in [5,154]:
-        for y in (8,61,108):
-            d.ellipse((x-2,y-2,x+2,y+2),fill=0);d.line((x-1,y-1,x+1,y-1),fill=3)
-    return img,d
 def symbol(d,x,y,s,ink=3):
     if s==0:
         d.polygon([(x+3,y+5),(x+8,y+1),(x+10,y+1),(x+10,y+12),
@@ -91,7 +87,8 @@ def symbol(d,x,y,s,ink=3):
     else:
         rose(d,x+3,y+1,ink,ink)
 atlas=Atlas()
-clock,d=panel()
+clock=details('Clock mechanism')[0].copy();d=ImageDraw.Draw(clock)
+d.rectangle((34,1,126,12),fill=1,outline=0)
 centered(d,"HENRY'S CLOCK",4,3)
 d.rectangle((4,18,155,64),fill=2,outline=0)
 for x in (61,97): d.line((x,18,x,64),fill=1)
@@ -116,61 +113,27 @@ for name,selected in [('caret_on',True),('caret_off',False)]:
     im=Image.new('L',(8,8),1);dl=ImageDraw.Draw(im)
     if selected:dl.polygon([(0,6),(3,2),(6,6)],3)
     atlas.item(name,im,lambda x,y:1)
-won,d=panel()
+won=details('Clock mechanism')[1].copy();d=ImageDraw.Draw(won)
+d.rectangle((15,1,144,13),fill=0,outline=2)
 centered(d,"THE DRAWER OPENS",4,3)
-d.rectangle((9,18,150,66),fill=0,outline=2)
-for x in (23,62,106):
-    d.line((x,19,x+10,55),fill=1)
-d.polygon([(15,54),(142,54),(153,91),(6,91)],fill=2,outline=3)
-d.polygon([(20,57),(138,57),(144,84),(13,84)],fill=0,outline=1)
-# Nested brass telescope, the wider objective at right.
-d.polygon([(36,76),(101,57),(105,68),(39,84)],fill=2,outline=1)
-for x,y in [(37,73),(56,68),(77,62),(98,55)]:
-    d.line((x,y,x+3,y+10),fill=3,width=3);d.line((x+3,y,x+6,y+9),fill=1,width=2)
-d.ellipse((99,53,109,68),fill=2,outline=3);d.ellipse((103,55,108,65),fill=0)
-d.rectangle((7,91,152,112),fill=1,outline=0);d.line((10,93,149,93),fill=3)
-d.rounded_rectangle((61,97,98,104),3,fill=0,outline=2)
 atlas.item("open_drawer",won,lambda x,y:1 if 48<=y<=88 else 0)
 
 # A single cell-sized token signals the player's position in the top-view diagram.
-def rock_cell(name):
-    im=Image.new('L',(16,16));p=ImageDraw.Draw(im)
-    if name.startswith('wall'):
-        variant=int(name[-1]);p.rectangle((0,0,15,15),fill=0)
-        p.polygon([(0,1+variant),(7,1),(12,3),(8,8),(1,7)],fill=1)
-        p.line([(0,2+variant),(6,1),(10,3)],fill=2)
-        p.polygon([(9,8),(15,4),(15,12),(13,14),(6,15)],fill=1)
-    else:
-        p.rectangle((0,0,15,15),fill=2);p.line((0,15,15,15),fill=1)
-    if name=="boulder":
-        pts=[(1,6),(4,2),(10,1),(14,5),(15,11),(11,14),(4,14),(1,11)]
-        p.polygon(pts,fill=1,outline=0);p.polygon([(3,7),(6,3),(10,3),(12,6),(8,9)],fill=3)
-        p.line([(3,10),(6,12),(10,12),(13,9)],fill=0)
-    if name in ("cap","hole"):
-        p.ellipse((0,0,15,15),fill=3,outline=0);p.ellipse((2,2,13,13),fill=0,outline=1)
-        p.line((4,5,4,12),fill=2);p.line((9,5,9,10),fill=2);p.line((4,6,9,6),fill=2);p.line((4,9,9,9),fill=2)
-        if name=="cap":
-            p.polygon([(0,7),(3,3),(13,3),(15,6),(14,12),(2,13),(0,11)],fill=1,outline=0)
-            p.line([(2,7),(4,5),(12,5)],fill=3);p.line([(4,10),(13,9)],fill=2)
-    if name=="player":
-        # A map pin with an open center and a single continuous outline.
-        p.polygon([(2,3),(5,0),(10,0),(13,3),(13,7),(8,14),(7,14),(2,7)],fill=0)
-        p.polygon([(4,4),(6,2),(9,2),(11,4),(11,7),(8,11),(7,11),(4,7)],fill=3)
-        p.rectangle((6,4,9,7),fill=0)
-    return im
-for name,palette in [('wall0',4),('wall1',4),('floor',4),('boulder',5),('cap',6),('hole',6),('player',6)]:
-    atlas.item("rock_"+name,rock_cell(name),lambda x,y:palette)
 atlas.output.append(arr("board_colors",[rgb555(c) for row in palettes for c in row],"uint16_t"))
 atlas.finish("holly_drawer_art.h")
+atlas=Atlas()
+def rock_cell(name):
+    return details('Shaft pieces')[('wall0','wall1','floor','boulder','cap','hole','player').index(name)]
+for name,palette in [('wall0',4),('wall1',4),('floor',4),('boulder',5),('cap',6),('hole',6),('player',6)]:
+    atlas.item("rock_"+name,rock_cell(name),lambda x,y:4)
+atlas.output.append(arr("board_colors",[rgb555(c) for row in palettes for c in row],"uint16_t"))
+atlas.finish("holly_stone_art.h")
 
 # Each zoom keeps all pan positions resident. Only the map inside the scope moves.
 # The sighting cap is drawn on the object plane, fixed in screen space.
 def scope_view(zoom,pan,obscured=False,closeup=False):
     w,h=160,120
-    plate=Image.new("L",(w,h),0);d=ImageDraw.Draw(plate)
-    d.rectangle((0,0,159,119),outline=1,width=2)
-    for r,ink in [(64,1),(61,2),(59,0),(58,3),(56,1)]:
-        d.ellipse((80-r,59-r,80+r,59+r),fill=ink)
+    plate=details('Telescope housing')[0].copy();d=ImageDraw.Draw(plate)
     view=Image.new("L",(w,h),3);p=ImageDraw.Draw(view)
     # Large coherent shapes survive even on the smallest zoom stop.
     shift=(pan-6)*4
@@ -182,6 +145,10 @@ def scope_view(zoom,pan,obscured=False,closeup=False):
     land([(-130,25),(-28,12),(-16,9),(-9,1),(-5,-5),(0,0),(5,-5),(10,5),(18,9),(27,10),(46,3),(120,14)],1)
     # One lighter face stops below the notch so both peaks keep their dark contour.
     p.polygon([point(-5,-4),point(-7,3),point(-11,6)],fill=2)
+    p.polygon([point(5,-4),point(8,3),point(12,6),point(9,2)],fill=2)
+    # A pale high-altitude cloud bank and two wind-scoured foothill strata.
+    p.polygon([(25,25),(43,24),(51,21),(64,22),(70,19),(80,20),(90,24),(110,25)],fill=2)
+    p.line([(39,27),(56,25),(69,25)],fill=2)
     # Narrow stone needle and its footing sit down and right of the fork.
     p.polygon([point(8,18),point(10,15),point(12,8),point(13,10),point(13,14),point(16,18)],fill=0)
     p.polygon([point(12,10),point(12,15),point(10,17)],fill=3)
@@ -190,45 +157,49 @@ def scope_view(zoom,pan,obscured=False,closeup=False):
     p.polygon([point(-22,18),point(-19,14),point(-13,13),point(-9,15),point(-12,17)],fill=3)
     p.polygon([point(-19,18),point(-17,15),point(-15,15),point(-14,18)],fill=0)
     if closeup:
-        # A final optical closeup preserves the white overhang above the black door.
-        p.rectangle((0,0,159,119), fill=3)
-        p.polygon([(-5,57),(23,32),(43,40),(54,24),(64,31),(80,20),(103,35),(130,22),(170,42),(170,119),(-5,119)], fill=2)
-        p.polygon([(-6,110),(19,72),(37,65),(46,55),(65,47),(100,44),(119,49),(141,70),(167,63),(167,119),(-6,119)],fill=1)
-        p.polygon([(34,67),(51,51),(80,41),(105,43),(122,50),(116,55),(84,53),(65,57),(49,66)],fill=3)
-        p.polygon([(56,83),(59,68),(66,57),(76,53),(90,55),(97,65),(99,83)],fill=0)
-        p.line([(61,69),(67,59),(77,54),(91,56)],fill=2,width=2)
-        p.polygon([(10,108),(22,89),(54,80),(79,78),(96,79),(115,73),(139,70),(150,85),(160,110)],fill=2)
-        p.line([(37,103),(54,90),(67,85),(78,81)],fill=3)
+        view=details('Confirmed cave')[0].copy();p=ImageDraw.Draw(view)
     if obscured:
         p.line([(28,118),(92,52),(139,-5)],fill=0,width=10)
         for x,y in [(60,82),(79,65),(100,40)]:
             p.line([(x,y),(x-22,y-17),(x-27,y-39)],fill=0,width=5)
             p.line([(x+4,y-4),(x+33,y+2),(x+45,y-5)],fill=0,width=4)
     mask=Image.new("1",(w,h));ImageDraw.Draw(mask).ellipse((25,4,135,114),fill=1)
-    plate.paste(view,(0,0),mask)
+    aperture=np.asarray(mask,dtype=bool)
     for x in (7,152):
         for y in (9,109):
             d.ellipse((x-3,y-3,x+3,y+3),fill=2,outline=1);d.line((x-1,y+1,x+1,y-1),fill=0)
-    def ink(x,y):
-        r=(x+4-80)**2+(y+4-59)**2
-        return 1 if r>65**2 else 3
-    return plate,ink
+    # Four shared inks at the curved edge keep the metal bezel fixed while panning.
+    art=np.array(plate);landscape=np.asarray(view)
+    owners=np.empty((15,20),dtype=np.uint8)
+    for y in range(0,h,8):
+        for x in range(0,w,8):
+            box=np.s_[y:y+8,x:x+8];inside=aperture[box]
+            if inside.all():
+                art[box]=landscape[box];owner=3
+            elif inside.any():
+                metal=np.take([0,0,1,3],art[box])
+                field=np.take([0,2,2,3],landscape[box])
+                art[box]=np.where(inside,field,metal);owner=2
+            else:owner=1
+            owners[y//8,x//8]=owner
+    return Image.fromarray(art),lambda x,y:int(owners[y//8,x//8])
 for zoom in range(1,4):
     atlas=Atlas();maps=[];attrs=[]
     for pan in range(13):
         m,a=atlas.frame(*scope_view(zoom,pan));maps.extend(m);attrs.extend(a)
     if zoom==1:
         m,a=atlas.frame(*scope_view(1,6,True));maps.extend(m);attrs.extend(a)
-    if zoom==2:
-        m,a=atlas.frame(*scope_view(2,6,closeup=True));maps.extend(m);attrs.extend(a)
     atlas.output.extend((arr("scope_maps",maps),arr("scope_attrs",attrs)))
     atlas.finish(f"holly_zoom_{zoom}.h")
 
+atlas=Atlas()
+m,a=atlas.frame(*scope_view(2,6,closeup=True))
+atlas.output.extend((arr("scope_maps",m),arr("scope_attrs",a)));atlas.finish("holly_confirm.h")
+
 def reticle(size,radius,needle=False):
-    im=Image.new('L',(size,size));q=ImageDraw.Draw(im);m=size//2
-    q.ellipse((m-radius,m-radius,m+radius-1,m+radius-1),outline=1,width=2)
-    q.ellipse((m-radius+1,m-radius+1,m+radius-2,m+radius-2),outline=3)
-    if needle:q.line((m-1,m-radius,m+1,m-radius),fill=2)
+    index=0 if size==32 else 1 if needle else 2
+    im=details('Optical gauges')[index].crop((0,0,size,size))
+    if needle:ImageDraw.Draw(im).line((7,0,8,2),fill=3)
     return im
 sprites=[];parts=[]
 for name,size,rad in [('fork',32,13),('needle',16,8),('port',16,6)]:

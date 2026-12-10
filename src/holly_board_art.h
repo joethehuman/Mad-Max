@@ -9,6 +9,7 @@ void holly_drawer_row(uint8_t row) BANKED;
 void holly_stones_load(void) BANKED;
 void holly_stone_draw(uint8_t cell, uint8_t tile) BANKED;
 void holly_zoom_one(uint8_t load, uint8_t pan) BANKED;
+void holly_confirm_view(uint8_t load, uint8_t pan) BANKED;
 void holly_zoom_two(uint8_t load, uint8_t pan) BANKED;
 void holly_zoom_three(uint8_t load, uint8_t pan) BANKED;
 #endif

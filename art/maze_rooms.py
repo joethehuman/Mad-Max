@@ -12,35 +12,24 @@ from PIL import Image
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from export_ase import frames
-from maze_illustrate import colors,paint,write_master
+from maze_illustrate import paint,write_master
 import maze_map as m
 
 MASTER=ROOT/'art/Creel House and school.aseprite'
 GEN=ROOT/'build/gen'
+BANKS=(*range(212,220),233,234,235,236)
 ROOM_IDS=[i for i,r in enumerate(m.rooms) if r and i not in (m.WEST,m.EAST,m.RAFTERS)]
-def bank_colors(r):
-    if r!=m.GYM:
-        return np.array([[list(bytes.fromhex(v)) for v in row] for row in colors(r)],dtype=np.int32)
-    from snowball_palettes import LIGHTING
-    return np.array(LIGHTING[0][:7],dtype=np.int32)
 def pack_room(im,r):
+    from gameplay_inks import exact_cells, swatches
     width=m.rooms[r].width
-    pal=bank_colors(r)
-    rgb=np.asarray(im.convert('RGB').crop((0,0,width,128))).astype(np.int32)
-    tiles=rgb.reshape(16,8,width//8,8,3).transpose(0,2,1,3,4).reshape(-1,64,3)
-    # All marks in a tile share one CGB palette. Keep window/door edges sharp
-    # by choosing the palette that best fits the complete tile.
-    errors=np.square(tiles[:,None,:,None,:]-pal[None,:,None,:,:]).sum(axis=4)
-    inks=errors.min(axis=3).sum(axis=2).argmin(axis=1)
-    levels=errors[np.arange(len(tiles)),inks].argmin(axis=2).reshape(-1,8,8)
-    bits=np.stack((levels&1,levels>>1),axis=2)
-    packed=np.packbits(bits,axis=3).reshape(-1,16)
+    pal=np.array(swatches(f'maze-{r}'),dtype=np.int32)
+    cells=exact_cells(im.crop((0,0,width,128)),pal,m.rooms[r].title)
     lut={};ids=[];attrs=[]
-    for tile,ink in zip(packed,inks):
+    for tile,ink in cells:
         n=lut.setdefault(bytes(tile),len(lut))
-        ids.append((128+n)&255 if n<256 else 16+n-256)
+        ids.append((128+n)&255 if n<256 else n-256)
         attrs.append(int(ink)|(8 if n>=256 else 0))
-    if len(lut)>368:raise ValueError((m.rooms[r].title,len(lut),'patterns; maximum 368'))
+    if len(lut)>464:raise ValueError((m.rooms[r].title,len(lut),'patterns; maximum 464'))
     pal=pal//8
     words=(pal[:,:,0]+(pal[:,:,1]<<5)+(pal[:,:,2]<<10)).ravel().tolist()
     return b''.join(lut),ids,attrs,words
@@ -62,12 +51,23 @@ def main(author=False):
             if i==m.GYM:
                 gym=next(frames(ROOT/'art/Snow Ball.aseprite'))[0]
                 sheet=Image.new('RGBA',(256,128));sheet.paste(gym.crop((0,0,160,128)),(0,0));im=sheet
-            imgs.append(im)
+            # This optional legacy recipe starts in its historic ink set.
+            # Resolve colors here, at authoring time, before saving the editable master.
+            from gameplay_inks import swatches
+            inks=np.asarray(swatches(f'maze-{i}'),dtype=np.int32)
+            rgba=np.asarray(im.convert('RGBA')).copy()
+            for y in range(0,128,8):
+                for x in range(0,m.rooms[i].width,8):
+                    block=rgba[y:y+8,x:x+8,:3].astype(np.int32).reshape(64,3)
+                    delta=((block[:,None,None,:]-inks)**2).sum(3)
+                    owner=delta.min(2).sum(0).argmin()
+                    rgba[y:y+8,x:x+8,:3]=inks[owner,delta[:,owner].argmin(1)].reshape(8,8,3)
+            imgs.append(Image.fromarray(rgba))
         write_master(MASTER,imgs)
     cels=list(frames(MASTER))
     if len(cels)!=len(ROOM_IDS):raise ValueError('Room master is incomplete')
     entries={r:pack_room(cell[0],r) for r,cell in zip(ROOM_IDS,cels)}
-    groups=[[] for _ in range(8)];used=[0]*8;assign={}
+    groups=[[] for _ in BANKS];used=[0]*len(BANKS);assign={}
     size=lambda r:len(entries[r][0])+2*len(entries[r][1])+128
     for r in sorted(ROOM_IDS,key=size,reverse=True):
         g=used.index(min(used));assign[r]=(g,len(groups[g]));groups[g].append(r);used[g]+=size(r)
@@ -75,7 +75,7 @@ def main(author=False):
     if max(used)>15600:raise ValueError(('map banks full',used))
     header=''
     for g,group in enumerate(groups):
-        source=f'#pragma bank {212+g}\n#include "mind_plates.h"\n';rows=[]
+        source=f'#pragma bank {BANKS[g]}\n#include "mind_plates.h"\n';rows=[]
         for r in group:
             pats,ids,attrs,pal=entries[r]
             for name,typ,data in [('pix','uint8_t',pats),('ids','uint8_t',ids),('attr','uint8_t',attrs),('pal','uint16_t',pal)]:
@@ -86,7 +86,7 @@ def main(author=False):
         source+=fn+' {load_maze_plate(plates+index);}\n';header+=fn+';\n'
         (GEN/f'mazerooms_{g}.c').write_text(source)
     (GEN/'maze_layout.h').write_text(header+make_layout(assign))
-    print('Maze plates: %d illustrated rooms / 8 CGB banks; largest group %d bytes.'%(len(entries),max(used)))
+    print('Maze plates: %d illustrated rooms / 12 CGB banks; largest group %d bytes.'%(len(entries),max(used)))
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--author',action='store_true')
     main(parser.parse_args().author)

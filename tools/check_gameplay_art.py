@@ -1,0 +1,321 @@
+"""Compare the linked gameplay graphics to editable 1x masters, in CGB RGB555."""
+
+from collections import Counter
+from pathlib import Path
+import re
+import sys
+
+import numpy as np
+from export_ase import frames
+from gameplay_inks import swatches
+from palette import ROOT
+from pack_journey import SOURCES
+from piggy_cameo import BOUND_WORLD, load
+
+sys.path.insert(0, str(ROOT / "art"))
+import maze_map
+from storm_courses import geometry
+
+GEN = ROOT / "build/gen"
+rom = b""
+
+
+def open_rom(path):
+    global rom
+    rom = Path(path).read_bytes()
+
+
+counts = Counter()
+
+
+def words(rgb):
+    a = np.asarray(rgb, dtype=np.uint16) >> 3
+    return a[..., 0] + (a[..., 1] << 5) + (a[..., 2] << 10)
+
+
+def master(path):
+    return [im for im, _ in frames(ROOT / "art" / (path + ".aseprite"))]
+
+
+def unit(name, bank=None):
+    source = (GEN / name).read_text()
+    if bank is None:
+        bank = int(re.search(r"#pragma bank (\d+)", source)[1])
+    data = rom[bank * 16384 : (bank + 1) * 16384]
+    result = {}
+    for bits, key, values in re.findall(
+        r"const uint(8|16)_t (\w+)\[\d*\]\s*=\s*\{([\d,\s]+)\}", source
+    ):
+        dtype = "u1" if bits == "8" else "<u2"
+        expected = np.fromstring(values.strip().strip(","), sep=",", dtype=dtype)
+        offset = data.find(expected.tobytes())
+        if offset < 0:
+            raise ValueError(f"{name} {key} data missing from linked bank {bank}")
+        result[key] = np.frombuffer(data, dtype, count=expected.size, offset=offset)
+    return result
+
+
+def indices(data):
+    two = np.unpackbits(data.reshape(-1, 8, 2, 1), axis=3)
+    return two[:, :, 0] + 2 * two[:, :, 1]
+
+
+def raster(data, ids, attrs, pal, cols):
+    pixels = indices(data)[ids].copy()
+    horizontal = attrs & 32 != 0
+    vertical = attrs & 64 != 0
+    pixels[horizontal] = pixels[horizontal, :, ::-1]
+    pixels[vertical] = pixels[vertical, ::-1, :]
+    colors = pal.reshape(-1, 4)[(attrs & 7)[:, None, None], pixels]
+    return colors.reshape(-1, cols, 8, 8).transpose(0, 2, 1, 3).reshape(-1, cols * 8)
+
+
+def compare(name, actual, expected, mask=None):
+    if mask is None:
+        mask = np.ones(actual.shape, dtype=bool)
+    bad = (actual != expected) & mask
+    if bad.any():
+        y, x = np.argwhere(bad)[0]
+        raise ValueError(f"{name}: {bad.sum()} mismatches, first at ({x},{y})")
+    counts[name.split("/")[0]] += int(mask.sum())
+
+
+def cgb(im):
+    return words(np.asarray(im.convert("RGB")))
+
+
+def ride():
+    strips = []
+    for n in range(22):
+        bank = n + 6 if n < 17 else n - 17 + 162
+        key = f"road{bank}"
+        source = unit(key + ".c")[key].reshape(-1, 289)
+        for column in source:
+            strips.append(
+                raster(column[:272], np.arange(17), column[272:], words(swatches("ride")), 1)
+            )
+    actual = np.concatenate(strips, axis=1)
+    compare("ride/whole route", actual, cgb(master("After School")[0]))
+
+
+def maze():
+    plates = {}
+    for i in range(12):
+        plates.update(unit(f"mazerooms_{i}.c"))
+    rooms = [i for i, r in enumerate(maze_map.rooms) if r and i not in (4, 7, 8)]
+    for room, im in zip(rooms, master("Creel House and school"), strict=True):
+        width = maze_map.rooms[room].width
+        ids = plates[f"ids{room}"].astype(int)
+        attrs = plates[f"attr{room}"]
+        ids = np.where(attrs & 8, ids + 256, (ids + 128) % 256)
+        got = raster(plates[f"pix{room}"], ids, attrs, plates[f"pal{room}"], width // 8)
+        compare(f"maze/{room}", got, cgb(im)[:128, :width])
+
+
+def journey():
+    for r, name in enumerate(SOURCES):
+        d = unit(f"journey_room_{r}.c")
+        attrs = d["inks"]
+        ids = d["terrain"].astype(int) + (attrs & 8).astype(int) * 32
+        for i, im in enumerate(master("vecna/" + name)):
+            cols = im.width // 8
+            span = 16 * cols
+            part = slice(i * span, (i + 1) * span)
+            got = raster(d["patterns"], ids[part], attrs[part], d["colors"], cols)
+            compare(f"journey/{r}/{i}", got, cgb(im)[:128])
+
+
+def school():
+    actor = load(ROOT)[0]
+    for n, name in [(0, "Main Hall"), (1, "Classrooms"), (2, "West Wing"), (6, "Snow Ball")]:
+        d = unit(f"pig_scene_{n}.c")
+        pal = d[f"pig_colors_{n}"]
+        base = d[f"pig_columns_{n}"].reshape(-1, 18, 2).transpose(1, 0, 2)
+        for i, im in enumerate(master("piggy/" + name)):
+            cells = base.copy()
+            if n == 6 and i:
+                for x, y, a, b, c, e, f, g in d["pig_variants_6"][1:].reshape(-1, 8):
+                    cells[y, x] = (c, e) if i == 1 else (f, g)
+            pairs = cells.reshape(-1, 2)
+            attrs = pairs[:, 1]
+            ids = pairs[:, 0].astype(int) + (attrs & 8).astype(int) * 16
+            got = raster(d[f"pig_patterns_{n}"], ids, attrs, pal, im.width // 8)
+            mask = np.ones(got.shape, bool)
+            if n == 6 and i < 2:
+                for x, y in actor:
+                    mask[y + BOUND_WORLD[1] - 36, x + BOUND_WORLD[0] - 16] = False
+            compare(f"school/{name}/{i}", got, cgb(im), mask)
+        if n == 6:
+            active = pal.copy()
+            active[4:8] = words([(32, 40, 64), (72, 80, 104), (176, 64, 96), (248, 144, 136)])
+            shafts = master("piggy/Vines and recoil")[0]
+            raw = indices(d["pig_patterns_6"])
+            for i, (from_id, attr, to_id, new_attr) in enumerate(
+                d["pig_vine_cells"].reshape(-1, 4)
+            ):
+                phase, num = divmod(i, 110)
+                if num < 90:
+                    x = 2 + (num // 15) * 3
+                    y = num % 15
+                    cel = 15 if y & 1 else 7
+                else:
+                    x = num - 90
+                    y = 11
+                    cel = 14 if x & 1 else 8
+                orig = pal.reshape(-1, 4)[attr & 7][raw[int(from_id) + (128 if attr & 8 else 0)]]
+                new = active.reshape(-1, 4)[new_attr & 7][
+                    raw[int(to_id) + (128 if new_attr & 8 else 0)]
+                ]
+                alpha = np.asarray(shafts)[24:32, cel * 32 + 12 : cel * 32 + 20, 3]
+                keep = alpha == 0
+                if phase < 2:
+                    for xx, yy in actor:
+                        px = xx + BOUND_WORLD[0] - 16 - 8 * x
+                        py = yy + BOUND_WORLD[1] - 36 - 8 * y
+                        if 0 <= px < 8 and 0 <= py < 8:
+                            keep[py, px] = True
+                compare("vine/exposed gym", new, orig, keep)
+
+
+def storms():
+    edge = np.asarray(master("runner/Storm surfaces")[5])[:8, :8, 3]
+    for final in (False, True):
+        name = "Return" if final else "Outbound"
+        pal = words(swatches("storm-" + ("return" if final else "outbound")))
+        skies = master("runner/" + name + " skies")
+        for s, im in enumerate(skies):
+            d = unit(f"storm_sector_{int(final)*5+s}.c")
+            expected = cgb(im)
+            for mode in ("sky", "edge", "door") if s == 4 else ("sky", "edge"):
+                h, w = (13, 11) if mode == "door" else (10, 32)
+                idx = np.arange(w * h).reshape(w, h).T.ravel()
+                attrs = d[mode + "_inks"][idx]
+                got = raster(d[mode + "_bits"], idx, attrs, pal, w)
+                if mode == "sky":
+                    compare(f"sky/{name}/{s}", got, expected)
+                elif mode == "edge":
+                    compare(f"pursuit/{name}/{s}", got, expected, np.tile(edge == 0, (10, 32)))
+                else:
+                    src = np.full(got.shape, pal[3, 0], dtype=np.uint16)
+                    x = geometry(final)[0][-1][0] - 16
+                    src[:80] = expected[:, (np.arange(88) + x) % 256]
+                    model = master("runner/" + ("Ward opening" if final else "Empty opening"))[0]
+                    compare(f"opening/{name}", got, src, np.asarray(model)[:, :, 3] == 0)
+
+
+def objects():
+    from piggyart import SPRITE_INKS, OBJ_BASE
+    from max_swatches import PALS
+
+    atlas = unit("pig_data.c")
+    main = indices(atlas["pig_obj_tiles"])
+    palettes = [
+        np.asarray(
+            [[0, 0, 0, 0], *[list(bytes.fromhex(c[1:])) + [255] for c in row]], dtype="uint8"
+        )
+        for row in SPRITE_INKS
+    ]
+
+    def check_cel(name, actual, im, ink):
+        data = np.asarray(im)
+        expected = palettes[ink][actual]
+        compare(name, np.all(expected == data, axis=2), np.ones(actual.shape, dtype=bool))
+
+    f = master("piggy/School fighters")[0]
+    fx = master("piggy/Characters and powers")[0]
+    inks = (
+        [0] * 8
+        + [1] * 9
+        + [2] * 5
+        + [3] * 6
+        + [4] * 2
+        + [7, 7, 5, 5, 5, 6, 5, 6, 6, 6, 6, 6, 4, 7, 1]
+    )
+    for i, ink in enumerate(inks):
+        parts = atlas[f"pig_pose_{i}"]
+        if i < 8 or not parts[0]:
+            continue
+        canvas = np.zeros((32, 24), dtype="uint8")
+        for x, y, slot in parts[1:].reshape(-1, 3):
+            canvas[y : y + 8, x : x + 8] = main[int(slot) - OBJ_BASE]
+        ox = i % 8 * 24
+        oy = i // 8 * 32
+        im = f if i < 28 or i == 31 or i >= 43 else fx
+        check_cel(f"combat cels/{i}", canvas, im.crop((ox, oy, ox + 24, oy + 32)), ink)
+    motion = master("piggy/Vines and recoil")[0]
+    for i in range(16):
+        corridor = 9 <= i <= 12
+        secondary = indices(atlas["pig_recoil_tiles" if corridor else "pig_arena_tiles"])
+        offset = 4 if corridor else len(atlas["pig_cameo_tiles"]) // 16
+        canvas = np.zeros((32, 32), dtype="uint8")
+        for location, y, slot in atlas[f"pig_motion_{i}"][1:].reshape(-1, 3):
+            x = location & 31
+            patch = secondary[int(slot) - offset] if location & 128 else main[int(slot) - OBJ_BASE]
+            dest = canvas[y : y + 8, x : x + 8]
+            dest[patch != 0] = patch[patch != 0]
+        ink = 1 if i in (9, 10) else 2 if i in (11, 12) else 3
+        check_cel(f"combat cels/motion {i}", canvas, motion.crop((i * 32, 0, i * 32 + 32, 32)), ink)
+    d = unit("vecna_plates.c")
+    cells = indices(d["holly_tiles"])
+    attrs = d["holly_attrs"]
+    for i, im in enumerate(master("vecna/holly")):
+        rgba = np.zeros((24, 16, 4), dtype="uint8")
+        for j in range(6):
+            tint = np.array(
+                [[0] * 4, *[list(bytes.fromhex(c)) + [255] for c in PALS[attrs[6 * i + j]]]],
+                dtype="uint8",
+            )
+            y, x = divmod(j, 2)
+            rgba[y * 8 : y * 8 + 8, x * 8 : x * 8 + 8] = tint[cells[6 * i + j]]
+        compare(
+            f"companion/{i}", np.all(rgba == np.asarray(im), axis=2), np.ones((24, 16), dtype=bool)
+        )
+
+
+def boards():
+    d = unit("holly_stone_art.h", 194)
+    colors = d["board_colors"]
+    names = ("wall0", "wall1", "floor", "boulder", "cap", "hole", "player")
+    for key, im in zip(names, master("vecna/journey/Shaft pieces"), strict=True):
+        ids = d["rock_" + key + "_map"]
+        attrs = d["rock_" + key + "_attr"]
+        actual = raster(d["board_patterns"], ids, attrs, colors, 2)
+        expected = colors.reshape(-1, 4)[4, np.asarray(im)[:, :, 0] // 85]
+        compare("stone board/" + key, actual, expected)
+    # Compare the fixed outer housing across every field of view and optical pan.
+    from PIL import Image, ImageDraw
+
+    mask = Image.new("1", (160, 120), 1)
+    ImageDraw.Draw(mask).ellipse((25, 4, 135, 114), fill=0)
+    bezel = None
+    for name, bank in [
+        ("holly_zoom_1.h", 229),
+        ("holly_zoom_2.h", 230),
+        ("holly_zoom_3.h", 231),
+        ("holly_confirm.h", 195),
+    ]:
+        d = unit(name, bank)
+        patterns = d["board_patterns"]
+        for frame, (ids, attrs) in enumerate(
+            zip(d["scope_maps"].reshape(-1, 300), d["scope_attrs"].reshape(-1, 300))
+        ):
+            # Palette/ink pairs distinguish an unchanged shade from a changed owner.
+            pal = np.arange(32, dtype=np.uint8)
+            slots = ids.astype(int) + (attrs & 8).astype(int) * 32
+            pixels = raster(patterns, slots, attrs, pal, 20)
+            if bezel is None:
+                bezel = pixels.copy()
+            compare("scope bezel/" + name, pixels, bezel, np.asarray(mask))
+
+
+if __name__ == "__main__":
+    open_rom(sys.argv[1])
+    ride()
+    maze()
+    journey()
+    school()
+    storms()
+    objects()
+    boards()
+    print("Verified RGB555 pixels by family", dict(counts))
+    print("Total comparisons", sum(counts.values()))

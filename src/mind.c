@@ -63,7 +63,9 @@ static void upload(uint8_t group,uint8_t plate){
         case 0:maze_plate_0(plate);break;case 1:maze_plate_1(plate);break;
         case 2:maze_plate_2(plate);break;case 3:maze_plate_3(plate);break;
         case 4:maze_plate_4(plate);break;case 5:maze_plate_5(plate);break;
-        case 6:maze_plate_6(plate);break;default:maze_plate_7(plate);break;
+        case 6:maze_plate_6(plate);break;case 7:maze_plate_7(plate);break;
+        case 8:maze_plate_8(plate);break;case 9:maze_plate_9(plate);break;
+        case 10:maze_plate_10(plate);break;default:maze_plate_11(plate);break;
     }
 }
 static void save_room(void){

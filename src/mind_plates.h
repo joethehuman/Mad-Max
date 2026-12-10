@@ -14,7 +14,9 @@ static inline void load_maze_plate(const MazePlate *p){
     set_data((uint8_t*)0x8800,p->patterns,(n>256?256:n)*16u);
     if(n>256){
         VBK_REG=1;
-        set_data((uint8_t*)0x9100,p->patterns+4096u,(n-256u)*16u);
+        uint16_t upper=n-256u;
+        set_data((uint8_t*)0x9000,p->patterns+4096u,(upper>128u?128u:upper)*16u);
+        if(upper>128u)set_data((uint8_t*)0x8800,p->patterns+6144u,(upper-128u)*16u);
     }
     VBK_REG=1;set_bkg_tiles(0,0,p->cols,16,p->attrs);
     VBK_REG=0;set_bkg_tiles(0,0,p->cols,16,p->map);

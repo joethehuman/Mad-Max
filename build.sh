@@ -28,6 +28,7 @@ mkdir -p build/gen
 "$py" -B tools/snowball.py
 "$py" -B tools/piggyart.py
 "$py" -B tools/vecnaart.py
+"$py" -B art/storm_courses.py
 "$py" -B art/first_run.py
 "$py" -B art/final_run.py
 "$py" -B tools/storm_hit_hud.py

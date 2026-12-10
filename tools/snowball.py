@@ -4,7 +4,7 @@ import numpy as np
 from export_ase import frames
 from palette import BUILD, ROOT, array, file, rgb555, tilebytes
 from snowball_palettes import LIGHTING, TITLE, gym_palette
-from piggyart import OBJ_BASE, sprites
+from piggyart import SPRITE_INKS
 
 
 def background(image, stage, patterns):
@@ -35,16 +35,15 @@ def gym_cast(patterns):
     # Both chapters use the same editable fighter atlas. During the pin,
     # Max's recoil needs nine OBJs on one scanline. The held cast fills the
     # twelve background cells of the dark doorway instead.
-    tiles, poses, _ = sprites()
     atlas = bytearray(12*16)
     patch_tiles, patch_attrs = [], []
-    for pose in (22,25):
-        grid = [bytes(16)]*12
-        pieces = poses[pose]
-        for i in range(1, len(pieces), 3):
-            x, y, tile = pieces[i:i+3]
-            source = (tile-OBJ_BASE)*16
-            grid[(y//8)*3+x//8] = bytes(tiles[source:source+16])
+    inks = [(0,0,0,0), *[(*bytes.fromhex(c[1:]),255) for c in SPRITE_INKS[3]]]
+    for pose,(image,_) in zip((22,25),frames(ROOT/'art/piggy/Gym film cast.aseprite'), strict=True):
+        grid=[]
+        for y in range(0,32,8):
+            for x in range(0,24,8):
+                cell=image.crop((x,y,x+8,y+8))
+                grid.append(tilebytes([inks.index(v) for v in cell.getdata()]))
         if pose == 22:
             # OBJ 1 uses dark, highlight, midtone in the approved Max palette.
             for i, cell in enumerate(grid):

@@ -228,7 +228,7 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
     line(2, "WHITE ROCK SHELF!");
     for (uint8_t t = 0; t != 30; ++t) vsync();
     HIDE_SPRITES;
-    view(1, 0, 13);
+    DISPLAY_OFF;holly_confirm_view(1,0);DISPLAY_ON;
     win_hold();
     return leave_board(1);
 }

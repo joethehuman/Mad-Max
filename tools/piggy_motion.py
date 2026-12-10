@@ -17,10 +17,10 @@ def cels(art,inks):
     return out
 
 
-def objects(cels,tile,data,cameo_count,base_tiles):
+def objects(cels,tile,data,cameo_count,base_tiles,obj_base):
     pools=[{},{}]
     poses=[]
-    borrowed={tuple(base_tiles[i:i+16]):16+i//16 for i in range(0,len(base_tiles),16)}
+    borrowed={tuple(base_tiles[i:i+16]):obj_base+i//16 for i in range(0,len(base_tiles),16)}
     for i,cel in enumerate(cels):
         hall=9<=i<=12
         pool=pools[int(hall)]
@@ -29,6 +29,15 @@ def objects(cels,tile,data,cameo_count,base_tiles):
             occupied={x for x in range(32) if any(cel[32*j+x] for j in range(y,y+8))}
             while occupied:
                 x=min(min(occupied),24)
+                # Reuse an existing eight-pixel silhouette when it also covers
+                # the next occupied column, regardless of its transparent inset.
+                for candidate in range(max(0,x-7),x):
+                    key=tile([cel[j*32+k] for j in range(y,y+8) for k in range(candidate,candidate+8)])
+                    if (key in borrowed or key in pool) and not any(
+                        cel[j*32+k] for j in range(y,y+8) for k in range(candidate,x)
+                    ):
+                        x=candidate
+                        break
                 bits=tile([cel[j*32+k] for j in range(y,y+8) for k in range(x,x+8)])
                 occupied-=set(range(x,x+8))
                 if bits in borrowed:
@@ -54,7 +63,7 @@ def vines(patterns,maps,master,cels,tile,data):
     retain their palette and can receive a matched, optional OBJ accent."""
     ids={pattern:i for i,pattern in enumerate(patterns)}
     cells=[]
-    for phase,map_index in enumerate((1,0,2)):
+    for phase,map_index in enumerate((0,1,2)):
         for num in range(110):
             vertical=num<90
             x,y=(LANES[num//15]//8,num%15) if vertical else (num-90,11)

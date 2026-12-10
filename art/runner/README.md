@@ -1,4 +1,8 @@
-# Native Storm Course repairs
+# Storm course artwork
+
+The two active courses use the five cels of **Outbound skies** and **Return skies** in route order. **Empty opening** and **Ward opening** are 88×104 registered RGBA overlays. **Storm surfaces** contains the registered ledge, mover, three crumble stages, pursuit edge, threshold and debris study. Edit these native masters and run the project build. The packer checks exposed colors in every mixed opening and pursuit cell. Each column streams into an offscreen slot before it enters the viewport.
+
+## Earlier runner art
 
 These are 1×, editable RGBA Aseprite masters. The build maps the individual
 palette colors to exact Game Boy Color indices; it never rescales these images.
