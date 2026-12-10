@@ -124,13 +124,14 @@ def compile_film(name):
                 prefixes.append(prefix)
 
             def convert(prefix):
-                subprocess.run([converter, prefix.name + ".png", "--type=3", "-L=2", "-R=2",
-                                "--nodedupe", "-vE"], check=True, cwd=work, stdout=subprocess.DEVNULL)
-                payload, pixels = pack_frame(prefix)
-                if eyes is not None and eyes[int(prefix.name)] is not None:
-                    with Image.open(prefix.with_suffix(".png")) as source_image:
-                        payload, pixels = fit_portrait(payload, np.asarray(source_image.convert("RGB")),
-                                                       eyes[int(prefix.name)])
+                landmarks = eyes[int(prefix.name)] if eyes is not None else None
+                if landmarks is not None:
+                    with Image.open(prefix.with_suffix(".png")) as picture:
+                        payload, pixels = fit_portrait(picture.convert("RGB"), landmarks)
+                else:
+                    subprocess.run([converter, prefix.name + ".png", "--type=3", "-L=2", "-R=2",
+                                    "--nodedupe", "-vE"], check=True, cwd=work, stdout=subprocess.DEVNULL)
+                    payload, pixels = pack_frame(prefix)
                 if len(payload) != 11040:
                     raise ValueError(f"{name}: unexpected native cel length {len(payload)}")
                 return np.frombuffer(payload, np.uint8), pixels
