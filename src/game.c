@@ -118,7 +118,7 @@ void draw_max(uint8_t pose,uint8_t x,uint8_t y,uint8_t scroll){
         shadow_OAM[i].x=mind_face?x+8+f->ax-q[0]-8:x+8+q[0]-f->ax;shadow_OAM[i].y=y+16+q[1]-f->ay;
         shadow_OAM[i].tile=slot+i;shadow_OAM[i].prop=q[2]|(mind_face?S_FLIPX:0);
     }
-    if(pose>=COAST && chapter_state<=END && chapter_state!=WAKE){
+    if(chapter_state==RIDE && air && z){
         // Two dithered ground-contact tiles stay beneath the board during a jump.
         uint8_t ground=pavement()+17;
         for(uint8_t side=0;side<2;side++,i++){

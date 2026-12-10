@@ -24,6 +24,8 @@ TREE_POSITIONS = [269,476,657,973,1284,1459,1840,1912,2247,2488,2857,
                           3205,3348,3528,3690,3935,4010,5970,6117,6240,6377,
                           6553,6649,6800,6925,7120,7268,7422,7536,7720,7906]
 
+CEMETERY_PINES = [(15,85,14),(50,95,16),(146,65,10),(315,87,14)]
+
 def layer():
     return Image.new("RGBA", SIZE)
 
@@ -40,6 +42,9 @@ def atmosphere():
                   (.63, -4), (.72, -1), (.81, -1), (.87, 2), (1, 3), (.94, 4)]
         nearby = [101-(51+(i*17)%37) for i,cx in enumerate(TREE_POSITIONS)
                   if x-48 <= cx <= x+span+48]
+        gate_left = WIDTH-336-80
+        nearby.extend(97-height for offset,height,radius in CEMETERY_PINES
+                      if x-radius-8 <= gate_left+offset <= x+span+radius+8)
         if nearby:
             y = min(y, min(nearby)//8*8 - 6)
         if y >= 4:
@@ -111,15 +116,10 @@ def tree(d,x,ground,height,seed):
                (x+2,ground-6),(x+5,ground)],fill=INK)
     for side in (-1,1):
         d.line([(x,ground-9),pt(12*side,72),pt(42*side,58),pt(62*side,37)],fill=INK,width=3)
-    leaf(shape, INK)
-    leaf([(u,round(v*.89)) for u,v in shape],PINE)
+    leaf(shape, PINE)
     leaf([(-80,36),(-68,28),(-51,25),(-42,18),(-33,17),(-39,24),
           (-55,31),(-65,31),(-72,38)],RIDGE)
     leaf([(-26,12),(-15,6),(0,4),(12,7),(3,8),(-12,8),(-19,13)],RIDGE)
-    # Carry the shadow up from the lower edge as a leaf lobe. An isolated
-    # dark slash reads like a misplaced ink when the crown scrolls past.
-    leaf([(22,51),(37,49),(50,44),(60,40),(66,39),(61,46),
-          (49,52),(38,53),(29,56)],INK)
     d.line((x-4,ground,x+5,ground),fill=INK)
 
 
@@ -251,14 +251,14 @@ def pines():
     trees = layer()
     d = ImageDraw.Draw(trees)
     start = WIDTH - gate.width - 80
-    for offset, height, radius in [(15,85,14),(50,95,16),(146,65,10),(315,87,14)]:
+    for offset, height, radius in CEMETERY_PINES:
         cx, base = start+offset, 97
         top = base-height
         # Long tapered crowns with three layered skirts and a single lit shoulder.
         for dy, half, bottom in [(height//3,radius,base-7),(height//6,radius-3,base-21),(0,radius-6,base-40)]:
             d.polygon([(cx,top+dy),(cx+half-2,top+dy+16),(cx+half,bottom-5),
                        (cx+half-2,bottom),(cx-half+1,bottom),(cx-half,bottom-5),
-                       (cx-half+2,top+dy+16)],fill=INK)
+                       (cx-half+2,top+dy+16)],fill=PINE)
         d.polygon([(cx-1,top+7),(cx-4,top+18),(cx-4,top+25),
                    (cx-2,top+22),(cx-2,top+16)],fill=RIDGE)
         for dy in (height//3,height//2):
@@ -280,14 +280,18 @@ def architecture(gate):
     # Lower houses on the cross streets keep a second plane behind the shops.
     for x,y,w in [(438,84,36),(1198,79,52),(1334,83,41),(1798,80,47),
                   (3084,81,46),(3451,83,44),(3558,79,50)]:
-        d.rectangle((x,y,x+w,98),fill=PINE)
-        d.rectangle((x+2,y+2,x+w-2,96),fill=RIDGE)
-        d.rectangle((x+w-12,y+4,x+w-7,97),fill=PINE)
-        d.polygon([(x-3,y+1),(x+12,y-10),(x+w-9,y-10),(x+w+3,y+1)],fill=INK)
-        d.line((x+12,y-10,x+w-9,y-10),fill=RIDGE)
-        for i in range(x+6,x+w-15,12):
-            d.rectangle((i,y+4,i+4,y+9),fill=PINE)
-            d.line((i-1,y+10,i+5,y+10),fill=RIDGE)
+        # A gabled porch and a grounded step distinguish the house from the lawn.
+        d.rectangle((x+1,y,x+w-1,97),fill=PINE)
+        d.rectangle((x+3,y+1,x+w-3,95),fill=RIDGE)
+        d.polygon([(x-3,y+1),(x+10,y-9),(x+w-9,y-9),(x+w+3,y+1)],fill=INK)
+        d.line((x+11,y-8,x+w-10,y-8),fill=PINE)
+        door_x=x+w-12
+        d.polygon([(door_x-4,y+4),(door_x+1,y-1),(door_x+7,y+4)],fill=INK)
+        d.rectangle((door_x-2,y+5,door_x+4,96),fill=PINE)
+        d.line((door_x-4,97,door_x+6,97),fill=INK)
+        for pane in range(x+6,door_x-6,10):
+            d.rectangle((pane,y+4,pane+4,y+8),fill=PINE)
+            d.line((pane,y+9,pane+4,y+9),fill=INK)
     campus=im;im=layer();d=ImageDraw.Draw(im)
     gate_x=WIDTH-gate.width-80
     # Step the low wall up in complete stone courses as the road reaches the gate.
@@ -370,11 +374,15 @@ def hazards():
                 ox=rng.randrange(l+5,r-4);oy=rng.randrange(15,21)
                 d.line((ox,oy,ox+3,oy-1),fill=BARK)
         elif kind=='cones':
-            for off in (0,11,22):
-                a=l+off
-                d.polygon([(a,24),(a+4,14),(a+5,14),(a+9,24)],fill=ORANGE)
-                d.rectangle((a+3,19,a+6,20),fill=LIGHT)
-                d.line((a,25,a+9,25),fill=INK,width=2)
+            # Three feet cross the lane in depth within one jumpable 32-pixel span.
+            for offset, base, width, height in ((0,20,8,6),(11,25,9,9),(21,31,11,11)):
+                a = l+offset
+                mid = a+width//2
+                d.polygon([(a+1,base-2),(mid-1,base-height),(mid,base-height),
+                           (a+width-2,base-2)],fill=ORANGE)
+                stripe = base-height//2-1
+                d.line((mid-1,stripe,mid+1,stripe),fill=LIGHT,width=2)
+                d.rectangle((a,base-1,a+width-1,base),fill=INK)
         elif kind=='rubble':
             # Separate rounded stones: a broad exposed face, a darker shoulder,
             # and small loose chips at the feet. Vary the profile at each mark.
