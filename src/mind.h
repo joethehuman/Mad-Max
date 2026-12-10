@@ -29,7 +29,7 @@ enum FieldRole { FIELD_ACTION, FIELD_CLUE, FIELD_PAUSE, FIELD_RETRY, FIELD_MAX,
 void field_fade(void) BANKED;
 extern uint8_t field_pending;
 void field_hint(uint8_t role,const char *text) NONBANKED;
-void field_tick_hint(void) BANKED;
+void field_linger_hint(void) BANKED;
 void field_prompt(uint8_t role,const char *first,const char *second) NONBANKED;
 void field_dismiss(void) NONBANKED;
 uint8_t field_wait(void) BANKED;

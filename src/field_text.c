@@ -11,12 +11,14 @@ void field_tag(uint8_t role) BANKED {
     set_win_tiles(0,0,4,1,tab);
 }
 
-/* Text pointers belong to the calling scene's ROM bank. */
-static uint8_t hint_visible;
-static uint16_t hint_started;
+enum { HINT_HIDDEN, HINT_AT_HOTSPOT, HINT_LINGERING };
+enum { HINT_LINGER_FRAMES=60 };
+static uint8_t hint_state;
+static uint16_t hint_left_at;
 
+/* Text pointers belong to the calling scene's ROM bank. */
 void field_card(uint8_t role,const char *first,const char *second) NONBANKED {
-    hint_visible=0;
+    hint_state=HINT_HIDDEN;
     VBK_REG=0;fill_win_rect(0,0,20,1,208);
     line(1,first);line(2,second);field_tag(role);
     move_win(7,*second?120:128);SHOW_WIN;
@@ -24,14 +26,17 @@ void field_card(uint8_t role,const char *first,const char *second) NONBANKED {
 
 void field_hint(uint8_t role,const char *text) NONBANKED {
     field_card(role,text,"");
-    hint_started=sys_time;
-    hint_visible=1;
+    hint_state=HINT_AT_HOTSPOT;
 }
 
-void field_tick_hint(void) BANKED {
-    if(hint_visible && (uint16_t)(sys_time-hint_started)>=240u){
+/* Start the grace period on exit, even after a long stay at the door. */
+void field_linger_hint(void) BANKED {
+    if(hint_state==HINT_AT_HOTSPOT){
+        hint_left_at=sys_time;
+        hint_state=HINT_LINGERING;
+    }else if(hint_state==HINT_LINGERING && (uint16_t)(sys_time-hint_left_at)>=HINT_LINGER_FRAMES){
         HIDE_WIN;
-        hint_visible=0;
+        hint_state=HINT_HIDDEN;
     }
 }
 
@@ -47,7 +52,7 @@ void field_prompt(uint8_t role,const char *first,const char *second) NONBANKED {
 
 void field_dismiss(void) NONBANKED {
     HIDE_WIN;
-    hint_visible=0;
+    hint_state=HINT_HIDDEN;
     field_pending=0;
 }
 

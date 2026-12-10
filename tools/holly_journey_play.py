@@ -39,11 +39,15 @@ def journey(run, capture=lambda label:None):
     run.step(60,'a');assert progress()==0  # One press cannot dismiss both pages.
     tap('a')
     wait(run,lambda:progress()==1);run.step(48)
-    at(130);run.step(175)
+    at(130);run.step(320)
     assert run.g.memory[0xff40]&0x20 and not run.byte('field_pending')
-    run.step(100)
+    at(107);run.step(40);at(112);run.step(80)
+    assert run.g.memory[0xff40]&0x20  # Stepping back in cancels the pending hide.
+    at(107);run.step(48)
+    assert run.g.memory[0xff40]&0x20
+    run.step(16)
     assert not run.g.memory[0xff40]&0x20
-    at(98);at(130)
+    at(130)
     assert run.g.memory[0xff40]&0x20
     door(WOODS);at(102);capture('forked-pine')
     cross(CREEK,'right');at(188);capture('creel-porch');door(HOUSE)

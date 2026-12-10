@@ -5,6 +5,7 @@ import re
 from tempfile import TemporaryDirectory
 from openingplay import Run
 from course_puzzles import move, old_tape, resume, wait
+from holly_boards_play import caption
 
 def maze(run,capture=lambda name:None,detours=False,cold=None):
     wait(run,lambda:run.byte('chapter_state')==9)
@@ -29,28 +30,41 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
     run.check_prompt()
     assert run.word('mind_x')==48
     run.press('a')
-    # Walk back out of the porch trigger. Its hint gets four seconds on screen
-    # and appears again on the next approach without needing an A press.
     visible=lambda:bool(run.g.memory[0xff40]&0x20)
+    def hint_is(label):
+        assert visible() and not run.byte('field_pending')
+        assert caption(run,1).endswith(label),(run.word('mind_x'),caption(run,1),label)
     wait(run,visible,('right',))
-    door_x=run.word('mind_x')
-    run.step(32,'left');run.step(190)
-    assert visible() and run.word('mind_x')<door_x and not run.byte('field_pending')
-    run.step(30)
-    assert not visible()
+    run.step(300)
+    hint_is('CREEL HOUSE')
+    wait(run,lambda:run.word('mind_x')<192,('left',))
+    left_at=run.g.frame_count
+    run.step(55)
+    hint_is('CREEL HOUSE')
+    wait(run,lambda:not visible(),limit=10)
+    assert 59<=run.g.frame_count-left_at<=61
     wait(run,visible,('right',))
     take(224,1)
     capture('creel-foyer')
+    # Cross the gap before the porch hint expires. Its deadline cannot hide the stairs.
+    wait(run,lambda:run.word('mind_x')>=40,('right',));hint_is('PORCH')
+    wait(run,lambda:run.word('mind_x')>=47,('right',));hint_is('GRAND STAIRS')
+    run.step(80);hint_is('GRAND STAIRS')
     if detours:
         take(18,0);take(224,1)
         take(65,9);take(225,11);walk(112);capture('parlor-window')
         take(218,1,'down')
     take(141,2);take(219,3);walk(136);capture('kitchen-stairs')
     take(224,4);capture('creel-west-balcony')
+    # Three overlapping hotspots. Hold a direction through each boundary.
+    for x,label in ((16,'BACK STAIRS'),(18,'LIBRARY'),(41,'LIBRARY'),(43,'NURSERY'),(61,'NURSERY')):
+        wait(run,lambda:run.word('mind_x')>=x,('right',));hint_is(label)
+    for x,label in ((56,'NURSERY'),(54,'LIBRARY'),(32,'LIBRARY'),(30,'BACK STAIRS')):
+        wait(run,lambda:run.word('mind_x')<=x,('left',));hint_is(label)
     if detours:
         run.step(80,'right');assert run.word('mind_x')==62
         take(36,12);take(24,2,'down');take(219,3);take(224,4)
-    take(61,5);take(222,6)
+    take(43,5);take(222,6)  # Up uses the new Nursery hint inside the overlap.
     if detours:
         take(133,13);take(202,5,'down');take(222,6)
     take(225,7);capture('creel-rafters')

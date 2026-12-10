@@ -112,14 +112,15 @@ static const char *const prompts[]={"","u  TALK TO HOLLY","HOLLY IS WAITING","u 
     "u  RIDGE PATH","u  ENTER HOUSE","u  CLOCK DRAWER","u  READ THE CASE","A PEAK IN THE PINES",
     "u  LOOK THROUGH","WHITE LEDGE AHEAD  >","u  ENTER CAVE","u  INSPECT STONES","d  CLIMB THROUGH"};
 static void hud(uint8_t request){
+    if(field_pending)return;
     uint8_t h=hint();
-    if(field_pending || (!request && h==last_hint))return;
-    last_hint=h;
-    if(h==NO_HINT)return;
-    if(h==WAIT_HOLLY || h==TRAIL_AHEAD || h==SHELF_NO_GLASS){
+    if(h==NO_HINT)field_linger_hint();
+    else if(h==WAIT_HOLLY || h==TRAIL_AHEAD || h==SHELF_NO_GLASS){
         if(request)field_prompt(FIELD_CLUE,prompts[h],"");
+        else field_linger_hint();
     }
-    else field_hint(FIELD_ACTION,prompts[h]);
+    else if(request || h!=last_hint)field_hint(FIELD_ACTION,prompts[h]);
+    last_hint=h;
 }
 /* Holly's four-bar question leaves space around the walking and the objects.
    A low reply enters beyond the sighting shelf. The boards have their own
@@ -157,7 +158,7 @@ static void frame(uint8_t moving){
 }
 static void repaint(void){
     journey_ready=0;
-    tape_dim_display();mind_map_count=0;mind_mask=0;SPRITES_8x8;
+    tape_dim_display();field_dismiss();mind_map_count=0;mind_mask=0;SPRITES_8x8;
     current_view=scenery_view();load_plate();
     set_sprite_palette(0,8,pal);font_load();vecna_load_holly();
     move_win(7,128);last_hint=NO_HINT;
@@ -266,7 +267,6 @@ uint8_t vecna_play(uint8_t resume) BANKED {
     if(room==JOURNEY_BOTTOM){bottom();save_track_clear(VECNA_TRACK);return VECNA_THRESHOLD;}
     enter(room,port);
     for(;;){
-        field_tick_hint();
         hud(0);
         if(field_pending){
             /* A held on arrival belongs to the preceding action. */
