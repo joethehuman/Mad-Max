@@ -116,7 +116,10 @@ def tree(d,x,ground,height,seed):
     leaf([(-80,36),(-68,28),(-51,25),(-42,18),(-33,17),(-39,24),
           (-55,31),(-65,31),(-72,38)],RIDGE)
     leaf([(-26,12),(-15,6),(0,4),(12,7),(3,8),(-12,8),(-19,13)],RIDGE)
-    leaf([(13,44),(27,39),(43,40),(56,34),(64,33),(55,41),(40,45),(24,44)],INK)
+    # Carry the shadow up from the lower edge as a leaf lobe. An isolated
+    # dark slash reads like a misplaced ink when the crown scrolls past.
+    leaf([(22,51),(37,49),(50,44),(60,40),(66,39),(61,46),
+          (49,52),(38,53),(29,56)],INK)
     d.line((x-4,ground,x+5,ground),fill=INK)
 
 
