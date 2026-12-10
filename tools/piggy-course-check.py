@@ -92,8 +92,8 @@ class Run:
         x=self.word('x')
         buttons={'b'}
         if action in (3,7):
-            # The red floor markers stay where Eleven stood at the wind-up.
-            target=self.val('drop_x')
+            # Each marked lane stays fixed as the rock crosses from its rafter.
+            target=self.val('drop_target')
             if target>=72 and x>target-19:buttons.add('left')
             elif target<72 and x<target+19:buttons.add('right')
         else:
@@ -102,25 +102,23 @@ class Run:
             if action==2 and 'a' in self.held:buttons.add('a')
         return buttons
 
-    def buttons(self,bypass=False):
+    def buttons(self,crouch=False):
         if self.val('room')==6:return self.boss_buttons()
-        keys={'right'}
-        if not bypass:
-            keys.add('b')
-            return keys
-        if 'a' in self.held and self.val('y')<120:keys.add('a')
-        for ax,hp,kind,action,timer,left,flash in self.actors():
-            gap=ax-self.word('x')
-            if not hp or not -5<=gap<=68:continue
-            if action==6:keys.add('b')
-            elif self.val('y')==120 and (action==2 or action==1 and timer<12):keys.add('a')
-        return keys
+        x=self.word('x')
+        targets=[(abs(ax-x),ax,kind,action) for ax,hp,kind,action,*_ in self.actors()
+                 if hp and action!=8]
+        if not targets:return {'right','b'}
+        gap,ax,kind,action=min(targets)
+        direction='left' if ax<x else 'right'
+        if crouch and kind==0 and action in (1,2) and gap<76:
+            return {'down',direction}
+        return {direction,'b'}
 
-    def play(self,bypass=False):
-        start=self.frames;seen=set();entrances={0:self.snapshot()};hearts=9;history=[];photographed=set();boss_hits=[];boss_moves=set()
+    def play(self,crouch=False):
+        start=self.frames;seen=set();entrances={0:self.snapshot()};hearts=9;history=[];photographed=set();boss_hits=[];boss_moves=set();rafters=set()
         while self.frames-start<14500:
             r,w,h=self.val('room'),self.val('wave'),self.val('health')
-            if h>hearts:raise AssertionError(('unplanned chapter restart',r,w,history))
+            if h>hearts and not (r==6 and r not in entrances and h==9):raise AssertionError(('unplanned chapter restart',r,w,history))
             if h!=hearts:history.append((self.frames-start,r,w,h));hearts=h
             assert h,('defeated',r,w,self.word('x'),history)
             if self.mem('campaign_track')==4:break
@@ -131,6 +129,7 @@ class Run:
                 if not boss_hits or boss_hits[-1]!=hp:
                     boss_hits.append(hp)
                 move=(self.val('boss_phase'),self.val('boss_action'))
+                if move[1]==3:rafters.add((self.val('drop_x'),self.val('drop_target')))
                 if move not in boss_moves:
                     boss_moves.add(move)
                     if move[1] in (1,3,4):self.snap(f'vecna-{move[0]}-{move[1]}')
@@ -148,15 +147,76 @@ class Run:
                 assert seen==set(range(10)),seen
                 assert boss_hits==list(range(9,0,-1)),boss_hits
                 assert {(0,2),(1,7),(2,2),(2,7)}<=boss_moves,boss_moves
+                assert rafters=={(16,36),(132,96),(64,60)},rafters
+                for _ in range(12):
+                    if self.mem('pending_tracks')==3:break
+                    self.step()
                 assert self.mem('pending_tracks')==3
                 for _ in range(800):
                     if self.mem('campaign_track')==4:break
                     self.step()
                 assert self.mem('campaign_track')==4
-                print('PASS','bypass' if bypass else 'combat',f'{active} emulator fields ({active/59.7275:.1f} s), ten encounters, health history {history}, rescue saved then Track 4',flush=True)
+                print('PASS','crouch and counter' if crouch else 'combat',f'{active} emulator fields ({active/59.7275:.1f} s), ten encounters, health history {history}, rescue saved then Track 4',flush=True)
                 return entrances
-            self.step(self.buttons(bypass))
+            self.step(self.buttons(crouch))
         raise AssertionError(('no rescue',self.val('room'),self.word('x'),self.val('boss_action'),self.val('y')))
+
+    def pursuit_checks(self,entrances):
+        self.restore(entrances[0])
+        for _ in range(500):
+            if self.val('encounter_live') and next(self.actors())[3]==1:break
+            self.step({'right'})
+        assert next(self.actors())[3]==1
+        warning=self.snapshot()
+        for crouch in (False,True):
+            self.restore(warning)
+            crossed=False
+            for _ in range(110):
+                self.step({'down'} if crouch else ())
+                ax,hp,kind,action,*_=next(self.actors())
+                if crouch and self.val('crouch') and action==2 and abs(ax-self.word('x'))<=3:
+                    self.snap('crouch-under-pounce')
+                crossed |= ax<self.word('x')-5
+                if action==3:break
+            assert crossed and self.val('health')==(9 if crouch else 8),(crouch,self.val('health'),crossed)
+        # Move beyond the first hidden dog. It must close from behind, commit
+        # a rightward attack, and survive until Eleven turns her wave on it.
+        self.restore(entrances[0])
+        rear_attack=False
+        for _ in range(1800):
+            actors=list(self.actors())
+            ax,hp,kind,act,timer,left,_=actors[1]
+            if self.val('wave')==1 and self.val('encounter_live') and hp and act==2 and not left:
+                rear_attack=True
+                self.snap('rear-pounce')
+                break
+            self.step({'right','b'})
+        assert rear_attack
+        for _ in range(250):
+            self.step(self.buttons())
+            if not list(self.actors())[1][1]:break
+        assert not list(self.actors())[1][1]
+        self.restore(entrances[2])
+        for _ in range(3500):
+            if self.val('wave')==9 and 1522<=self.word('x')<=1526:break
+            self.step(self.buttons() if self.val('wave')<9 else {'right'})
+        assert self.word('x')>=1522 and self.val('room')==2 and self.val('wave')==9
+        self.step({'right'},30)
+        assert self.val('room')==2 and any(hp for _,hp,*_ in self.actors())
+        for _ in range(700):
+            self.step(self.buttons())
+            if self.val('room')==6 and self.val('health')==9:break
+        assert self.val('room')==6 and self.val('health')==9,(self.word('x'),self.val('health'),list(self.actors()))
+        self.restore(entrances[6])
+        for _ in range(450):
+            self.step()
+            if self.val('boss_action')==4:break
+        assert self.val('health')==8 and self.val('boss_action')==4
+        for _ in range(180):
+            self.step({'right','b'})
+            if self.val('boss_hp')<9:break
+        assert self.val('boss_hp')<9
+        print('PASS identical pounce hits standing Eleven and clears crouching Eleven; hidden dog attacks from behind; a missed sweep still allows a counter.')
 
     def wrong_inputs(self,entrances):
         self.restore(entrances[0])
@@ -173,7 +233,8 @@ class Run:
         self.restore(entrances[0])
         for _ in range(2500):
             if self.val('barrier') and self.word('x')>=934:break
-            keys=self.buttons(bypass=True);keys.discard('b');self.step(keys)
+            keys=self.buttons() if self.word('x')<825 else {'right'}
+            self.step(keys)
         assert self.val('barrier') and self.word('x')==934 and self.val('health')
         self.step({'right'},12);self.step({'right','a'},44);self.step({'right'},8)
         assert self.val('barrier') and self.word('x')==934
@@ -237,11 +298,11 @@ class Run:
 if __name__=='__main__':
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument('rom',type=Path);cli.add_argument('--captures',type=Path)
-    cli.add_argument('--easy',action='store_true');cli.add_argument('--bypass',action='store_true')
+    cli.add_argument('--easy',action='store_true');cli.add_argument('--crouch','--bypass',action='store_true')
     args=cli.parse_args();run=Run(args.rom,args.captures)
     try:
-        run.boot(args.easy);entrances=run.play(args.bypass)
-        run.wrong_inputs(entrances);run.failed(entrances[6],args.easy)
+        run.boot(args.easy);entrances=run.play(args.crouch)
+        run.pursuit_checks(entrances);run.wrong_inputs(entrances);run.failed(entrances[6],args.easy)
         if args.easy:run.cold_continue(entrances)
         print('ROM SHA-256',hashlib.sha256(args.rom.read_bytes()).hexdigest())
     finally:run.close()

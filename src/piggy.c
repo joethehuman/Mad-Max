@@ -16,7 +16,8 @@ uint8_t pig_barrier, pig_intro, pig_outro, pig_door_open;
 uint8_t pig_beat, pig_wave, pig_cause, pig_freeze, pig_encounter_live;
 uint16_t pig_x, pig_camera, pig_barrier_x;
 int16_t pig_sweep_x, pig_pulse_x;
-uint8_t pig_pulse_y, pig_pulse_left, pig_pulse_live, pig_boss_hp, pig_drop_x, pig_drop_y;
+uint8_t pig_pulse_y, pig_pulse_left, pig_pulse_live, pig_boss_hp, pig_drop_x, pig_drop_y, pig_drop_target, pig_crouch;
+static uint8_t rafter, drops_left, drop_origin;
 PigEnemy pig_enemies[ENEMY_LIMIT];
 char pig_lines[3][21];
 uint8_t pig_dirty;
@@ -24,7 +25,7 @@ uint8_t pig_dirty;
 static int16_t fx, fy, vy;
 static int8_t knock;
 static uint8_t grounded, jump_buffer, cooldown, strike_gap, message_time, pulse_hits;
-static uint8_t failure, paused, assist_room, floor_cleared, damage_face;
+static uint8_t failure, paused, assist_room, damage_face;
 static uint16_t room_frames;
 static const char *captions[3];
 
@@ -36,11 +37,11 @@ typedef struct {
 /* Positions are absolute feet on the painted hallway floor. Each new pair
    has an unused stretch of floor between its territory and the next pair. */
 static const Encounter bouts[]={
-    {146,0,SMALL,0,PATROL}, {435,514,SMALL,SMALL,PATROL},
+    {146,0,SMALL,0,PATROL}, {435,308,SMALL,SMALL,REAR},
     {818,FIRE_BAR,SMALL,SMALL,CLINGER},
     {163,0,GUARD,0,PATROL}, {605,675,SMALL,GUARD,PATROL},
-    {1142,1096,GUARD,SMALL,REAR},
-    {166,124,SMALL,SMALL,REAR}, {483,566,GUARD,GUARD,PATROL},
+    {1142,1010,GUARD,SMALL,REAR},
+    {166,37,SMALL,SMALL,REAR}, {483,566,GUARD,GUARD,PATROL},
     {926,963,GUARD,SMALL,PATROL}, {1381,1431,GUARD,SMALL,PATROL}
 };
 static const uint8_t first_bout[]={0,3,6}, end_bout[]={3,6,10};
@@ -60,7 +61,8 @@ static void enter(uint8_t room) {
     pig_camera=0; fy=GROUND<<4; vy=0; pig_y=GROUND;
     pig_pose=ELEVEN_STAND; pig_left=0; grounded=1;
     pig_boss_phase=pig_phase_time=0; pig_boss_action=BOSS_WAIT; pig_boss_ticks=32;
-    pig_sweep_x=BOSS_X; floor_cleared=0; pig_boss_hp=9;
+    pig_sweep_x=BOSS_X; pig_crouch=0;rafter=0;drops_left=0;pig_boss_hp=9;
+    if(room==BALLROOM)pig_health=FULL_HEALTH;
     pig_invincible=pig_freeze=pig_fx_ticks=jump_buffer=cooldown=knock=0;
     pig_outro=pig_door_open=pig_cause=message_time=failure=strike_gap=pig_pulse_live=0;
     pig_barrier=0; pig_barrier_x=FIRE_BAR; pig_encounter_live=0;
@@ -90,7 +92,8 @@ static void move(uint8_t j,uint8_t e) {
     }
     if(!(j&J_A) && vy < -25 && vy > -52)vy=-25;
     int8_t dir=(j&J_RIGHT)?1:(j&J_LEFT)?-1:0;
-    int8_t speed=13;
+    pig_crouch=grounded && (j&J_DOWN) && pig_invincible<=51;
+    int8_t speed=pig_crouch?0:pig_room==BALLROOM?18:13;
     if(pig_invincible>51){dir=knock;speed=28;pig_left=damage_face;}
     else if(dir)pig_left=dir<0;
     fx+=dir*speed;
@@ -115,6 +118,7 @@ static void move(uint8_t j,uint8_t e) {
     if(fy>=GROUND*16){fy=GROUND*16;vy=0;grounded=1;}
     pig_y=fy>>4;
     if(pig_invincible>51)pig_pose=ELEVEN_HURT;
+    else if(pig_crouch)pig_pose=ELEVEN_CROUCH;
     else if(pig_fx_ticks && pig_fx==SWISH)pig_pose=ELEVEN_SHOVE;
     else if(!grounded)pig_pose=ELEVEN_JUMP;
     else if(dir)pig_pose=(pig_beat&8)?ELEVEN_STEP:ELEVEN_STRIDE;
@@ -124,7 +128,7 @@ static void move(uint8_t j,uint8_t e) {
 static void spawn(uint8_t slot,uint16_t x,uint8_t kind,uint8_t entry) {
     PigEnemy *a=&pig_enemies[slot];
     a->x=x; a->y=GROUND; a->kind=kind; a->hp=kind==GUARD?3:1; a->left=1; a->flash=0;
-    a->action=entry==CLINGER?CLING:entry==REAR?DORMANT:APPROACH;
+    a->action=entry==CLINGER?CLING:entry==REAR?DORMANT:CHARGE;
     a->timer=slot?14:0;
     if(entry==CLINGER)pig_barrier=1;
 }
@@ -139,8 +143,7 @@ static void begin_bout(void) {
     pig_encounter_live=1;
 }
 
-/* A passed enemy runs back to cover and loses its attack. It remains in the
-   renderer until it leaves the view or has reached its retreat point. */
+/* Both enemies may pursue; space the committed attacks so a player can turn. */
 static void enemy_tick(void) {
     if(!pig_encounter_live)return;
     uint8_t busy=0;
@@ -161,40 +164,50 @@ static void enemy_tick(void) {
         uint16_t dist=distance(a->x,pig_x);
         if(a->timer)--a->timer;
         if(a->action==DORMANT){
-            if(pig_x >= a->x+15 && (pig_enemies[0].action>=ATTACK || pig_x>=bouts[pig_wave].first_x)){
-                a->action=EMERGE; a->timer=19; a->left=0; pig_cue(CUE_TELL);
+            if(!pig_enemies[0].hp || (pig_x >= a->x+15 && (pig_enemies[0].action==WINDUP || pig_x+36>=bouts[pig_wave].first_x))){
+                a->action=EMERGE; a->timer=19; a->left=gap<0; pig_cue(CUE_TELL);
             }
             continue;
         }
-        if(a->action==EMERGE){if(!a->timer)a->action=APPROACH;continue;}
-        if(a->action==CLING)continue;
-        if(gap>48 && a->action!=FLEE){a->action=FLEE;a->timer=50;a->left=1;}
-        if(a->action==FLEE){
-            if(a->x>9)--a->x;
-            if(!a->timer || a->x+16<(int16_t)pig_camera){a->hp=0;a->timer=0;}
+        if(a->action==EMERGE){
+            a->left=gap<0;
+            if(!a->timer)a->action=CHARGE;
             continue;
         }
+        if(a->action==CLING)continue;
         switch(a->action){
-        case APPROACH:
-            a->left=a->x>pig_x;
-            if(dist<=(a->kind==GUARD?50:43) && !a->timer && !strike_gap){
-                a->action=WINDUP; a->timer=a->kind==GUARD?43:36;
-                strike_gap=29; pig_cue(CUE_TELL);
-            }else if(dist>19 && dist<108 && (a->kind!=GUARD || !(pig_beat&1)))a->x+=a->left?-1:1;
+        case CHARGE:
+        case APPROACH:{
+            a->left=gap<0;
+            uint8_t dog=a->kind==SMALL;
+            uint8_t visible=a->x>=(int16_t)pig_camera+5 && a->x<(int16_t)pig_camera+154;
+            if(visible && dist<=(dog?62:47) && !a->timer && !strike_gap){
+                a->action=WINDUP;a->timer=dog?16:25;
+                strike_gap=dog?40:46;pig_cue(CUE_TELL);
+            }else if(dist>18){
+                int8_t stride=(dog || a->action==CHARGE || dist>72)?2:1;
+                a->x+=a->left?-stride:stride;
+            }
             break;
+        }
         case WINDUP:
-            if(!a->timer){a->action=ATTACK;a->timer=a->kind==GUARD?17:14;}
+            if(!a->timer){a->action=ATTACK;a->timer=a->kind==GUARD?17:28;}
             break;
         case ATTACK:
             if(a->kind==SMALL){
-                static const uint8_t pounce[]={0,1,3,5,7,8,9,9,9,8,7,5,3,1};
+                static const uint8_t pounce[]={0,4,8,13,18,21,24,25,26,26,26,26,26,26,26,26,26,26,26,25,24,22,19,16,12,8,5,2};
                 a->y=GROUND-pounce[a->timer];
             }
-            a->x+=a->left?-3:3;
+            int8_t speed=a->kind==SMALL?4:3;
+            a->x+=a->left?-speed:speed;
             if(a->x<10)a->x=10;
             if(a->x>=(int16_t)pig_widths[pig_room]-9)a->x=pig_widths[pig_room]-10;
-            if(distance(a->x,pig_x)<=12 && pig_y+15>=a->y)damage(LUNGE_HIT,!a->left);
-            if(!a->timer){a->y=GROUND;a->action=RECOVER;a->timer=a->kind==GUARD?49:31;}
+            if(distance(a->x,pig_x)<=11){
+                uint8_t bite=a->y-(a->kind==SMALL?7:12);
+                if(bite+4>=pig_y-(pig_crouch?17:31) && bite<=pig_y+2)
+                    damage(LUNGE_HIT,!a->left);
+            }
+            if(!a->timer){a->y=GROUND;a->action=RECOVER;a->timer=a->kind==GUARD?33:22;}
             break;
         case STAGGER:
             if(a->timer>13 && a->x>10 && a->x<pig_widths[pig_room]-10)a->x+=a->left?1:-1;
@@ -219,10 +232,10 @@ static void rescue(void) {
 static void cast_pulse(void) {
     pig_pulse_left=pig_left;
     pig_pulse_x=pig_x+(pig_left?-7:7);
-    pig_pulse_y=pig_y-13;
+    pig_pulse_y=pig_y-(pig_crouch?9:16);
     pig_pulse_live=PULSE_TICKS+1;
     pulse_hits=0;cooldown=20;
-    effect(SWISH,7,CUE_SHOVE);pig_pose=ELEVEN_SHOVE;
+    effect(SWISH,7,CUE_SHOVE);pig_pose=pig_crouch?ELEVEN_CROUCH:ELEVEN_SHOVE;
 }
 
 static void pulse_tick(void) {
@@ -250,8 +263,10 @@ static void pulse_tick(void) {
     }
     for(uint8_t i=0;i<ENEMY_LIMIT;++i){
         PigEnemy *a=&pig_enemies[i];
-        if(!a->hp || (pulse_hits&(1u<<i)) || a->action==DORMANT ||
-           a->action==FLEE || distance(pig_pulse_x,a->x)>10)continue;
+        if(!a->hp || (pulse_hits&(1u<<i)) || a->action==DORMANT)continue;
+        /* A monster touching the casting hand can be inside the first ripple. */
+        if(distance(pig_pulse_x,a->x)>10 &&
+           !(pig_pulse_live==PULSE_TICKS && distance(pig_x,a->x)<=8))continue;
         uint8_t feet=a->action==CLING?108:a->y;
         uint8_t tall=a->kind==GUARD?30:19;
         if(pig_pulse_y+7<feet-tall || pig_pulse_y>feet+2)continue;
@@ -264,14 +279,18 @@ static void pulse_tick(void) {
 }
 
 static void boss_opening(void) {
-    pig_boss_action=BOSS_OPEN;pig_boss_ticks=68;
+    pig_boss_action=BOSS_OPEN;pig_boss_ticks=112;
     pig_cue(CUE_FOCUS);
 }
 
 static void drop_tell(void) {
-    /* Commit the target before the warning. Walking either way clears it. */
-    pig_drop_x=pig_x;pig_drop_y=40;
-    pig_boss_action=FALL_TELL;pig_boss_ticks=39;pig_cue(CUE_TELL);
+    /* Each ceiling bay has its own broken fixture and landing lane. */
+    static const uint8_t rafters[]={16,132,64};
+    static const uint8_t lanes[]={36,96,60};
+    drop_origin=rafters[rafter];pig_drop_target=lanes[rafter];
+    pig_drop_x=drop_origin;pig_drop_y=20;
+    if(++rafter==3)rafter=0;
+    pig_boss_action=FALL_TELL;pig_boss_ticks=44;pig_cue(CUE_TELL);
 }
 
 static void boss_tick(void) {
@@ -280,7 +299,7 @@ static void boss_tick(void) {
     switch(pig_boss_action){
     case BOSS_WAIT:
         if(!pig_boss_ticks){
-            floor_cleared=0;
+            drops_left=1;
             if(pig_boss_phase==1){drop_tell();break;}
             pig_boss_action=SWEEP_TELL;pig_boss_ticks=42;pig_cue(CUE_TELL);
         }
@@ -291,25 +310,25 @@ static void boss_tick(void) {
     case SWEEP:
         pig_sweep_x-=2;
         if(distance(pig_sweep_x,pig_x)<=7 && pig_y>105){
-            floor_cleared=2;damage(SWEEP_HIT,0);
+            damage(SWEEP_HIT,0);
         }
         if(pig_sweep_x < -10){
             if(pig_boss_phase==2)drop_tell();
-            else if(floor_cleared!=2)boss_opening();
-            else{pig_boss_action=BOSS_WAIT;pig_boss_ticks=24;}
+            else boss_opening();
         }
         break;
     case FALL_TELL:
         if(!pig_boss_ticks){pig_boss_action=CEILING_FALL;pig_cue(CUE_THROW);}
         break;
     case CEILING_FALL:
-        pig_drop_y+=4;
+        pig_drop_y+=3;
+        pig_drop_x=drop_origin+((int16_t)pig_drop_target-drop_origin)*(pig_drop_y-20)/100;
         if(distance(pig_drop_x,pig_x)<=10 && pig_drop_y>=pig_y-27 && pig_drop_y<=pig_y+7){
-            floor_cleared=2;damage(FALL_HIT,pig_x>=pig_drop_x);
+            damage(FALL_HIT,pig_x>=pig_drop_x);
         }
         if(pig_drop_y>=126){
-            if(floor_cleared!=2)boss_opening();
-            else{pig_boss_action=BOSS_WAIT;pig_boss_ticks=24;}
+            if(drops_left){--drops_left;drop_tell();}
+            else boss_opening();
         }
         break;
     case BOSS_OPEN:
@@ -377,7 +396,13 @@ static const char *caption(void) {
     if(message_time){
         if(pig_cause==BAR_CLEAR)return "FIRE DOOR OPEN";
     }
-    if(pig_room==BALLROOM)return "REACH MAX";
+    if(pig_room==BALLROOM){
+        if(pig_boss_action==FALL_TELL || pig_boss_action==CEILING_FALL)return "WATCH THE RAFTERS";
+        if(pig_boss_action==BOSS_OPEN)return pig_x<57?"CLOSE IN AND PUSH":"PUSH VECNA";
+        return "REACH MAX";
+    }
+    if(pig_x>=pig_widths[pig_room]-18 && pig_encounter_live)return "CLEAR THE HALL";
+    if(pig_room==HALL && pig_wave==0 && pig_encounter_live)return "DOWN TO CROUCH";
     if(pig_room==HALL && pig_x<144)return "A JUMP   B PUSH";
     return "";
 }
@@ -430,7 +455,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
                 if(pig_room==BALLROOM)boss_tick();
                 else{
                     enemy_tick();
-                    if(pig_x>=pig_widths[pig_room]-14 && !failure){
+                    if(pig_x>=pig_widths[pig_room]-14 && pig_wave>=end_bout[pig_room] && !failure){
                         enter(pig_room==DIRECT?BALLROOM:pig_room+1);safe_marker();
                     }
                 }

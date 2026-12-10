@@ -4,7 +4,7 @@
 #include "tape.h"
 #include <string.h>
 
-extern const uint8_t pig_obj_tiles[], pig_obj_count, pig_stand_count;
+extern const uint8_t pig_obj_tiles[], pig_obj_base, pig_obj_count, pig_stand_count;
 extern const uint16_t pig_obj_colors[], pig_cameo_inks[];
 extern const uint8_t pig_cameo_tiles[],pig_cameo_count;
 extern const uint8_t *const pig_cameos[];
@@ -97,7 +97,7 @@ void pig_load(void) BANKED {
     load_colors_and_tiles(scene);
     set_sprite_palette(0,8,pig_room==FIRST_RUN?pal:pig_obj_colors);
     VBK_REG=0;
-    if(pig_room!=FIRST_RUN)set_sprite_data(64,pig_health==RECAP_NO_HEARTS?pig_stand_count:pig_obj_count,pig_obj_tiles);
+    if(pig_room!=FIRST_RUN)set_sprite_data(pig_obj_base,pig_health==RECAP_NO_HEARTS?pig_stand_count:pig_obj_count,pig_obj_tiles);
     if(pig_room==BALLROOM){
         set_sprite_palette(DEMO_INK,2,pig_cameo_inks);
         set_sprite_palette(MAX_INK,1,pig_cameo_inks+8);
@@ -250,7 +250,10 @@ static void art(uint8_t pose, int16_t world, uint8_t bottom, uint8_t prop, uint8
     if(x<=-24 || x>=160)return;
     for(uint8_t i=0;i<n;++i,p+=3) {
         uint8_t dx=prop&S_FLIPX?(width-8-p[0]):p[0];
-        object(x+dx,y+p[1],p[2],prop);
+        uint8_t ink=prop;
+        if(pose<=ELEVEN_HURT && (prop&7)==ELEVEN_INK && p[1]>=(pose==ELEVEN_CROUCH?24:16))
+            ink=(prop&S_FLIPX)|PSYCHIC_INK;
+        object(x+dx,y+p[1],p[2],ink);
     }
 }
 
@@ -337,8 +340,12 @@ static void ballroom_cast(void) {
         art(SPIKES,pig_sweep_x,120,HAZARD_INK,1);
         art(SPIKES,pig_sweep_x+6,120,HAZARD_INK|S_FLIPX,1);
     }else if(pig_boss_action==FALL_TELL || pig_boss_action==CEILING_FALL){
-        art(CLAW,pig_drop_x-6,119,HAZARD_INK,1);
-        art(CLAW,pig_drop_x+6,119,HAZARD_INK|S_FLIPX,1);
+        art(CLAW,pig_drop_target-7,119,HAZARD_INK,1);
+        art(CLAW,pig_drop_target+7,119,HAZARD_INK|S_FLIPX,1);
+        if(pig_boss_action==FALL_TELL){
+            art(CRACK,pig_drop_x,13,HAZARD_INK,1);
+            art(GLINT,pig_drop_x+2,24+(pig_beat&15),HAZARD_INK,1);
+        }
         art(DEBRIS,pig_drop_x,pig_drop_y+(pig_boss_action==FALL_TELL && (pig_beat&4)?1:0),HAZARD_INK,2);
     }else if(pig_boss_action==BOSS_OPEN){
         art(STAR,110,86,PSYCHIC_INK,1);

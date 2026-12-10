@@ -7,10 +7,10 @@ enum { PIG_FROM_MIND, PIG_FROM_TRACK, PIG_CONTINUE, PIG_FIRST_RUN, PIG_RELEASE }
 enum { HALL, CLASSROOM, DIRECT, LOCKERS, CATWALK, LOBBY, BALLROOM, FIRST_RUN };
 enum { GROUND = 120, SCHOOL_STATE = 10, FIRST_RUN_STATE = 11 };
 enum { SMALL, CASTER, GUARD };
-enum { APPROACH, WINDUP, ATTACK, RECOVER, STAGGER, FLEE, CLING, EMERGE, DORMANT };
+enum { APPROACH, WINDUP, ATTACK, RECOVER, STAGGER, CHARGE, CLING, EMERGE, DORMANT };
 enum { BOSS_WAIT, SWEEP_TELL, SWEEP, FALL_TELL, BOSS_OPEN, BOSS_REEL, BOSS_DOWN, CEILING_FALL };
 enum {
-    ELEVEN_STAND, ELEVEN_STEP, ELEVEN_STRIDE, ELEVEN_JUMP, ELEVEN_FOCUS, ELEVEN_SHOVE, ELEVEN_HOLD, ELEVEN_HURT,
+    ELEVEN_STAND, ELEVEN_STEP, ELEVEN_STRIDE, ELEVEN_JUMP, ELEVEN_FOCUS, ELEVEN_SHOVE, ELEVEN_CROUCH, ELEVEN_HURT,
     SMALL_STAND, SMALL_STEP, SMALL_COIL, SMALL_LUNGE, SMALL_REST,
     CASTER_STAND, CASTER_TELL, CASTER_CAST, CASTER_REST,
     GUARD_STAND, GUARD_STEP, GUARD_BRACE, GUARD_LUNGE, GUARD_REST,
@@ -31,7 +31,7 @@ extern uint8_t pig_barrier, pig_intro, pig_outro, pig_door_open;
 extern uint8_t pig_beat, pig_wave, pig_cause, pig_freeze, pig_encounter_live;
 extern uint16_t pig_x, pig_camera, pig_barrier_x;
 extern int16_t pig_sweep_x, pig_pulse_x;
-extern uint8_t pig_pulse_y, pig_pulse_left, pig_pulse_live, pig_boss_hp, pig_drop_x, pig_drop_y;
+extern uint8_t pig_pulse_y, pig_pulse_left, pig_pulse_live, pig_boss_hp, pig_drop_x, pig_drop_y, pig_drop_target, pig_crouch;
 extern PigEnemy pig_enemies[ENEMY_LIMIT];
 
 typedef struct {

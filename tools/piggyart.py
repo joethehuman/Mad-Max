@@ -110,6 +110,9 @@ def scene(i, kind, name, width, masters):
     return len(patterns), variant
 
 
+OBJ_BASE = 16
+
+
 def sprites():
     image,_ = next(frames(ART/'Characters and powers.aseprite'))
     fighters,_ = next(frames(ART/'School fighters.aseprite'))
@@ -119,23 +122,24 @@ def sprites():
     inks = [0]*8+[1]*9+[2]*5+[3]*6+[4]*2+[7,7,5,5,5,6,5,6,6,6,6,6,4,7,1]
     for i,ink in enumerate(inks):
         ox,oy = 24*(i%8),32*(i//8)
-        colors = [(0,0,0,0)] + [tuple(bytes.fromhex(v[1:]))+(255,) for v in SPRITE_INKS[ink]]
         pose = []
-        if i in (6,13,14,15,16,30,32,40,41):
+        if i in (13,14,15,16,30,32,40,41):
             parts.append([0]);continue
         sheet = fighters if i < 28 or i == 31 or i >= 43 else image
         for y in range(0,32,8):
+            palette=5 if i<8 and y>=(24 if i==6 else 16) else ink
+            colors=[(0,0,0,0)]+[tuple(bytes.fromhex(v[1:]))+(255,) for v in SPRITE_INKS[palette]]
             for x in range(0,24,8):
                 pixels = [colors.index(v) for v in sheet.crop((ox+x,oy+y,ox+x+8,oy+y+8)).getdata()]
                 if not any(pixels):
                     continue
                 key = tile(pixels)
                 idx = patterns.setdefault(key,len(patterns))
-                pose += [x,y,64+idx]
+                pose += [x,y,OBJ_BASE+idx]
         parts.append([len(pose)//3, *pose])
-    assert len(patterns)<=192,len(patterns)
+    assert len(patterns)<=256-OBJ_BASE,len(patterns)
     inks=list(SPRITE_INKS)
-    inks[:4]=[('#262035','#e57475','#ffedbd'),('#231e2a','#936363','#ffd4aa'),
+    inks[:4]=[('#262035','#bd806b','#ffe5c8'),('#231e2a','#936363','#ffd4aa'),
               ('#241d30','#aa646e','#ffe1b0'),('#281a32','#b05560','#ffc1a6')]
     return [v for pattern in patterns for v in pattern],parts,[bgr(c) for p in inks for c in
               [(0,0,0),*[tuple(bytes.fromhex(v[1:])) for v in p]]]
@@ -161,6 +165,7 @@ def main():
     tiles,parts,colors=sprites()
     cameo.check_release(poses,parts[0])
     standing=len(set(parts[0][3::3]))
+    content+=f'const uint8_t pig_obj_base={OBJ_BASE};\n'
     content+=f'const uint8_t pig_stand_count={standing};\n'
     content += data('pig_obj_colors',colors,'uint16_t') + data('pig_obj_tiles',tiles)
     for i,p in enumerate(parts):

@@ -4,7 +4,7 @@ import numpy as np
 from export_ase import frames
 from palette import BUILD, ROOT, array, file, rgb555, tilebytes
 from snowball_palettes import LIGHTING, TITLE, gym_palette
-from piggyart import sprites
+from piggyart import OBJ_BASE, sprites
 
 
 def background(image, stage, patterns):
@@ -43,7 +43,7 @@ def gym_cast(patterns):
         pieces = poses[pose]
         for i in range(1, len(pieces), 3):
             x, y, tile = pieces[i:i+3]
-            source = (tile-64)*16
+            source = (tile-OBJ_BASE)*16
             grid[(y//8)*3+x//8] = bytes(tiles[source:source+16])
         if pose == 22:
             # OBJ 1 uses dark, highlight, midtone in the approved Max palette.
