@@ -89,7 +89,12 @@ def ride():
     for n in range(22):
         bank = n + 6 if n < 17 else n - 17 + 162
         key = f"road{bank}"
-        source = unit(key + ".c")[key].reshape(-1, 289)
+        data = unit(key + ".c")
+        if "cells" in data:
+            cells = data["cells"].reshape(-1, 17)[data["offsets"] // 17].reshape(-1, 17, 17)
+            source = np.concatenate((cells[:, :, :16].reshape(-1, 272), cells[:, :, 16]), axis=1)
+        else:
+            source = data[key].reshape(-1, 289)
         for j,column in enumerate(source):
             pals=swatches("ride")
             if 3760 <= (n*48+j)*8 < 3856:pals[7]=swatches("ride-tank")[0]
@@ -250,6 +255,8 @@ def storms():
             edge=unit(f"storm_edge_{int(final)*5+s}.c")
             attrs=edge["edge_inks"]
             native=indices(edge["edge_bits"])
+            if "edge_index" in edge:
+                native=native[edge["edge_index"]]
             starts=([0,8,16,25,34] if final else [0,7,14,21,29])
             start=(geometry(final)[0][starts[s]][0]+7)//8
             heads=[*range(32),*(range(start,start+7) if s else ())]

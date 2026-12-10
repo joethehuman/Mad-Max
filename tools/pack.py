@@ -15,17 +15,23 @@ for start in range(0,width,48):
     index=start//48
     bank=6+index if index<17 else 162+index-17
     cols=[road[y*width+x] for x in range(start,min(start+48,width)) for y in range(17)]
-    chunks=bytearray()
-    for i in range(0,len(cols),17):
-        chunks.extend(b''.join(t for t,p in cols[i:i+17]))
-        for _,p in cols[i:i+17]:
-            x=(start+i//17)*8
-            if p==8: assert 3760<=x<3856
-            if p==7: assert x+8<=27*128-54 or x>=34*128+106
-            chunks.append(min(7,p))
-    name='road'+str(bank);roadnames.append(name)
-    file(bank,name,array(name,chunks));registry+=f'extern const uint8_t {name}[];\n'
-registry+='const uint8_t *const road_banks[]={'+','.join(roadnames)+'};\n'
+    # Neighbouring columns share most of their tile patterns. A column is still
+    # uploaded in one VRAM transfer after its 17 cells have been gathered.
+    cells = {}
+    lookup = []
+    for i, (tile, ink) in enumerate(cols):
+        x = (start + i // 17) * 8
+        if ink == 8: assert 3760 <= x < 3856
+        if ink == 7: assert x + 8 <= 27*128-54 or x >= 34*128+106
+        cell = tile + bytes([min(7, ink)])
+        lookup.append(17 * cells.setdefault(cell, len(cells)))
+    name = 'road' + str(bank)
+    roadnames.append('&' + name)
+    payload = 'static ' + array('cells', b''.join(cells))
+    payload += 'static ' + array('offsets', lookup, 'uint16_t')
+    file(bank, name, payload + 'const RoadBlock ' + name + '={cells,offsets};\n')
+    registry += 'extern const RoadBlock ' + name + ';\n'
+registry += 'const RoadBlock *const road_banks[]={' + ','.join(roadnames) + '};\n'
 # Each channel moves by at most one CGB intensity step per lighting update.
 # All tiles in the viewport share one instant of the afternoon-to-dusk transition.
 # Key both endpoints by source pigment so steel and foliage retain their

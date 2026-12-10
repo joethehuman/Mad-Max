@@ -4,9 +4,9 @@
 #include "mind.h"
 #include "tape.h"
 
-extern const uint16_t story_catalog[STORY_COUNT], story_lengths[STORY_COUNT];
-extern const uint8_t story_pages[STORY_COUNT];
-extern uint8_t story_page;
+extern const uint8_t story_catalog[STORY_COUNT];
+extern const uint16_t story_addresses[STORY_COUNT], story_lengths[STORY_COUNT];
+extern uint16_t story_address;
 void story_rewind_audio(void) NONBANKED;
 void story_emit(uint8_t value) NONBANKED;
 uint8_t story_recording, story_sound_enabled, story_skip_mask, story_keys;
@@ -15,7 +15,7 @@ extern uint8_t story_audio_overflow;
 void story_log_register(uint8_t reg, uint8_t value) NONBANKED {
     story_emit(reg); story_emit(value);
 }
-extern uint16_t story_bank, story_next;
+extern uint8_t story_bank, story_next;
 extern uint8_t story_ticks, story_caption_state;
 uint8_t story_holding;
 void story_init(void) NONBANKED;
@@ -39,7 +39,7 @@ static void film_maps(void) {
 uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED {
     story_bank = story_catalog[scene];
     if (!story_bank) return 0;
-    story_page = story_pages[scene];
+    story_address = story_addresses[scene];
     tape_dim_display();
     mind_map_count = 0;
     film_maps();

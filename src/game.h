@@ -10,7 +10,8 @@ extern const uint16_t pal[],title_pal[],rise_pal[],other_pal[],dedication_pal[],
 extern const uint16_t rise_accents[],rise_objects[];
 extern const uint8_t rise_count;
 extern const Shot title_shots[],rise_shots[],other_shots[],dedication_shots[],liner_shots[];
-extern const uint8_t *const road_banks[];
+typedef struct { const uint8_t *cells; const uint16_t *offsets; } RoadBlock;
+extern const RoadBlock *const road_banks[];
 extern const uint16_t tape_font_colors[];
 extern const char glyphs[];
 extern const uint8_t font[];

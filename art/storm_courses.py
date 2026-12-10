@@ -217,7 +217,11 @@ def sector_data(final,sector,skies,cloud,mixed,slots,rows):
             over=cloud.crop((x*8,by,x*8+8,by+8))
             tile,ink=composite(base,over,rows);bits.extend(tile);inks.append(ink|(slots[i][0]<<3))
     code=f'#pragma bank {168+key}\n#include "storm_landscape.h"\n#include "storm_mix.inc"\n'
-    code+='static '+array('edge_bits',bits)+'static '+array('edge_inks',inks)
+    patterns = {}
+    indices = [patterns.setdefault(bytes(bits[i:i+16]), len(patterns)) for i in range(0,len(bits),16)]
+    code += 'static ' + array('edge_bits', b''.join(patterns))
+    code += 'static ' + array('edge_index', indices, 'uint16_t' if len(patterns)>256 else 'uint8_t')
+    code += 'static ' + array('edge_inks', inks)
     code+=f'#define SECTOR_START {start}\n#define HAS_SEAM {int(sector!=0)}\n#define EDGE_COLUMN storm_edge_{key}\n'
     (GEN/f'storm_edge_{key}.c').write_text(code+'#include "storm_edge.inc"\n')
 

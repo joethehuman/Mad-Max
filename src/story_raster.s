@@ -1,24 +1,32 @@
 ; Cycle-timed CGB palette streaming based on the GBDK-2020 CC0 hicolor example.
-; Run on the fixed bank so the raster stack can address all 512 MBC5 banks.
+; Run on the fixed bank while the raster streams native color spans from the MBC5 atlas.
 .module story_raster
 .globl _story_active, _story_elapsed, _tape_elapsed, _tape_shot, _tape_score_frame
 .globl _story_skip_mask, _story_keys, _story_sound_enabled, _joypad
 .globl _story_lengths, _story_emit, _story_rewind_audio, _story_audio_overflow
 .globl _story_catalog, _story_init, _story_field, _story_flip, __current_bank
 .globl _story_bank, _story_next, _story_ticks, _story_fade, _story_cel
-.globl _story_pages, _story_page, _story_tape_marks
+.globl _story_addresses, _story_address, _story_tape_marks
 .area _DATA
-_story_bank:: .ds 2
-_story_page:: .ds 1
-_story_next:: .ds 2
-next_page: .ds 1
-next_tiles: .ds 2
-next_tiles_page: .ds 1
+_story_bank:: .ds 1
+_story_address:: .ds 2
+; Keep the next twelve bytes in the same order as the cartridge cel header.
+_story_next:: .ds 1
+next_address: .ds 2
 _story_ticks:: .ds 1
 _story_fade:: .ds 1
 _story_caption_state:: .ds 1
-job_pos: .ds 1
-job_stop: .ds 1
+next_plan_bank: .ds 1
+next_plan_address: .ds 2
+own_plan_bank: .ds 1
+own_plan_address: .ds 2
+palette_program: .ds 2
+palette_cursor: .ds 2
+rows_left: .ds 1
+plan_bank: .ds 1
+plan_cursor: .ds 2
+groups_left: .ds 1
+
 _story_cel:: .ds 1
 .globl _story_holding
 story_sp: .ds 2
@@ -29,11 +37,9 @@ _story_audio_overflow:: .ds 1
 front: .ds 1
 .area _HOME
 _story_catalog::
-    .rept 14
-        .db 0
-    .endm
-_story_pages::
     .ds 7
+_story_addresses::
+    .ds 14
 _story_lengths::
     .rept 14
         .db 0
@@ -205,67 +211,75 @@ increment_score:
     inc (hl)
     ret
 
-bank_hl:
-    ld a,(hl+)
-    ld (0x2000),a
-    ld a,(hl)
-    ld (0x3000),a
-    ret
+; Every pointer in the 4 MiB image uses an eight-bit ROM bank.
 restore_bank:
-    xor a
-    ld (0x3000),a
     ldh a,(__current_bank)
     ld (0x2000),a
     ret
-frame_info:
-    ; Header holds successor banks/pages, exposure/interaction state, precomputed
-    ; DMA job bounds and, finally, a tile pointer used only on film entry.
-    ld a,(_story_page)
+
+.macro load_word address
+    ld a,(address)
+    ld l,a
+    ld a,(address+1)
     ld h,a
-    ld l,#0
+.endm
+.macro save_word address
+    ld a,l
+    ld (address),a
+    ld a,h
+    ld (address+1),a
+.endm
+
+frame_info:
+    ld a,(_story_bank)
+    ld (0x2000),a
+    load_word _story_address
     ld de,#_story_next
-    .rept 11
+    .rept 12
         ld a,(hl+)
         ld (de),a
         inc de
     .endm
+    save_word palette_program
     ret
-_story_init::
-    ld hl,#_story_bank
-    call bank_hl
-    call frame_info
-    ld a,(hl+)
-    ld b,a
-    ld a,(hl+)
-    ld c,a
-    ld a,(hl)
-    ld h,a
-    ld l,#0
-    ld a,b
+
+; A = program bank, HL = program start. One group is consumed per LCD field.
+set_plan:
+    ld (plan_bank),a
+    or a
+    jr z,no_plan
     ld (0x2000),a
-    ld a,c
-    ld (0x3000),a
+    ld a,(hl+)
+    ld (groups_left),a
+    save_word plan_cursor
+    ret
+no_plan:
+    ld (groups_left),a
+    ret
+successor_plan:
+    load_word next_plan_address
+    ld a,(next_plan_bank)
+    jp set_plan
+
+_story_init::
     xor a
+    ld (0x3000),a
     ld (front),a
     ld (_story_cel),a
     ldh (0x41),a
-    ld b,#4
-initial_stage:
-    push bc
-initial_vblank:
-    ldh a,(0x44)
-    cp #144
-    jr nz,initial_vblank
-    call dma
-    call dma
-    pop bc
-    dec b
-    jr nz,initial_stage
+    call frame_info
+    load_word own_plan_address
+    ld a,(own_plan_bank)
+    call set_plan
+warmup:
+    call wait_new_vblank
+    call transfer_group
+    ld a,(groups_left)
+    or a
+    jr nz,warmup
+    call successor_plan
     call audio_field
-first_display_vblank:
-    ldh a,(0x44)
-    cp #144
-    jr nz,first_display_vblank
+    call wait_new_vblank
     xor a
     ldh (0x42),a
     ldh (0x43),a
@@ -276,12 +290,18 @@ first_display_vblank:
     ld a,#8
     ldh (0x41),a
     jp restore_bank
+wait_new_vblank:
+    ldh a,(0x44)
+    cp #144
+    jr nc,wait_new_vblank
+wait_for_vblank:
+    ldh a,(0x44)
+    cp #144
+    jr c,wait_for_vblank
+    ret
+
 _story_field::
-    ld hl,#_story_bank
-    call bank_hl
     call raster
-    ; Once the last visible row has the correct palette, its remaining LCD
-    ; time is available for the next APU event ahead of the VBlank DMA.
     ld a,(_story_holding)
     or a
     jr nz,sample_keys
@@ -290,31 +310,14 @@ _story_field::
 sample_keys:
     ld a,(_story_skip_mask)
     or a
-    jr z,wait_dma
+    jr z,field_transfer
     call _joypad
     ld (_story_keys),a
-wait_dma:
-    ldh a,(0x44)
-    cp #144
-    jr c,wait_dma
-    ld a,(job_pos)
-    ld l,a
-    ld a,(job_stop)
-    cp l
-    jr z,field_end
-    ld a,l
-    add a,#12
-    ld (job_pos),a
-    ld a,(next_tiles)
-    ld (0x2000),a
-    ld a,(next_tiles+1)
-    ld (0x3000),a
-    ld a,(next_tiles_page)
-    ld h,a
-    call dma
-    call dma
-field_end:
+field_transfer:
+    call wait_for_vblank
+    call transfer_group
     jp restore_bank
+
 _story_flip::
     ld hl,#_story_cel
     inc (hl)
@@ -326,54 +329,115 @@ _story_flip::
     ld a,#0x89
 set_page:
     ldh (0x40),a
-    ld hl,#_story_next
-    call bank_hl
     ld a,(_story_next)
     ld (_story_bank),a
-    ld a,(_story_next+1)
-    ld (_story_bank+1),a
-    ld a,(next_page)
-    ld (_story_page),a
+    load_word next_address
+    save_word _story_address
     call frame_info
+    call successor_plan
     jp restore_bank
-; Six bytes per job: VRAM bank plus registers HDMA1..5. Bit 7 of HDMA5=0 (GDMA).
-dma:
+
+; The ROM atlas is read directly by the CGB DMA controller. Each destination
+; belongs to the hidden tile/map page until the flip at the authored field.
+transfer_group:
+    ld hl,#groups_left
+    ld a,(hl)
+    or a
+    ret z
+    dec (hl)
+    ld a,(plan_bank)
+    ld (0x2000),a
+    load_word plan_cursor
     ld a,(hl+)
+    or a
+    jr z,group_done
+    ld c,a
+next_transfer:
+    ld a,(hl+)
+    ld b,a
+    ld a,(hl+)
+    ldh (0x51),a
+    ld a,(hl+)
+    ldh (0x52),a
+    swap a
+    ldh (0x54),a
+    ld a,(hl+)
+    ldh (0x53),a
+    rlca
     ldh (0x4f),a
-    ld c,#0x51
-    .rept 5
-        ld a,(hl+)
-        ldh (c),a
-        inc c
-    .endm
+    ld a,(hl+)
+    ld d,a
+    ld a,b
+    ld (0x2000),a
+    ld a,d
+    ldh (0x55),a
+    ld a,(plan_bank)
+    ld (0x2000),a
+    dec c
+    jr nz,next_transfer
+group_done:
+    save_word plan_cursor
     ret
 
-; Cycle-sensitive. SP temporarily streams RGB555 words from the mapped ROM bank.
-; Seed all eight palettes during VBlank, then replace alternating groups of four.
+; Switch sources before HBlank. Adjacent rows in the same ROM span continue
+; directly from SP. Interrupts stay disabled while SP reads palette colors.
+.macro palette_row ?continuing,?ready
+    ld a,(rows_left)
+    or a
+    jr nz,continuing
+    ld a,(_story_bank)
+    ld (0x2000),a
+    load_word palette_cursor
+    ld a,(hl+)
+    ld b,a
+    ld a,(hl+)
+    ld d,a
+    ld a,(hl+)
+    ld c,a
+    and #0xe0
+    ld e,a
+    save_word palette_cursor
+    ld a,b
+    ld (0x2000),a
+    ld h,d
+    ld l,e
+    ld sp,hl
+    ld hl,#0xff69
+    ld a,c
+    and #31
+    jr ready
+continuing:
+    dec a
+ready:
+    ld (rows_left),a
+.endm
 raster:
     ld (story_sp),sp
-    ld a,(_story_page)
-    ld h,a
-    ld l,#16
-    ld sp,hl
-    ld hl,#0xff68
-    ld a,#0x80               ; BG palette index zero with auto-increment
-    ld (hl+),a               ; HL now points to the color data register
-    .rept 32
-        pop de
-        ld (hl),e
-        ld (hl),d
+    load_word palette_program
+    save_word palette_cursor
+    xor a
+    ld (rows_left),a
+    ld a,#0x80
+    ldh (0x68),a
+    .rept 2
+        palette_row
+        .rept 16
+            pop de
+            ld (hl),e
+            ld (hl),d
+        .endm
     .endm
 wait_for_display:
     ldh a,(0x41)
     bit 1,a
     jr z,wait_for_display
 raster_line:
+    palette_row
     pop bc
     pop de
     xor a
     ldh (0x0f),a
-    halt                     ; resume on mode-0 request, with four bytes ready
+    halt
     ld (hl),c
     ld (hl),b
     ld (hl),e
@@ -385,10 +449,7 @@ raster_line:
     .endm
     ldh a,(0x44)
     cp #143
-    jr c,raster_line
-    ld a,(story_sp)
-    ld l,a
-    ld a,(story_sp+1)
-    ld h,a
+    jp c,raster_line
+    load_word story_sp
     ld sp,hl
     ret

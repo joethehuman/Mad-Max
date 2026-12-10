@@ -345,9 +345,16 @@ static void column(uint16_t col){
     uint8_t bank=col/48,cache=col%24,base=(cache%12)*17;
     uint8_t ids[17],attr[17],vb=cache>=12;
     SWITCH_ROM(bank<17 ? 6+bank : 162+(bank-17));
-    const uint8_t *data=road_banks[bank]+(col%48)*289u;
-    VBK_REG=vb;set_bkg_data(base,17,data);
-    for(uint8_t i=0;i<17;i++){ids[i]=base+i;attr[i]=data[272+i]|(vb<<3);}
+    const RoadBlock *block = road_banks[bank];
+    const uint16_t *offsets = block->offsets + (col % 48) * 17u;
+    uint8_t patterns[17*16];
+    for (uint8_t i=0; i<17; ++i) {
+        const uint8_t *cell = block->cells + *offsets++;
+        memcpy(patterns + 16u*i, cell, 16);
+        ids[i]=base+i;
+        attr[i]=cell[16] | (vb<<3);
+    }
+    VBK_REG=vb;set_bkg_data(base,17,patterns);
     VBK_REG=1;set_bkg_tiles(col&31,0,1,17,attr);VBK_REG=0;set_bkg_tiles(col&31,0,1,17,ids);
 }
 static void follow(void){
