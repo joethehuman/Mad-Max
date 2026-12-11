@@ -1,7 +1,8 @@
-"""Use the approved Max master at native scale in Piggy Back's mixed-actor gym."""
+"""Pack Max’s pinned, standing and running cels at native scale for the gym."""
 from functools import lru_cache
 import json
 from PIL import Image
+from export_ase import frames as ase_frames
 
 # The two school-enemy palettes are unused in the gym; the old Max slot is the third.
 # Closest shared shades for the moving cels. Pose geometry and transparency are unchanged.
@@ -13,11 +14,15 @@ BOUND_WORLD=(124,88)
 def load(root):
     frames=json.loads((root/'art/animation-map.json').read_text())['frames']
     im=Image.open(root/'build/final-atlas.png').convert('RGBA')
-    out=[]
-    # Brace against the vines, stand, then two distinct contact poses from the real run.
-    for i in (37,0,12,15):
+    pinned,_=next(ase_frames(root/'art/piggy/Max pinned.aseprite'))
+    assert pinned.size==(32,40)
+    cels=[pinned]
+    for i in (0,12,15):
         x,y,w,h=frames[i]['rect']; assert frames[i]['anchor']==[16,36]
-        cel=im.crop((x,y,x+w,y+h))
+        cels.append(im.crop((x,y,x+w,y+h)))
+    out=[]
+    for cel in cels:
+        w,h=cel.size
         out.append({(xx,yy):bytes(p[:3]).hex() for yy in range(h) for xx in range(w)
                     if (p:=cel.getpixel((xx,yy)))[3]})
     return out
