@@ -6,7 +6,7 @@
 
 extern const uint8_t pig_hall_tiles[],pig_hall_count,pig_boss_tiles[],pig_boss_count;
 extern const uint8_t pig_obj_tiles[], pig_obj_base, pig_obj_count, pig_stand_count;
-extern const uint16_t pig_obj_colors[], pig_cameo_inks[];
+extern const uint16_t pig_obj_colors[], pig_cameo_inks[], pig_wall_colors[];
 extern const uint8_t pig_cameo_tiles[],pig_cameo_count;
 extern const uint8_t *const pig_cameos[];
 extern const uint8_t *const pig_parts[];
@@ -31,6 +31,44 @@ static uint8_t column_buffer[36];
 static void read_bank(uint8_t bank, void *out, const uint8_t *from, uint16_t total) NONBANKED {
     uint8_t old=CURRENT_BANK;
     SWITCH_ROM(bank);memcpy(out,from,total);SWITCH_ROM(old);
+}
+
+/* The banners finish at line 47. Their three palettes can carry Max's
+   exact colors below them. The first painted row of her pose is line 56. */
+static uint16_t banner_inks[12],wall_inks[12];
+static uint8_t wall_active,old_stat,old_lyc,old_lcd_ie;
+
+static void wall_colors(void) NONBANKED {
+    uint8_t index=BCPS_REG;
+    set_bkg_palette(4,3,wall_inks);
+    BCPS_REG=index;
+}
+
+static void banner_colors(void) NONBANKED {
+    uint8_t index=BCPS_REG;
+    set_bkg_palette(4,3,banner_inks);
+    BCPS_REG=index;
+}
+
+static void start_wall(void) {
+    read_bank(scene->room,banner_inks,(const uint8_t *)(scene->colors+16),sizeof(banner_inks));
+    memcpy(wall_inks,pig_wall_colors,sizeof(wall_inks));
+    __critical {
+        old_stat=STAT_REG;old_lyc=LYC_REG;old_lcd_ie=IE_REG&LCD_IFLAG;
+        LYC_REG=48;STAT_REG=STATF_LYC;IF_REG&=~LCD_IFLAG;
+        add_VBL(banner_colors);add_LCD(wall_colors);IE_REG|=LCD_IFLAG;
+        wall_active=1;
+    }
+}
+
+void pig_end_wall(void) BANKED {
+    if(!wall_active)return;
+    __critical {
+        remove_LCD(wall_colors);remove_VBL(banner_colors);
+        STAT_REG=old_stat;LYC_REG=old_lyc;
+        IE_REG=(IE_REG&~LCD_IFLAG)|old_lcd_ie;wall_active=0;
+    }
+    banner_colors();
 }
 
 static void load_colors_and_tiles(const PigScene *s) NONBANKED {
@@ -140,8 +178,10 @@ void pig_load(void) BANKED {
 static void reveal_room(void) {
     if (!room_covered) return;
     reveal_colors(scene->room,scene->colors);
-    if(pig_room==BALLROOM && pig_health!=RECAP_NO_HEARTS && !pig_door_open)
+    if(pig_room==BALLROOM && pig_health!=RECAP_NO_HEARTS && !pig_door_open){
         set_bkg_palette(1,1,active_vine_inks);
+        start_wall();
+    }
     SHOW_SPRITES;
     room_covered=0;
 }

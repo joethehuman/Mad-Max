@@ -272,6 +272,7 @@ static void enemy_tick(void) {
 }
 
 static void rescue(void) {
+    pig_end_wall();
     pig_pose=ELEVEN_STAND;pig_left=0;
     pig_boss_phase=4;pig_boss_action=BOSS_DOWN;pig_boss_ticks=RELEASE_END;
     pig_door_open=pig_outro=1; pig_cue(CUE_BREAK);
@@ -575,10 +576,10 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             }
             if(!--pig_boss_ticks){silence();return 1;}
         }else if(failure){
-            if(e&J_A){tutorial=0;pig_health=FULL_HEALTH;enter(course_assist?assist_room:HALL);continue;}
-            if(e&J_B)return 0;
+            if(e&J_A){pig_end_wall();tutorial=0;pig_health=FULL_HEALTH;enter(course_assist?assist_room:HALL);continue;}
+            if(e&J_B){pig_end_wall();return 0;}
         }else if(paused){
-            if(e&J_B)return 0;
+            if(e&J_B){pig_end_wall();return 0;}
             if(e&J_START)paused=0;
         }else if(e&J_START){tutorial=0;paused=1;silence();}
         else if(pig_freeze)--pig_freeze;

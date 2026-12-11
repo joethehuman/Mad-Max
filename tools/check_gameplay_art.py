@@ -181,6 +181,9 @@ def school():
     for n, name in [(0, "Main Hall"), (1, "Classrooms"), (2, "West Wing"), (6, "Snow Ball")]:
         d = unit(f"pig_scene_{n}.c")
         pal = d[f"pig_colors_{n}"]
+        if n == 6:
+            wall = pal.copy()
+            wall[16:28] = unit("pig_data.c")["pig_wall_colors"]
         base = d[f"pig_columns_{n}"].reshape(-1, 18, 2).transpose(1, 0, 2)
         for i, im in enumerate(master("piggy/" + name)):
             cells = base.copy()
@@ -193,6 +196,7 @@ def school():
             got = raster(d[f"pig_patterns_{n}"], ids, attrs, pal, im.width // 8)
             mask = np.ones(got.shape, bool)
             if n == 6 and i < 2:
+                got[48:120] = raster(d["pig_patterns_6"], ids, attrs, wall, im.width // 8)[48:120]
                 for x, y in actor:
                     mask[y + BOUND_WORLD[1] - 36, x + BOUND_WORLD[0] - 16] = False
             compare(f"school/{name}/{i}", got, cgb(im), mask)
@@ -213,8 +217,13 @@ def school():
                     x = (num - 90) % 20
                     y = 11 + (num - 90) // 20
                     cel = 14 if x & 1 else 8
-                orig = pal.reshape(-1, 4)[attr & 7][raw[int(from_id) + (128 if attr & 8 else 0)]]
-                new = active.reshape(-1, 4)[new_attr & 7][
+                lower_wall = phase < 2 and y >= 6
+                original = wall if lower_wall else pal
+                displayed = active.copy()
+                if lower_wall:
+                    displayed[16:28] = wall[16:28]
+                orig = original.reshape(-1, 4)[attr & 7][raw[int(from_id) + (128 if attr & 8 else 0)]]
+                new = displayed.reshape(-1, 4)[new_attr & 7][
                     raw[int(to_id) + (128 if new_attr & 8 else 0)]
                 ]
                 alpha = np.asarray(shafts)[24:32, cel * 32 + 12 : cel * 32 + 20, 3]

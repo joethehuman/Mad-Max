@@ -33,7 +33,7 @@ def bgr(ink):
     return r | (g<<5) | (b<<10)
 
 
-def scene(i, kind, name, width, masters):
+def scene(i, kind, name, width, masters, pinned_accents):
     if kind in ('hall','class','west'):
         from gameplay_inks import swatches
         colors = [(*c,255) for row in swatches('combat-'+kind) for c in row]
@@ -58,9 +58,12 @@ def scene(i, kind, name, width, masters):
                 p = next((j for j,g in enumerate(groups) if used.issubset(g) and (kind!="ballroom" or j!=1)),None)
                 if p is None:
                     raise ValueError(f'{name} tile at {x},{y} uses colors outside a single CGB palette')
-                if kind=="ballroom" and len(maps)<2:
-                    cell=cameo.bound_base(cell,x,y,groups[p],masters[0])
-                pixels = tile([groups[p].index(v) for v in cell])
+                if kind=="ballroom" and len(maps)<2 and y>=48:
+                    assert p<4 or y>=120, ("banner palette below banners",x,y,p)
+                    p,values=cameo.bound_base(cell,x,y,p,groups[p],masters[0],pinned_accents)
+                else:
+                    values=[groups[p].index(v) for v in cell]
+                pixels = tile(values)
                 # The live fight borrows the speaker palette for illuminated
                 # vines. Its housing shares the existing lilac doorway trim;
                 # the released and cold-recap plate keeps its original palette.
@@ -210,15 +213,17 @@ def main():
 
     rooms = []
     masters=cameo.load(ROOT)
+    pinned_accents={}
     for i,(kind,name,width,*_) in enumerate(ROOMS):
-        count,variant=scene(i,kind,name,width,masters)
+        count,variant=scene(i,kind,name,width,masters,pinned_accents)
         for const in ('colors','patterns','columns'):
             content += f'extern const {"uint16_t" if const=="colors" else "uint8_t"} pig_{const}_{i}[];\n'
         if variant!='0':
             content += f'extern const uint8_t {variant}[];\n'
         rooms.append(f'{{{136+i},{width},pig_colors_{i},pig_patterns_{i},pig_columns_{i},{count},{variant}}}')
     content += 'const PigScene pig_scenes[]={\n'+',\n'.join(rooms)+'\n};\n'
-    native,poses=cameo.encode(masters,tile)
+    native,poses=cameo.encode([pinned_accents,*masters[1:]],tile)
+    content+=data('pig_wall_colors',[bgr(c) for group in cameo.WALL_GROUPS for c in group],'uint16_t')
     content += data('pig_cameo_tiles',native)+f'const uint8_t pig_cameo_count={len(native)//16};\n'
     for i,pose in enumerate(poses):content+=data(f'pig_cameo_{i}',pose)
     content+='const uint8_t *const pig_cameos[]={'+','.join(f'pig_cameo_{i}' for i in range(len(poses)))+'};\n'

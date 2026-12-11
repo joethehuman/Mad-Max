@@ -57,6 +57,7 @@ extern uint8_t pig_dirty;
 enum { RELEASE_END=232, RELEASE_LAND=32, RELEASE_RUN=112, RECAP_NO_HEARTS=255 };
 void piggy_release_recap(void) BANKED;
 uint8_t piggy_play(uint8_t entry) BANKED;
+void pig_end_wall(void) BANKED;
 void pig_load(void) BANKED;
 void pig_draw(void) BANKED;
 void pig_cue(uint8_t cue) BANKED;

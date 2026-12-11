@@ -27,16 +27,30 @@ def load(root):
                     if (p:=cel.getpixel((xx,yy)))[3]})
     return out
 
-def bound_base(pixels,ox,oy,group,master):
-    """Retain the clean underlying silhouette even in crowded boss attack frames.
-    Paint through the existing gym tile's palette: no changed neighboring pixels or palettes."""
-    out=list(pixels)
-    for i in range(64):
-        key=ox+i%8-BOUND_WORLD[0]+16,oy+i//8-BOUND_WORLD[1]+36
-        if key in master:
-            c=bytes.fromhex(master[key])
-            out[i]=min(group,key=lambda k:sum(w*(a-b)**2 for w,a,b in zip((2,3,2),k,c)))
-    return out
+# Banner palettes 4–6 are free below scanline 48. Keep the gym wall inks
+# alongside Max's native inks so the stationary pose costs few objects.
+WALL_PALETTES=(
+    ('252940','278eb5','282038','384860'),
+    ('252940','4e526d','282038','984030'),
+    ('252740','3a3d59','384860','984030'),
+)
+WALL_GROUPS=[tuple((*bytes.fromhex(ink),255) for ink in pal) for pal in WALL_PALETTES]
+
+def bound_base(cell,ox,oy,slot,group,master,accents):
+    keys=[(ox+i%8-BOUND_WORLD[0]+16,oy+i//8-BOUND_WORLD[1]+36) for i in range(64)]
+    if not any(k in master for k in keys):
+        return slot,[group.index(c) for c in cell]
+    exposed={c for c,k in zip(cell,keys) if k not in master}
+    target=[(*bytes.fromhex(master[k]),255) if k in master else c for c,k in zip(cell,keys)]
+    choices=[(slot,group)]+[(4+i,g) for i,g in enumerate(WALL_GROUPS) if exposed.issubset(g)]
+    slot,group=max(choices,key=lambda pair:sum(c in pair[1] for c in target))
+    packed=[]
+    for k,c in zip(keys,target):
+        if c not in group:
+            accents[k]=master[k]
+            c=min(group,key=lambda ink:sum((a-b)**2 for a,b in zip(ink,c)))
+        packed.append(group.index(c))
+    return slot,packed
 
 def row(pixels,y,palettes=COLORS,starts=range(-2,32)):
     # Small exact interval cover: layer ink groups without allocating whole blank OAM
@@ -79,12 +93,8 @@ def row(pixels,y,palettes=COLORS,starts=range(-2,32)):
 
 def encode(masters,tile):
     patterns={};alternates={};cels=[]
-    for j,master in enumerate(masters):
+    for master in masters:
         pixels={k:SHADES.get(c,c) for k,c in master.items()}
-        if j==0:
-            # This stationary character's shadow, denim, eyes and pale shoes are
-            # already in the BG. OAM only restores color accents above that layer.
-            pixels={k:c for k,c in pixels.items() if c not in ('282038','384860','f0e8d8')}
         # Align the object strips to the native scanline grid at both feet anchors.
         parts=[]
         for y in range(-4,40,8):
