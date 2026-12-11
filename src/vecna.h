@@ -23,12 +23,13 @@ typedef struct {
 } MemoryPlate;
 extern const MemoryPlate vecna_plates[];
 enum { H_IDLE, H_DOOR, H_BRAKE, H_CLIMB, H_STEP, H_PASS, H_CLIMB_ALT, HOLLY_CELS };
-enum { HOLLY_TILE=72, HOLLY_OAM=32, HOLLY_PARTS=6, HOLLY_TILES=HOLLY_PARTS*HOLLY_CELS };
+enum { HOLLY_OAM=24 };
 extern uint8_t vecna_room;
-extern const uint8_t holly_tiles[HOLLY_TILES*16];
-extern const uint8_t holly_attrs[HOLLY_TILES];
-extern uint8_t holly_props[HOLLY_TILES];
+extern const uint8_t holly_tiles[], holly_tile_count[], holly_parts[], holly_offsets[];
+extern const uint16_t journey_obj_colors[];
 void vecna_load_holly(void) BANKED;
+void stage_holly(int16_t x, uint8_t feet, uint8_t pose, uint8_t left) BANKED;
+void journey_draw_max(uint8_t pose, uint8_t x, uint8_t y, uint8_t scroll) BANKED;
 uint8_t holly_walk_pose(uint8_t phase) NONBANKED;
 BANKREF_EXTERN(holly_tiles)
 

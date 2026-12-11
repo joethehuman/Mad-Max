@@ -157,17 +157,6 @@ static void capture_scene(void) {
     }
 }
 
-/* Draw the actual idle companion at the incoming shelter anchor. The
-   already scheduled Max actor commit publishes both; no new frame waits. */
-static void holly_prelap(void) {
-    DISABLE_OAM_DMA;
-    for (uint8_t tile = 0; tile < HOLLY_PARTS; ++tile) {
-        move_sprite(HOLLY_OAM + tile, 56 + (tile & 1u) * 8, 112 + (tile >> 1) * 8);
-        set_sprite_tile(HOLLY_OAM + tile, HOLLY_TILE + tile);
-        set_sprite_prop(HOLLY_OAM + tile, holly_props[tile]);
-    }
-}
-
 static void cave_checkpoint(uint8_t wake) {
     cave_x = CAVE_START_X;
     mind_face = 0;
@@ -217,16 +206,22 @@ static void cave_checkpoint(uint8_t wake) {
                 if (first) fill_win_rect(0,0,20,5,15);
                 VBK_REG=0;
             }
-            // Preload the six-part cameo on a repeated gait cel. Loading
+            // Preload the companion on a repeated gait cel. Loading
             // it with Max's stand swap would spill an extra displayed field.
             if(t==172) vecna_load_holly();
             if(t==176) {
                 memcpy(mind_map_writes, stone_late_map, sizeof stone_late_map);
                 mind_map_count = sizeof stone_late_map / sizeof stone_late_map[0];
             }
-            if(t==179) holly_prelap();
+            if(t==179) {
+                DISABLE_OAM_DMA;
+                stage_holly(56,120,H_IDLE,0);
+            }
         }
-        stand(pose, cave_x, feet);
+        if(wake==2 && t>=172) {
+            journey_draw_max(pose,cave_x,feet,0);
+            SHOW_SPRITES;
+        } else stand(pose, cave_x, feet);
     }
     cave_state = CAVE_CONTROL;
 }

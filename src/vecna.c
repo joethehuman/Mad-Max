@@ -4,7 +4,6 @@
 #include "campaign.h"
 #include "journey_gfx.h"
 #include "holly_puzzles.h"
-#include <string.h>
 
 uint8_t vecna_room, vecna_progress, vecna_stop, vecna_x, vecna_y, vecna_holly_x;
 volatile uint8_t journey_ready;
@@ -19,19 +18,35 @@ static uint8_t close_to(uint8_t a,uint8_t b,uint8_t radius){
 }
 
 void vecna_load_holly(void) BANKED {
-    set_sprite_data(HOLLY_TILE,HOLLY_TILES,holly_tiles);
-    memcpy(holly_props,holly_attrs,HOLLY_TILES);
+    VBK_REG=1;
+    set_sprite_data(0,holly_tile_count[0],holly_tiles);
+    VBK_REG=0;
+    set_sprite_palette(0,8,journey_obj_colors);
 }
-static void partner(void){
-    uint8_t tile=partner_pose*HOLLY_PARTS,part=HOLLY_OAM;
-    int16_t x=(int16_t)vecna_holly_x-scroll;
-    for(uint8_t row=0;row<3;++row)for(uint8_t col=0;col<2;++col,++part,++tile){
-        int16_t px=x+(partner_left?1-col:col)*8;
-        if(px<0 || px>167)hide_sprite(part);
-        else move_sprite(part,(uint8_t)px,partner_y-8+row*8);
-        set_sprite_tile(part,HOLLY_TILE+tile);
-        set_sprite_prop(part,holly_props[tile]|(partner_left?S_FLIPX:0));
+
+void stage_holly(int16_t x,uint8_t feet,uint8_t pose,uint8_t left) BANKED {
+    uint8_t start=holly_offsets[pose], count=holly_offsets[pose+1]-start;
+    const uint8_t *part=holly_parts+4u*start;
+    uint8_t i=HOLLY_OAM;
+    for (;count;--count,++i,part+=4) {
+        int16_t px=x-4+(left?16-part[0]:part[0]);
+        if(px<=0 || px>=168) hide_sprite(i);
+        else move_sprite(i,(uint8_t)px,feet-15+part[1]);
+        set_sprite_tile(i,part[2]);
+        set_sprite_prop(i,part[3]|(left?S_FLIPX:0));
     }
+    for (;i<40;++i) hide_sprite(i);
+}
+
+void journey_draw_max(uint8_t pose,uint8_t x,uint8_t y,uint8_t camera) BANKED {
+    // The shared-palette copies follow the 50 original poses in the descriptor table.
+    uint8_t index=pose<12?50+pose:(pose==38?67:62+pose-32);
+    draw_max(index,x,y,camera);
+    shown_pose=pose;
+}
+
+static void partner(void){
+    stage_holly((int16_t)vecna_holly_x-scroll,partner_y,partner_pose,partner_left);
 }
 static void place_partner(uint8_t x){
     vecna_holly_x=x;partner_y=vecna_y;partner_left=mind_face;partner_pose=H_IDLE;trail=0;
@@ -161,13 +176,13 @@ static void frame(uint8_t moving){
         partner_pose=H_IDLE;
         pose=(idle_frame++>>4)&3;
     }
-    DISABLE_OAM_DMA;partner();draw_max(pose,vecna_x-scroll,vecna_y,scroll);
+    DISABLE_OAM_DMA;partner();journey_draw_max(pose,vecna_x-scroll,vecna_y,scroll);
 }
 static void repaint(void){
     journey_ready=0;
     tape_dim_display();field_dismiss();mind_map_count=0;mind_mask=0;SPRITES_8x8;
     current_view=scenery_view();load_plate();
-    set_sprite_palette(0,8,pal);font_load();vecna_load_holly();
+    font_load();vecna_load_holly();
     move_win(7,128);last_hint=NO_HINT;
     frame(0);vsync();light_plate();SHOW_BKG;SHOW_SPRITES;
     last_keys=joypad();journey_ready=1;
@@ -198,7 +213,7 @@ static void ascend(uint8_t room){
         else if(vecna_x>target){--vecna_x;mind_face=1;}
         if(!(step&1))--vecna_y;
         scroll=camera_at(vecna_x);
-        partner();draw_max(4+(step>>1),vecna_x-scroll,vecna_y,scroll);
+        partner();journey_draw_max(4+(step>>1),vecna_x-scroll,vecna_y,scroll);
     }
     enter(room,JOURNEY_LEFT);
 }
@@ -258,10 +273,11 @@ static void bottom(void){
 void vecna_draw_threshold(void) BANKED {chapter_state=12;vecna_progress=15;bottom();}
 static void descend(void){
     vecna_x=153;scroll=camera_at(vecna_x);HIDE_WIN;mind_face=0;
+    partner_pose=H_IDLE;
     for(uint8_t i=0;i<31;++i){
         if(i<=15)vecna_y=floors[JOURNEY_CAVE]+i;
         if(i>6){partner_pose=(i&4)?H_CLIMB_ALT:H_CLIMB;vecna_holly_x=137+(i-6)/2;partner_y=floors[JOURNEY_CAVE]+(i-6)/2;}
-        DISABLE_OAM_DMA;partner();draw_max((i&4)?38:36,vecna_x-scroll,vecna_y,scroll);
+        DISABLE_OAM_DMA;partner();journey_draw_max((i&4)?38:36,vecna_x-scroll,vecna_y,scroll);
     }
     bottom();
 }

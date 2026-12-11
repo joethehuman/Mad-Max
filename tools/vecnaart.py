@@ -5,8 +5,8 @@ import subprocess
 import numpy as np
 from PIL import Image
 
-from max_swatches import PALS
-from palette import BUILD, GEN, ROOT, array, classify, color_table, file, rgb555, tilebytes
+from journey_actors import PALETTES, parts
+from palette import BUILD, GEN, ROOT, array, classify, file, rgb555, tilebytes
 
 ART = ROOT / "art/vecna"
 OUT = BUILD / "vecna"
@@ -72,27 +72,23 @@ def pack_plate(name, frames, bank):
 
 
 def pack_holly():
-    # One fixed six-slot grid per cel. Attribute choice never changes palette RAM:
-    # even in the shared shot, Max gets exactly the same inks as her master.
-    pals = [color_table(int(c, 16) for c in pal) for pal in PALS]
-    blocks, attributes = [], []
-    for f, im in enumerate(export("holly", 7, 16, 24)):
-        canvas = np.asarray(im)
-        if not np.isin(canvas[:, :, 3], (0, 255)).all():
-            raise ValueError("Holly requires hard-edged cels")
-        for y in (0, 8, 16):
-            for x in (0, 8):
-                tile = canvas[y:y+8, x:x+8]
-                visible = tile[:, :, 3] == 255
-                for p, colors in enumerate(pals):
-                    matches = (tile[:, :, :3, None] == colors.T[None, None, :, :]).all(axis=2)
-                    if matches[visible].any(axis=1).all():
-                        blocks.append(tilebytes(np.where(visible, matches.argmax(axis=2)+1, 0)))
-                        attributes.append(p)
-                        break
-                else:
-                    raise ValueError(f"Holly cel {f+1}, tile {x//8},{y//8} exceeds the shared OBJ inks")
-    return array("holly_tiles", b"".join(blocks)) + array("holly_attrs", attributes)
+    patterns = {}
+    locations = []
+    offsets = [0]
+    for index, image in enumerate(export("holly", 7, 24, 32)):
+        boxes = parts('holly', index, image)
+        assert len(boxes) <= 16
+        for x, y, palette, pixels in boxes:
+            pattern = tilebytes(pixels)
+            tile = patterns.setdefault(pattern, len(patterns))
+            locations.extend((x, y, tile, palette | 8))
+        offsets.append(len(locations)//4)
+    assert len(patterns) <= 128
+    colors = [word for palette in PALETTES for word in
+              (0, *(rgb555(bytes.fromhex(color)) for color in palette))]
+    return (array("holly_tiles", b"".join(patterns)) + array("holly_tile_count", [len(patterns)])
+            + array("holly_parts", locations) + array("holly_offsets", offsets)
+            + array("journey_obj_colors", colors, "uint16_t"))
 
 
 if __name__ == "__main__":

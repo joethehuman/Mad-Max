@@ -76,7 +76,6 @@ static void load_plate(uint8_t bank, const TapePlate *plate, uint8_t actors) NON
     set_bkg_tiles(0, 0, WIDTH, HEIGHT, plate->attrs);
     VBK_REG = 0;
     if (actors) {
-        set_sprite_palette(0, 8, pal);
         vecna_load_holly();
     }
     SWITCH_ROM(bank);
@@ -117,19 +116,6 @@ static void queue_rows(const uint8_t *tiles, const uint8_t *attrs, uint8_t row,
     mind_map_count = WIDTH * STAGE_ROWS;
 }
 
-static void stage_holly(uint8_t x, uint8_t feet, uint8_t frame, uint8_t left) {
-    DISABLE_OAM_DMA;
-    uint8_t flip = left ? S_FLIPX : 0;
-    for (uint8_t i = 0; i < HOLLY_PARTS; ++i) {
-        volatile OAM_item_t *part = shadow_OAM + HOLLY_OAM + i;
-        part->x = x + (((i & 1u) ^ left) << 3);
-        part->y = feet - 8 + ((i >> 1) << 3);
-        uint8_t offset = frame * HOLLY_PARTS + i;
-        part->tile = HOLLY_TILE + offset;
-        part->prop = holly_props[offset] | flip;
-    }
-}
-
 static void clear_threshold_caption(void) {
     for (uint8_t i = 0; i < 2 * WIDTH; ++i) {
         MapWrite *cell = mind_map_writes + i;
@@ -154,7 +140,7 @@ static void mine_wall(void) {
         uint8_t pose = frame < 22 ? (frame >> 4) & 3 :
                        frame < 92 ? hands[(frame - 22) / 14] : (frame >> 4) & 3;
         if (frame == 50) grit(0x56, 0x61);
-        draw_max(pose, x, y, 0);
+        journey_draw_max(pose, x, y, 0);
     }
 }
 
@@ -219,10 +205,11 @@ static void hear_the_tape(void) {
         /* Holly names her choice at the third parting. They look across the shaft, then
            Holly chooses the way back, not the opening Max is running toward. */
         mind_face = frame >= PART_THIRD && frame < MAX_GO - 6;
+        DISABLE_OAM_DMA;
         stage_holly(holly_x, 120, holly_walking ? holly_walk_pose((frame - 112) >> 1) : H_IDLE,
                     holly_left);
         uint8_t pose = max_walking ? 4 + ((frame >> 3) & 7u) : (frame >> 4) & 3;
-        draw_max(pose, max_x, 120, 0);
+        journey_draw_max(pose, max_x, 120, 0);
         SHOW_SPRITES;
         if (swap) {
             LCDC_REG ^= LCDCF_BG9C00;

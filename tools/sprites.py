@@ -9,6 +9,7 @@ def arr(n,vals,t='uint8_t',storage='const'):
 def cfile(p,s,bank=None):
     Path(p).write_text((f'#pragma bank {bank}\n' if bank else '')+'#include <gb/gb.h>\n'+s)
 from max_swatches import PALS as pals
+import journey_actors
 rgb=lambda c:int(c[0:2],16)//8+(int(c[2:4],16)//8)*32+(int(c[4:6],16)//8)*1024
 def bits(cell):
     return bytes(q for y in range(0,64,8) for q in [sum(((cell[y+i]>>b)&1)<<(7-i) for i in range(8)) for b in (0,1)])
@@ -81,9 +82,21 @@ for base in range(0,len(parts),10):
         s+=arr('p'+str(i),(v for x,y,p,b in out for v in (x,y,p)))
         s+=arr('t'+str(i),(v for x,y,p,b in out for v in b))
     cfile(f'pose{base//10}.c',s,1+base//10)
+# Scene-specific Max descriptors follow the original 50. Append each tile payload
+# after the stock bank data to preserve the runner's address-matched mirrors.
+for i in journey_actors.MAX_POSES:
+    x,y,w,h = fmap[i]['rect']
+    alt = journey_actors.parts('max', i, im.crop((x,y,x+w,y+h)))
+    ax,ay = fmap[i]['anchor']
+    assert len(alt) <= 24
+    decl.append(f'extern const uint8_t jp{i}[], jt{i}[];')
+    table.append(f'{{{1+i//10},{len(alt)},{ax},{ay},jp{i},jt{i}}}')
+    with Path(f'pose{i//10}.c').open('a') as unit:
+        unit.write(arr(f'jp{i}', (v for xx,yy,p,_ in alt for v in (xx,yy,p))))
+        unit.write(arr(f'jt{i}', (v for _,_,_,tile in alt for v in bits(tile))))
 # One layout byte before the native descriptor table keeps all 50 count
 # fields on the same page as their bank byte in this stock link. The
 # cycle-matched banked draw entry uses INC C / DEC C rather than BC.
 # link.sh verifies the linked addresses on every build, before packaging.
-cfile('sheet.c','#include "game.h"\n'+'\n'.join(decl)+'\nconst uint8_t storm_pose_layout_pad=0;\nconst Pose poses[50]={'+','.join(table)+'};\n'+arr('pal', (v for p in pals for v in (0,*(rgb(c) for c in p))),'uint16_t'))
+cfile('sheet.c','#include "game.h"\n'+'\n'.join(decl)+'\nconst uint8_t storm_pose_layout_pad=0;\nconst Pose poses[]={'+','.join(table)+'};\n'+arr('pal', (v for p in pals for v in (0,*(rgb(c) for c in p))),'uint16_t'))
 Path('packing-report.json').write_text(json.dumps(packstats,indent=2))

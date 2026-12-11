@@ -286,7 +286,6 @@ def storms():
 
 def objects():
     from piggyart import SPRITE_INKS, OBJ_BASE
-    from max_swatches import PALS
 
     atlas = unit("pig_data.c")
     def resident(hall):
@@ -339,21 +338,65 @@ def objects():
             dest[patch != 0] = patch[patch != 0]
         ink = 1 if i in (9, 10) else 2 if i in (11, 12) else 3
         check_cel(f"combat cels/motion {i}", canvas, motion.crop((i * 32, 0, i * 32 + 32, 32)), ink)
-    d = unit("vecna_plates.c")
-    cells = indices(d["holly_tiles"])
-    attrs = d["holly_attrs"]
+    journey_actors()
+
+
+def journey_actors():
+    from journey_actors import MAX_POSES
+    import json
+
+    shared = unit("vecna_plates.c")
+    colors = shared["journey_obj_colors"].reshape(8, 4)
+    def check(name, im, tiles, parts):
+        # RGB555 occupies only 15 bits, leaving 0xffff as transparent.
+        actual = np.full((im.height, im.width), 0xffff, dtype=np.uint16)
+        for x, y, tile, attr in parts:
+            pixels = tiles[tile]
+            region = actual[y:y+8, x:x+8]
+            visible = pixels != 0
+            assert np.all(region[visible] == 0xffff)
+            region[visible] = colors[attr & 7][pixels[visible]]
+        expected = np.where(np.asarray(im)[:, :, 3], cgb(im), 0xffff)
+        compare(name, actual, expected)
+
+    holly_rows = []
+    max_rows = {}
+    offsets = shared["holly_offsets"]
+    pieces = shared["holly_parts"].reshape(-1, 4)
+    tiles = indices(shared["holly_tiles"])
     for i, im in enumerate(master("vecna/holly")):
-        rgba = np.zeros((24, 16, 4), dtype="uint8")
-        for j in range(6):
-            tint = np.array(
-                [[0] * 4, *[list(bytes.fromhex(c)) + [255] for c in PALS[attrs[6 * i + j]]]],
-                dtype="uint8",
-            )
-            y, x = divmod(j, 2)
-            rgba[y * 8 : y * 8 + 8, x * 8 : x * 8 + 8] = tint[cells[6 * i + j]]
-        compare(
-            f"companion/{i}", np.all(rgba == np.asarray(im), axis=2), np.ones((24, 16), dtype=bool)
-        )
+        pose = pieces[offsets[i]:offsets[i+1]]
+        holly_rows.append(pose[:, 1].astype(int)-31)
+        assert len(pose) <= 16 and np.all(pose[:, 3] & 8)
+        check(f"companion/{i}", im, tiles, pose)
+    atlas = next(frames(ROOT/"art/Max-FINAL-All-Poses.ase"))[0]
+    poses = json.loads((ROOT/"art/animation-map.json").read_text())["frames"]
+    banks = {b:unit(f"pose{b}.c") for b in {i//10 for i in MAX_POSES}}
+    for i in MAX_POSES:
+        x,y,w,h = poses[i]["rect"]
+        bank = banks[i//10]
+        parts = [(xx, yy, j, attr) for j,(xx,yy,attr) in enumerate(bank[f"jp{i}"].reshape(-1,3))]
+        max_rows[i] = [int(yy)-poses[i]["anchor"][1] for xx,yy,j,attr in parts]
+        assert len(parts) <= 24
+        check(f"companion-max/{i}", atlas.crop((x,y,x+w,y+h)), indices(bank[f"jt{i}"]), parts)
+
+    def check_pair(max_pose, holly_pose, height_difference):
+        rows = list(max_rows[max_pose]) + list(holly_rows[holly_pose] + height_difference)
+        peak = max(sum(top <= line < top+8 for top in rows) for line in range(min(rows),max(rows)+8))
+        if peak > 10:
+            raise ValueError(f"OBJ scanline overflow: Max {max_pose}, Holly {holly_pose}, dy {height_difference}")
+
+    for partner in (0, 4, 5):
+        for pose in range(12):
+            check_pair(pose, partner, 0)
+        for step in range(12):
+            check_pair(4 + step//2, partner, 1 + step//2)
+    for pose in range(32, 36):
+        check_pair(pose, 0, 0)
+    for tick in range(31):
+        partner = (6 if tick & 4 else 3) if tick > 6 else 0
+        dy = ((tick-6)//2 if tick > 6 else 0) - min(tick+1, 16)
+        check_pair(38 if tick & 4 else 36, partner, dy)
 
 
 def boards():

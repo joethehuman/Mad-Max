@@ -5,7 +5,7 @@
 #include <stdint.h>
 typedef struct {uint8_t bank,count,ax,ay; const uint8_t *part,*tile;} Pose;
 typedef struct {uint8_t bank,ticks; const uint8_t *data;} Shot;
-extern const Pose poses[50];
+extern const Pose poses[];
 extern const uint16_t pal[],title_pal[],rise_pal[],other_pal[],dedication_pal[],liner_pal[];
 extern const uint16_t rise_accents[],rise_objects[];
 extern const uint8_t rise_count;
