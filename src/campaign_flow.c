@@ -31,7 +31,7 @@ uint8_t campaign_play_from(uint8_t track) BANKED {
             if(done)cave_handoff_to_vecna(replay);
             break;
         case 5:
-            if(owed){vecna_draw_threshold();done=1;}
+            if(owed){vecna_prepare_threshold();done=1;}
             else done=vecna_play(!replay && saves[active_slot].cleared==4)==VECNA_THRESHOLD;
             if(done)tape_handoff();
             break;

@@ -34,6 +34,7 @@ uint8_t holly_walk_pose(uint8_t phase) NONBANKED;
 BANKREF_EXTERN(holly_tiles)
 
 uint8_t vecna_play(uint8_t resume) BANKED;
+void vecna_prepare_threshold(void) BANKED;
 void vecna_draw_threshold(void) BANKED;
 void save_vecna(uint8_t room, uint8_t progress, uint8_t stop) BANKED;
 

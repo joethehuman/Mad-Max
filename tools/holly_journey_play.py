@@ -79,8 +79,24 @@ def journey(run, capture=lambda label:None):
     rocks(run,capture)
     board_closed();assert progress()==15
     hint_at(127);hint_at(128,'CLIMB DOWN');hint_at(168,'CLIMB DOWN');hint_at(169)
-    at(153);capture('open-shaft');tap('down')
-    wait(run,lambda:room()==BOTTOM)
+    # At the right wall both actors clear the shaft and the camera is at its stop.
+    # Keep its bare pixels as a reference for the descent on the same LCD.
+    at(200)
+    mouth=(88,78,118,116)
+    floor=(78,116,145,128)
+    def pixels(box):
+        return run.g.screen.image.crop(box).tobytes()
+    bare_mouth, bare_floor = pixels(mouth), pixels(floor)
+    at(153);capture('open-shaft')
+    assert pixels(mouth)!=bare_mouth
+    tap('down')
+    empty_frames=0
+    for _ in range(300):
+        if room()==BOTTOM:break
+        assert pixels(floor)==bare_floor, "actor pixels drawn over the cave floor"
+        empty_frames=empty_frames+1 if pixels(mouth)==bare_mouth else 0
+        run.step(1)
+    assert room()==BOTTOM and empty_frames>=8, "shaft must be empty before the handoff"
     for _ in range(2):
         wait(run,lambda:run.byte('story_holding'));run.press('a')
     wait(run,lambda:run.byte('campaign_track')==6,limit=1600)

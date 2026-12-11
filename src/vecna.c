@@ -275,20 +275,72 @@ static uint8_t edge(uint8_t right){
     }
     return 0;
 }
-static void bottom(void){
+void vecna_prepare_threshold(void) BANKED {
+    chapter_state=12;vecna_progress=J_TALKED|J_SCOPE|J_SIGHT|J_OPEN;
     vecna_room=JOURNEY_BOTTOM;vecna_x=121;vecna_y=120;mind_face=0;
-    place_partner(100);repaint();
+    place_partner(100);
 }
-void vecna_draw_threshold(void) BANKED {chapter_state=12;vecna_progress=15;bottom();}
+void vecna_draw_threshold(void) BANKED {repaint();}
+/* Only the two actors are drawn during the descent. Restore OBJ rendering
+   each VBlank, then let the cave floor occlude them below the shaft lip. */
+static void shaft_vblank(void) NONBANKED { SHOW_SPRITES; }
+static void shaft_lip(void) NONBANKED { HIDE_SPRITES; }
+
+static void holly_step_to(uint8_t target){
+    partner_left=vecna_holly_x>target;
+    vecna_holly_x+=partner_left?-1:1;
+    partner_pose=holly_walk_pose(walk);
+}
+
 static void descend(void){
-    vecna_x=153;scroll=camera_at(vecna_x);HIDE_WIN;mind_face=0;
-    partner_pose=H_IDLE;
-    for(uint8_t i=0;i<31;++i){
-        if(i<=15)vecna_y=floors[JOURNEY_CAVE]+i;
-        if(i>6){partner_pose=(i&4)?H_CLIMB_ALT:H_CLIMB;vecna_holly_x=137+(i-6)/2;partner_y=floors[JOURNEY_CAVE]+(i-6)/2;}
-        DISABLE_OAM_DMA;partner();journey_draw_max((i&4)?38:36,vecna_x-scroll,vecna_y,scroll);
+    const uint8_t shaft=feature_x[JOURNEY_CAVE], floor=floors[JOURNEY_CAVE];
+    const uint8_t old_stat=STAT_REG, old_lyc=LYC_REG, old_ie=IE_REG;
+    uint8_t waiting=vecna_holly_x;
+    if(close_to(waiting,shaft,22))
+        waiting=vecna_holly_x>vecna_x?shaft+22:shaft-22;
+
+    field_dismiss();
+    while(vecna_x!=shaft || vecna_holly_x!=waiting){
+        uint8_t pose=0;
+        if(vecna_x!=shaft){
+            mind_face=vecna_x>shaft;
+            vecna_x+=mind_face?-1:1;
+            pose=4+((walk>>2)&7);
+        }
+        if(vecna_holly_x!=waiting)holly_step_to(waiting);
+        else {partner_pose=H_IDLE;partner_left=vecna_holly_x>shaft;}
+        ++walk;
+        scroll=camera_at(vecna_x);
+        DISABLE_OAM_DMA;partner();journey_draw_max(pose,vecna_x-scroll,vecna_y,scroll);
     }
-    bottom();
+    partner_left=waiting>shaft;partner_pose=H_IDLE;
+    __critical {
+        LYC_REG=floor;STAT_REG=STATF_LYC;IF_REG&=~LCD_IFLAG;
+        add_LCD(shaft_lip);add_VBL(shaft_vblank);IE_REG|=LCD_IFLAG;
+    }
+    for(uint8_t depth=0;depth<=36;++depth){
+        vecna_y=floor+depth;
+        DISABLE_OAM_DMA;partner();journey_draw_max((depth&8)?38:36,shaft-scroll,vecna_y,scroll);
+        vsync();
+    }
+    DISABLE_OAM_DMA;
+    for(uint8_t i=0;i<HOLLY_OAM;++i)hide_sprite(i);
+    while(vecna_holly_x!=shaft){
+        DISABLE_OAM_DMA;holly_step_to(shaft);++walk;partner();commit_actor_frame(scroll);
+    }
+    for(uint8_t depth=0;depth<=32;++depth){
+        partner_y=floor+depth;partner_pose=(depth&8)?H_CLIMB_ALT:H_CLIMB;
+        DISABLE_OAM_DMA;partner();commit_actor_frame(scroll);vsync();
+    }
+    DISABLE_OAM_DMA;
+    for(uint8_t i=HOLLY_OAM;i<40;++i)hide_sprite(i);
+    commit_actor_frame(scroll);
+    __critical {
+        remove_LCD(shaft_lip);remove_VBL(shaft_vblank);
+        IE_REG=old_ie;STAT_REG=old_stat;LYC_REG=old_lyc;
+    }
+    for(uint8_t i=0;i<10;++i)vsync();
+    vecna_prepare_threshold();
 }
 uint8_t vecna_play(uint8_t resume) BANKED {
     chapter_state=12;silence();journey_beat=journey_wait=ridge_explained=0;
@@ -296,7 +348,7 @@ uint8_t vecna_play(uint8_t resume) BANKED {
     uint8_t room=resume?s->vecna_room:JOURNEY_SHELTER, port=resume?s->vecna_stop:JOURNEY_LEFT;
     vecna_progress=resume?s->vecna_progress:0;
     if(room>=JOURNEY_ROOMS || port>JOURNEY_FEATURE){room=JOURNEY_SHELTER;port=JOURNEY_LEFT;vecna_progress=0;}
-    if(room==JOURNEY_BOTTOM){bottom();save_track_clear(VECNA_TRACK);return VECNA_THRESHOLD;}
+    if(room==JOURNEY_BOTTOM){vecna_prepare_threshold();save_track_clear(VECNA_TRACK);return VECNA_THRESHOLD;}
     enter(room,port);
     for(;;){
         if(field_pending){

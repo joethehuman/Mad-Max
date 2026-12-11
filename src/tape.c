@@ -234,6 +234,8 @@ void tape_picture_audio(uint16_t tick) BANKED {
 
 void tape_handoff(void) BANKED {
     if (story_play(STORY_TAPE, 0, 0)) { tape_shot = 0; return; }
+    /* The native film opens underground. Only its sprite fallback needs this plate. */
+    vecna_draw_threshold();
     tape_shot = 1;
     mine_wall();
     tape_shot = 2;

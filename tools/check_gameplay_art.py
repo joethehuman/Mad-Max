@@ -393,10 +393,9 @@ def journey_actors():
             check_pair(4 + step//2, partner, 1 + step//2)
     for pose in range(32, 36):
         check_pair(pose, 0, 0)
-    for tick in range(31):
-        partner = (6 if tick & 4 else 3) if tick > 6 else 0
-        dy = ((tick-6)//2 if tick > 6 else 0) - min(tick+1, 16)
-        check_pair(38 if tick & 4 else 36, partner, dy)
+    # Holly waits at ground level throughout Max's descent.
+    for depth in range(37):
+        check_pair(38 if depth & 8 else 36, 0, -depth)
 
 
 def boards():
