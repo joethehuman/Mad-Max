@@ -55,6 +55,11 @@ static void place_partner(uint8_t x){
         trail_y[i]=vecna_y;
     }
 }
+/* Leave daylight between the two idle silhouettes at their closest approach. */
+enum { SHELTER_TALK_SPACING=22 };
+static uint8_t waiting_for_max(void){
+    return vecna_room==JOURNEY_SHELTER && !(vecna_progress&J_TALKED);
+}
 static void follow(void){
     uint8_t next=trail_x[trail];
     if(next!=vecna_holly_x)partner_left=next<vecna_holly_x;
@@ -169,6 +174,7 @@ static void frame(uint8_t moving){
         journey_sky_shift(current_view,next,scroll);
         current_view=next;
     }
+    if(waiting_for_max())partner_left=vecna_x<vecna_holly_x;
     if(moving){
         if(vecna_progress&J_TALKED)follow();
         pose=4+((walk++>>2)&7);
@@ -220,10 +226,13 @@ static void ascend(uint8_t room){
 static void interact(void){
     switch(hint()){
     case HOLLY:
+        mind_face=vecna_x>vecna_holly_x;
+        frame(0);
         field_prompt(FIELD_HOLLY,"HENRY'S HOUSE IS","PAST THE CREEK.");
         field_acknowledge();
         dialogue(FIELD_HOLLY,"I FOUND A LOCKBOX","INSIDE HIS CLOCK.");
-        vecna_progress|=J_TALKED;checkpoint(JOURNEY_LEFT);place_partner(vecna_holly_x);repaint();break;
+        vecna_progress|=J_TALKED;checkpoint(JOURNEY_LEFT);place_partner(vecna_holly_x);
+        partner_left=!mind_face;repaint();break;
     case SHELTER_DOOR:ascend(JOURNEY_WOODS);break;
     case PINE:ascend(JOURNEY_SHELF);break;
     case FRONT_DOOR:ascend(JOURNEY_HOUSE);break;
@@ -311,7 +320,8 @@ uint8_t vecna_play(uint8_t resume) BANKED {
             uint8_t right=!!(k&J_RIGHT);mind_face=!right;
             if((right&&vecna_x>=widths[vecna_room]-8)||(!right&&vecna_x<=8)){
                 if(edge(right))continue;
-            }else{
+            }else if(!waiting_for_max() || right!=(vecna_x<vecna_holly_x) ||
+                     !close_to(vecna_x,vecna_holly_x,SHELTER_TALK_SPACING)){
                 vecna_x+=right?1:-1;moving=1;
             }
         }

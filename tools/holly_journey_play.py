@@ -36,7 +36,9 @@ def journey(run, capture=lambda label:None):
     wait(run,lambda: run.byte('chapter_state')==12)
     settled(SHELTER);capture('holly-shelter')
     at(16);tap('select');assert not run.byte('field_pending')
-    at(50);tap('up');run.step(120);tap('b');tap('up')
+    run.step(100,'right');run.step(4)
+    assert run.byte('vecna_x')==34 and run.byte('vecna_holly_x')==56
+    tap('up');run.step(120);tap('b');tap('up')
     assert progress()==0
     run.step(60,'a');assert progress()==0  # One press cannot dismiss both pages.
     tap('a')
