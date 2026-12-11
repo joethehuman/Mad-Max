@@ -91,6 +91,10 @@ def vines(patterns,maps,master,cels,tile,data):
             if duplex:
                 pixels=[({1:0,2:2,3:3}[v] if v else p-1) for p,v in zip(pixels,bark)]
                 palette=1
+            elif not vertical:
+                # Court markings use the spare palette slot. Keep a shadow
+                # under the flesh-colored OBJ wherever all wall inks are needed.
+                pixels=[0 if v else p for p,v in zip(pixels,bark)]
             else:
                 pixels=[(0 if v==1 else v) if v else p for p,v in zip(pixels,bark)]
             pattern=tile(pixels)

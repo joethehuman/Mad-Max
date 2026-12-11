@@ -411,16 +411,16 @@ static void punch(void) {
         if(!pig_boss_ticks)vine_motion=VINE_RETRACT;
     }else{
         tip-=direction*8;
-        if((direction<0 && tip>=pig_boss_x) || (direction>0 && tip<=pig_boss_x)){
-            pig_vine_tip=pig_boss_x;boss_opening();return;
+        if((direction<0 && tip>=PUNCH_ROOT) || (direction>0 && tip<=PUNCH_ROOT)){
+            pig_vine_tip=PUNCH_ROOT;boss_opening();return;
         }
     }
     pig_vine_tip=tip;
-    /* The stalk spans y=90..97. The grounded crouch begins at y=98.
+    /* The stalk spans y=93..97. The grounded crouch begins at y=98.
        On descent, the tucked shoe must meet the stalk before a hit registers. */
-    uint8_t left=pig_boss_left?pig_vine_tip:pig_boss_x;
-    uint8_t right=pig_boss_left?pig_boss_x:pig_vine_tip;
-    if(!punch_connected && !pig_invincible && !pig_crouch && shoe_y()>=90 &&
+    uint8_t left=pig_boss_left?pig_vine_tip:PUNCH_ROOT;
+    uint8_t right=pig_boss_left?PUNCH_ROOT:pig_vine_tip;
+    if(!punch_connected && !pig_invincible && !pig_crouch && shoe_y()>=93 &&
        pig_x+4>=left && pig_x-4<=right){
         damage(PUNCH_HIT,!pig_boss_left);
         wall_push=direction;punch_connected=1;
@@ -463,7 +463,7 @@ static void boss_tick(void) {
         if(pig_boss_left && pig_boss_x<ARENA_RIGHT)++pig_boss_x;
         if(!pig_boss_left && pig_boss_x>10)--pig_boss_x;
         if(!pig_boss_ticks){
-            punch_connected=0;vine_motion=VINE_EXTEND;pig_vine_tip=pig_boss_x;
+            punch_connected=0;vine_motion=VINE_EXTEND;pig_vine_tip=PUNCH_ROOT;
             pig_boss_action=WALL_PUNCH;pig_cue(CUE_VINE_PUNCH);
         }
         break;

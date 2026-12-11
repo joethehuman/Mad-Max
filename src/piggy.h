@@ -62,4 +62,7 @@ void pig_draw(void) BANKED;
 void pig_cue(uint8_t cue) BANKED;
 void pig_score(void) BANKED;
 
+/* Launch knuckles on the 32-pixel punch cel. */
+#define PUNCH_ROOT (pig_boss_left ? pig_boss_x - 13 : pig_boss_x + 14)
+
 #endif

@@ -22,6 +22,7 @@ static const PigScene *scene;
 static uint8_t vine_axis, vine_first, vine_end, vine_variant, vine_accent[20];
 /* The lower wall's original two inks, followed by two glowing bark inks. */
 static const uint16_t active_vine_inks[]={RGB(4,5,8),RGB(9,10,13),RGB(22,8,12),RGB(31,18,17)};
+static const uint16_t punch_inks[]={RGB(4,5,8),RGB(9,10,13),RGB(20,8,9),RGB(30,19,16)};
 static uint8_t left_column, object_slot, last_variant, last_health, last_boss_hp, variant_count, room_covered;
 static uint8_t usage[134]; /* Scanlines -7..126 (partially clipped 8px OBJs). */
 static uint8_t column_buffer[36];
@@ -200,12 +201,14 @@ static void vine_tiles(void) {
     }else if(!pig_outro && pig_boss_action==WALL_PUNCH){
         axis=6;
         if(pig_boss_left){
-            first=(pig_vine_tip+7)>>3;end=(pig_boss_x+7)>>3;
+            first=(pig_vine_tip+7)>>3;end=(PUNCH_ROOT+7)>>3;
         }else{
-            first=pig_boss_x>>3;end=(pig_vine_tip+1)>>3;
+            first=PUNCH_ROOT>>3;end=(pig_vine_tip+1)>>3;
         }
     }
     if(axis==vine_axis && first==vine_first && end==vine_end && vine_variant==last_variant)return;
+    if(axis!=vine_axis && (axis==6 || vine_axis==6) && !pig_door_open)
+        set_bkg_palette(1,1,axis==6?punch_inks:active_vine_inks);
     for(uint8_t i=vine_first;i<vine_end;++i)
         if(axis!=vine_axis || i<first || i>=end)vine_cell(vine_axis,i,0);
     for(uint8_t i=first;i<end;++i)
@@ -409,8 +412,8 @@ static void ballroom_cast(void) {
     uint8_t pose=VECNA_STAND,extended=0;
     if(action==FALL_TELL || action==CEILING_FALL){
         motion(VINE_TIP,pig_drop_x,tip_y(),HAZARD_INK);
-    }else if(action==WALL_PUNCH){
-        motion(WHIP_TIP,(int16_t)pig_vine_tip+(pig_boss_left?4:-3),99,HAZARD_INK|(prop&S_FLIPX));
+    }else if(action==WALL_PUNCH && pig_vine_tip!=PUNCH_ROOT){
+        motion(WHIP_TIP,(int16_t)pig_vine_tip+(pig_boss_left?4:-3),99,prop);
     }else if(action==SWEEP){
         motion(RUNNER,pig_sweep_x,120-((pig_beat>>2)&1),HAZARD_INK|(prop&S_FLIPX));
     }
@@ -421,7 +424,7 @@ static void ballroom_cast(void) {
     case LEAP_TELL:
         extended=1;pose=COIL;feet-=pig_boss_ticks>18?2:0;break;
     case BOSS_LEAP:extended=1;pose=AIRBORNE;break;
-    case PUNCH_TELL:extended=1;pose=DRAW_FIST;break;
+    case PUNCH_TELL:extended=1;pose=pig_boss_ticks<=5?EXTEND_FIST:DRAW_FIST;break;
     case WALL_PUNCH:extended=1;pose=EXTEND_FIST;break;
     case SWEEP_TELL:pose=VECNA_LOW;break;
     case SWEEP:pose=VECNA_CAST;break;
@@ -434,7 +437,7 @@ static void ballroom_cast(void) {
        rose pigment across decorations whose original palette has no red. */
     for(uint8_t i=vine_first;i<vine_end;++i){
         if(!vine_accent[i])continue;
-        if(vine_axis==6)motion((i&1)?WHIP_BEND:WHIP,8*i+4,99,HAZARD_INK);
+        if(vine_axis==6)motion((i&1)?WHIP_BEND:WHIP,8*i+4,99,VECNA_INK);
         else motion((i&1)?SHAFT_BEND:SHAFT,pig_drop_x,(i+1)*8,HAZARD_INK);
     }
     if(pig_phase_time && pig_guard_contact)
