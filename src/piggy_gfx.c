@@ -15,9 +15,9 @@ extern const uint8_t pig_waffle_tiles[];
 extern const uint16_t pig_waffle_inks[];
 extern const uint8_t pig_arena_tiles[],pig_arena_count,pig_recoil_tiles[],pig_recoil_count;
 extern const uint8_t *const pig_motion[];
-extern const uint8_t pig_vine_cells[];
+extern const uint8_t pig_vine_cells[],pig_defeat_tiles[],pig_defeat_count;
 enum { COIL, AIRBORNE, DRAW_FIST, EXTEND_FIST, WINDED, RUNNER, VINE_TIP,
-       SHAFT, WHIP, DOG_AIR, DOG_LAND, GUARD_AIR, GUARD_LAND, WHIP_TIP, WHIP_BEND, SHAFT_BEND };
+       SHAFT, WHIP, DOG_AIR, DOG_LAND, GUARD_AIR, GUARD_LAND, WHIP_TIP, WHIP_BEND, SHAFT_BEND, FRACTURE };
 static const PigScene *scene;
 static uint8_t vine_axis, vine_first, vine_end, vine_variant, vine_accent[20];
 /* The lower wall's original two inks, followed by two glowing bark inks. */
@@ -257,7 +257,7 @@ static void vine_tiles(void) {
 }
 
 static void window_text(void) {
-    uint8_t fight=pig_room==BALLROOM && !pig_outro;
+    uint8_t fight=pig_room==BALLROOM && !pig_door_open;
     if(pig_dirty){
         if(*pig_lines[0])field_card(pig_role,pig_lines[0],pig_lines[1]);
         else if(pig_health!=RECAP_NO_HEARTS){
@@ -437,13 +437,27 @@ static void actors(void) {
 
 static void ballroom_cast(void) {
     uint8_t prop=VECNA_INK|(pig_boss_left?0:S_FLIPX);
+    if(pig_outro && !pig_door_open){
+        uint8_t t=DEFEAT_END-pig_boss_ticks;
+        int8_t recoil=t<8?t/2:4;
+        int16_t x=(int16_t)pig_boss_x+(pig_pulse_left?-recoil:recoil);
+        if(t==0){
+            /* The last hit ends all attacks. Reuse their VRAM for the breakup. */
+            VBK_REG=1;set_sprite_data(pig_cameo_count,pig_defeat_count,pig_defeat_tiles);VBK_REG=0;
+        }
+        if(t<DEFEAT_RECOIL){
+            art(VECNA_HURT,x,pig_boss_y,prop,0);
+            if(t<4)art(CRACK,x,pig_boss_y-13,PSYCHIC_INK,1);
+        }else if(t<DEFEAT_END-DEFEAT_HOLD){
+            motion(FRACTURE+(t-DEFEAT_RECOIL)/DEFEAT_CEL_TICKS,x,pig_boss_y,prop);
+        }
+        return;
+    }
     if(pig_outro) {
         uint8_t t=RELEASE_END-pig_boss_ticks;
         uint8_t feet=t<RELEASE_LAND?88+t:120;
         uint8_t run=t>=RELEASE_RUN?t-(RELEASE_RUN-1):0;
         if(run<58)cameo(run?2+((run>>2)&1):1,124+run,feet);
-        if(t<15 && pig_health!=RECAP_NO_HEARTS)
-            art(VECNA_HURT,(int16_t)pig_boss_x+(pig_boss_left?2*t:-2*t),118,prop,0);
         return;
     }
     int16_t x=pig_boss_x;
@@ -506,7 +520,7 @@ void pig_draw(void) BANKED {
         return;
     }
     memset(usage,118,sizeof(usage));object_slot=0;
-    if(pig_outro)art(pig_pose,pig_x,120,ELEVEN_INK|(pig_left?S_FLIPX:0),0);
+    if(pig_outro && pig_door_open)art(pig_pose,pig_x,120,ELEVEN_INK|(pig_left?S_FLIPX:0),0);
     else actors();
     if(pig_room==BALLROOM)ballroom_cast();
     for(uint8_t i=object_slot;i<40;++i)shadow_OAM[i].y=0;

@@ -52,6 +52,8 @@ extern char pig_lines[2][21];
 extern uint8_t pig_role;
 extern uint8_t pig_dirty;
 
+enum { DEFEAT_RECOIL=12, DEFEAT_CEL_TICKS=9, DEFEAT_HOLD=14,
+       DEFEAT_END=DEFEAT_RECOIL+4*DEFEAT_CEL_TICKS+DEFEAT_HOLD };
 /* Story clock (frames since release), shared by gameplay and an independently
    selected First Run. Max falls, receives the line on her feet, then leaves. */
 enum { RELEASE_END=232, RELEASE_LAND=32, RELEASE_RUN=112, RECAP_NO_HEARTS=255 };

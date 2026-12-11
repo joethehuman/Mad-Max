@@ -7,9 +7,9 @@ LANES=(20,44,68,92,116,140)
 
 def cels(art,inks):
     sheet,_=next(frames(art/'Vines and recoil.aseprite'))
-    assert sheet.size==(16*32,32)
+    assert sheet.size==(20*32,32)
     out=[]
-    for i in range(16):
+    for i in range(20):
         group=1 if i in (9,10) else 2 if i in (11,12) else 3
         pal=[(0,0,0,0),*[tuple(bytes.fromhex(c[1:]))+(255,) for c in inks[group]]]
         im=sheet.crop((i*32,0,i*32+32,32))
@@ -18,12 +18,12 @@ def cels(art,inks):
 
 
 def objects(cels,tile,data,cameo_count,base_tiles,obj_base):
-    pools=[{},{}]
+    pools=[{},{},{}]
     poses=[]
     banks=[{tuple(raw[i:i+16]):obj_base+i//16 for i in range(0,len(raw),16)} for raw in base_tiles]
     for i,cel in enumerate(cels):
         hall=9<=i<=12
-        pool=pools[int(hall)]
+        pool=pools[2 if i>=16 else int(hall)]
         borrowed=banks[int(hall)]
         parts=[]
         for y in range(0,32,8):
@@ -48,7 +48,7 @@ def objects(cels,tile,data,cameo_count,base_tiles,obj_base):
                     parts.extend((x|128,y,(4 if hall else cameo_count)+idx))
         poses.append([len(parts)//3,*parts])
     text=''
-    for name,pool,start in zip(('arena','recoil'),pools,(cameo_count,4)):
+    for name,pool,start in zip(('arena','recoil','defeat'),pools,(cameo_count,4,cameo_count)):
         assert start+len(pool)<=128,(name,start,len(pool))
         text+=data('pig_'+name+'_tiles',[v for bits in pool for v in bits])
         text+=f'const uint8_t pig_{name}_count={len(pool)};\n'

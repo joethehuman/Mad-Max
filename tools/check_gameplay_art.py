@@ -334,10 +334,11 @@ def objects():
         im = f if i < 28 or i == 31 or i >= 43 else fx
         check_cel(f"combat cels/{i}", canvas, im.crop((ox, oy, ox + 24, oy + 32)), ink)
     motion = master("piggy/Vines and recoil")[0]
-    for i in range(16):
+    for i in range(20):
         corridor = 9 <= i <= 12
         main = resident(corridor)
-        secondary = indices(atlas["pig_recoil_tiles" if corridor else "pig_arena_tiles"])
+        pool = "pig_defeat_tiles" if i >= 16 else "pig_recoil_tiles" if corridor else "pig_arena_tiles"
+        secondary = indices(atlas[pool])
         offset = 4 if corridor else len(atlas["pig_cameo_tiles"]) // 16
         canvas = np.zeros((32, 32), dtype="uint8")
         for location, y, slot in atlas[f"pig_motion_{i}"][1:].reshape(-1, 3):

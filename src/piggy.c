@@ -272,10 +272,10 @@ static void enemy_tick(void) {
 }
 
 static void rescue(void) {
-    pig_end_wall();
-    pig_pose=ELEVEN_STAND;pig_left=0;
-    pig_boss_phase=4;pig_boss_action=BOSS_DOWN;pig_boss_ticks=RELEASE_END;
-    pig_door_open=pig_outro=1; pig_cue(CUE_BREAK);
+    pig_pose=ELEVEN_SHOVE;pig_left=pig_pulse_left;
+    pig_fx_ticks=pig_invincible=0;
+    pig_boss_phase=4;pig_boss_action=BOSS_DOWN;pig_boss_ticks=DEFEAT_END;
+    pig_outro=1; pig_cue(CUE_HIT);
     save_piggy(0,1);
 }
 
@@ -565,7 +565,15 @@ uint8_t piggy_play(uint8_t entry) BANKED {
     for(;;){
         uint8_t j=joypad(), e=j&~last;
         last=j;
-        if(pig_outro){
+        if(pig_outro && !pig_door_open && pig_boss_ticks>1){
+            --pig_boss_ticks;
+            if(pig_boss_ticks==DEFEAT_END-DEFEAT_RECOIL)pig_cue(CUE_BREAK);
+            if(pig_y<GROUND)++pig_y;
+        }else if(pig_outro){
+            if(!pig_door_open){
+                pig_end_wall();
+                pig_door_open=1;pig_boss_ticks=RELEASE_END;
+            }
             if (story_play(STORY_RELEASE, 0, 0)) { silence(); return 1; }
             /* Give Max a clear landing and an unobstructed run to the right. */
             if(pig_x>100 && pig_boss_ticks>RELEASE_END-RELEASE_LAND){
