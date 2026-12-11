@@ -101,13 +101,12 @@ MENU_SWATCHES = (
     "f8e0b0 d8b888 80b8b0 202838", "f8e0b0 d8b888 407078 786858",
     "202838 303848 485868 f8e0b0", "202838 303848 407078 80b8b0",
 )
-# Hardware inks for the steel band and blue case, warm foam and wood,
-# the paper cassette, and tiles where their edges meet.
+# Dedication inks for the silver player, blue cassette label, orange foam and shared case edges.
 DEDICATION_SWATCHES = (
-    "202838 305060 487888 a0c8c0", "202838 985048 e88058 d8b888",
-    "202838 485868 b08058 f8e0b0", "202838 487888 985048 e88058",
-    "202838 305060 985048 a0c8c0", "202838 985048 e88058 f8b878",
-    "202838 305060 e88058 a0c8c0", "305060 487888 e88058 a0c8c0",
+    "202838 484850 b8b8b8 f0f0e8", "202838 101018 484850 f8e0b0",
+    "101018 484850 b8b8b8 f0f0e8", "202838 b8b8b8 d05810 f89008",
+    "202838 2048b8 484850 b8b8b8", "202838 d05810 f89008 f8b818",
+    "202838 484850 d05810 f0f0e8", "202838 484850 b8b8b8 d05810",
 )
 
 def opening_tiles(image, swatches):
