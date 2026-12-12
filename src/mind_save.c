@@ -37,19 +37,20 @@ volatile uint8_t campaign_track;
 uint8_t active_slot;
 static uint16_t sequence[SAVE_SLOTS];
 static uint8_t latest[SAVE_SLOTS];
-static const uint16_t nibble[] = {
-    0,0x1021,0x2042,0x3063,0x4084,0x50a5,0x60c6,0x70e7,
-    0x8108,0x9129,0xa14a,0xb16b,0xc18c,0xd1ad,0xe1ce,0xf1ef
-};
 
+/* CRC-CCITT, polynomial 0x1021. Fold one byte at a time so a journal
+   commit can share a landing with scenery and pose transfers. If x is
+   the input XOR the high byte with its upper nibble folded down, the
+   update is (crc << 8) ^ (x << 12) ^ (x << 5) ^ x. Use byte shifts. */
 static uint16_t crc(const uint8_t *p, uint8_t end) {
-    uint16_t c = 0xffff;
+    uint8_t hi = 0xff, lo = 0xff;
     for (uint8_t i = 1; i < end; ++i) {
-        c ^= (uint16_t)p[i] << 8;
-        c = (c << 4) ^ nibble[c >> 12];
-        c = (c << 4) ^ nibble[c >> 12];
+        uint8_t x = hi ^ *++p;
+        x ^= x >> 4;
+        hi = lo ^ (uint8_t)(x << 4) ^ (x >> 3);
+        lo = x ^ (uint8_t)(x << 5);
     }
-    return c;
+    return ((uint16_t)hi << 8) | lo;
 }
 static uint16_t word(const uint8_t *p) { return p[0] | ((uint16_t)p[1] << 8); }
 static void put(uint8_t *p, uint16_t v) { p[0] = v; p[1] = v >> 8; }
