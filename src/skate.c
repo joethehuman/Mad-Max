@@ -28,8 +28,8 @@ static int16_t height,lift;
 static uint8_t palette_stage,logged;
 
 void skate_follow(void) BANKED {
-    uint16_t wanted=world_x>LOOK?world_x-LOOK:0;
-    camera=wanted;
+    uint16_t target=world_x>FINISH?FINISH:world_x;
+    camera=target>LOOK?target-LOOK:0;
     uint16_t left=camera>>3;
     /* The next column is one whole tile beyond the visible 21. Never
        compete with the battery journal on the same field. */
@@ -199,7 +199,14 @@ void ride(uint8_t j,uint8_t hit) BANKED {
             if(ride_checkpoint(course_assist,mark)){ride_anchor=mark;save_ride(mark);logged=1;}
         }
     }
-    if(world_x>=FINISH){action_end();ride_tutorial=0;save_ride_clear();chapter_state=TRANCE;timer=0;silence();road_caption(15);return;}
+    if(world_x>=FINISH){
+        /* Stop the camera at the gate. A final ollie still has its
+           normal arc and eases forward by at most 63 screen pixels.
+           Never select a lighting stage beyond the last painted one. */
+        if(air){if(speed)--speed;return;}
+        action_end();ride_tutorial=0;save_ride_clear();
+        chapter_state=TRANCE;timer=0;silence();road_caption(15);return;
+    }
     uint8_t stage=ride_palette();
     if(stage!=palette_stage){road_light(stage);palette_stage=stage;}
     if(!air && before>=4032 && world_x<=5968 && before!=world_x && !(j&J_LEFT)){
