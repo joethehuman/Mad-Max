@@ -34,8 +34,10 @@ static uint16_t bird_x(void) {
 static uint8_t bird_top(void) {
     uint16_t x=bird_x();
     uint8_t rise=x>=4032 && x<=5968?deck_height[x-4032]:0;
-    uint8_t above=flight_tick<44?(44-flight_tick)/2:
-                  flight_tick>94?(flight_tick-94)/3:0;
+    /* A shallow glide through the lane. The arc and wingbeats depend
+       only on the bird's own clock, even if Max brakes or jumps. */
+    uint8_t above=flight_tick<40?(40-flight_tick)/8:
+                  flight_tick>94?(flight_tick-94)/4:0;
     return 120-rise-45-above;
 }
 
