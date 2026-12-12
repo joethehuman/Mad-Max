@@ -40,7 +40,7 @@ FINAL = [
 ('S',32,152,96),('S',40,216,88),('M',48,48,96),('C',40,56,96),('S',32,200,96),('S',40,56,80),('C',32,40,96),('S',40,200,96),
 # The last checkpoint gives a full approach to the horizontal, vertical,
 # breaking sequence. A short step sets up the final leap to the light.
-('M',40,48,96),('S',40,152,88),('S',48,192,96),('M',40,48,88),('V',32,48,96),('C',32,56,104),('S',48,192,96),('C',24,48,104),('T',48,160,104)]
+('M',40,48,96),('S',40,152,88),('S',48,184,96),('M',40,48,88),('V',40,48,96),('C',32,56,104),('S',48,192,96),('C',24,48,104),('T',48,160,104)]
 
 def geometry(final):
     defs = FINAL if final else FIRST

@@ -237,19 +237,23 @@ def check_mechanics(run,track,out):
         for _ in range(140):
             if run.byte('run_state')==CHASING:break
             run.step(1)
-        carrier=next(i for i,r in enumerate(main) if r[3]=='LIFT')
-        drive(run,True,stop_on=carrier)
-        heights=[]
-        for _ in range(88):
-            assert run.byte('run_support')==carrier
-            feet=surface(main[carrier],run.byte('run_phase'))[2]
-            # draw_max records shown_y on return from its VBlank wait.
-            run.step(1)
-            assert run.byte('shown_y')==feet,('lift separated from Max',feet,run.byte('shown_y'))
-            heights.append(feet)
-        assert max(heights)-min(heights)>=10
-        assert max(abs(b-a) for a,b in zip(heights,heights[1:]))==1
-        print('Lift motion, support and feet matched for',len(heights),'refreshes')
+        carriers=[i for i,r in enumerate(main) if r[3]=='LIFT']
+        assert len(carriers)==3
+        for carrier in carriers:
+            drive(run,True,stop_on=carrier)
+            heights=[]
+            for _ in range(88):
+                assert run.byte('run_support')==carrier
+                feet=surface(main[carrier],run.byte('run_phase'))[2]
+                # draw_max records shown_y on return from its VBlank wait.
+                run.step(1)
+                assert run.byte('shown_y')==feet,('lift separated from Max',carrier,feet,run.byte('shown_y'))
+                heights.append(feet)
+            assert max(heights)-min(heights)>=10
+            assert max(abs(b-a) for a,b in zip(heights,heights[1:]))==1
+        # Each stop brought the storm close. Also verify the last departure.
+        drive(run,True)
+        print('Lift motion, support and feet matched for',len(carriers)*len(heights),'refreshes')
     print(json.dumps({'track':track,'rider_offsets':[min(offsets),max(offsets)],
                       'crumble_updates':fuse}),flush=True)
 
