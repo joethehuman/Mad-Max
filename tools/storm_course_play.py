@@ -241,10 +241,16 @@ def run_checks(rom,out,tracks,alternate=False,mechanics=False,easy=False):
                     easy_retry(r,track);continue
                 # Miss the opening jump. Hold still on the second attempt.
                 for reason,keys in [(1,['right']),(2,[])]:
-                    for _ in range(700):
+                    warning=None
+                    for f in range(700):
                         if r.byte('run_state')==RETRY:break
+                        if reason==2 and warning is None and r.byte('run_warning'):
+                            warning=f
+                            assert not storm_touches_rider(r),'warning after contact'
                         r.step(1,*keys)
                     assert (r.byte('run_state'),r.byte('run_fail'))==(RETRY,reason)
+                    if reason==2:
+                        assert warning is not None and f-warning>=55,('short storm warning',warning,f)
                     r.step(6)
                     if reason==2:assert storm_touches_rider(r), 'storm catch before visible contact'
                     r.step(119);assert r.byte("run_state")==RETRY;r.press("a")

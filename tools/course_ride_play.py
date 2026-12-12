@@ -40,7 +40,11 @@ def ride(run, out, *, easy=False, fast=True, exercise=False, enter_mind=True, mo
             while run.byte('chapter_state')==1:
                 run.step(1,'right')
             assert run.byte('chapter_state')==3 and run.byte('mark')==42
-            run.step(95)
+            # A late duck is still part of the attempt. Holding it through
+            # the fall must leave the player on the retry card.
+            run.step(26,'right','b')
+            assert run.byte("chapter_state")==3
+            run.step(69)
             assert run.byte("chapter_state")==3;run.press("a");run.step(20)
             expected_mark,expected_x=(42,ROUTE[41][0]+ROUTE[41][2]+16) if easy else (0,34)
             assert (run.byte('mark'),run.word('world_x'))==(expected_mark,expected_x)
