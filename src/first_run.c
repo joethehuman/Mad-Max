@@ -10,7 +10,7 @@
 
 void piggy_release_recap(void) BANKED;
 enum { OUTSIDE, SNOW_BALL, CHASING, RETRY, RUN_PAUSE, CLEAR, STORY, TAPE_LEAD };
-enum { SOLID, MOVER, CRUMBLE, THRESHOLD };
+enum { SOLID, MOVER, CRUMBLE, THRESHOLD, LIFT };
 enum { FALL=1, OVERTAKEN=2, NONE=255, EXTRA=64 };
 typedef struct { uint16_t x,width; uint8_t y,kind,phase; } Rock;
 #include "storm_courses.h"
@@ -122,6 +122,9 @@ static int8_t drift(const Rock *r,uint8_t now){
 static uint16_t rock_x(const Rock *r,uint8_t now){
     return r->x+(r->kind==MOVER?drift(r,now):0);
 }
+static int8_t rise(const Rock *r,uint8_t now){
+    return lift_motion[(now+r->phase)&127];
+}
 static uint8_t gone(uint8_t i){return i<EXTRA && crack_time[i]>=BREAK;}
 static uint16_t cam(void){
     /* Ignore the small backward excursions of a carrier or a thumb
@@ -177,7 +180,7 @@ static uint8_t crumble_tile(uint8_t column,uint8_t age){
 /* Both the initial fill and scrolling take their geometry from these spans. */
 static void paint_rock(uint8_t *p,const Rock *r,uint16_t col,uint8_t i){
     uint16_t x=col<<3;
-    if(r->kind==MOVER || x<r->x || x>=r->x+r->width)return;
+    if(r->kind==MOVER || r->kind==LIFT || x<r->x || x>=r->x+r->width)return;
     uint8_t y=r->y>>3;
     uint8_t offset=(x-r->x)>>3;
     if(r->kind==CRUMBLE){
@@ -260,12 +263,38 @@ static void moving_strip(const Rock *r){
     if(y<first_row)first_row=y;
     if(y+1>last_row)last_row=y+1;
 }
+/* The whole 16-pixel stroke fits in four rows. The native strip and its
+   mirror replace the old silhouette together, even on a tile boundary.
+   Keep the clear sky behind it for the cloud to uncover on a reversal. */
+static void lift_strip(const Rock *r){
+    uint16_t start=r->x>>3;
+    if(start+6<=left_col || start>left_col+20)return;
+    int8_t shift=rise(r,run_phase);
+    if(first_row>last_row && run_elapsed && shift==rise(r,run_phase-1))return;
+    const uint8_t *cells=lift_cells+(uint8_t)(8+shift)*12u;
+    uint8_t top=(r->y>>3)-1;
+    uint16_t row=(uint16_t)top<<5;
+    for(uint8_t y=top;y<top+4;++y,row+=32){
+        for(uint8_t j=0;j<3;++j){
+            uint8_t tile=*cells++;
+            uint16_t l=row+((start+j)&31),h=row+((start+5-j)&31);
+            uint8_t ink=4|((tile>>4)&8);
+            tiles[l]=tiles[h]=tile;attrs[l]=ink;attrs[h]=ink|0x20;
+            if(!tile && y<CLOUD_ROWS && (int16_t)start<=edge_col){
+                enqueue(start+j,y,VOID_TILE,3);enqueue(start+5-j,y,VOID_TILE,3);
+            }
+        }
+    }
+    if(top<first_row)first_row=top;
+    if(top+3>last_row)last_row=top+3;
+}
 static void animated(uint8_t i){
     const Rock *r=rock(i);
     if(r->kind==MOVER){
         if(r->x+72>=view_x && r->x<=view_x+192)moving_strip(r);
         return;
     }
+    if(r->kind==LIFT){lift_strip(r);return;}
     if(r->kind!=CRUMBLE || !crack_time[i])return;
     uint8_t t=crack_time[i];
     if(t!=15 && t!=30 && (t<BREAK || t>=SPENT))return;
@@ -483,7 +512,14 @@ static uint8_t overlaps(const Rock *r){
 static void try_landing(uint8_t i,int16_t old,int16_t *hit,uint8_t *found){
     const Rock *r=rock(i);
     int16_t top=(int16_t)r->y<<5;
-    if(old<top && foot_y>=top && top<*hit && !gone(i) && overlaps(r)){*hit=top;*found=i;}
+    int16_t previous=top;
+    if(r->kind==LIFT){
+        previous+=rise(r,run_phase-1)*32;
+        top+=rise(r,run_phase)*32;
+    }
+    if(old<previous && foot_y>=top && top<*hit && !gone(i) && overlaps(r)){
+        *hit=top;*found=i;
+    }
 }
 static void motion(uint8_t keys,uint8_t newly){
     ++run_phase;
@@ -499,6 +535,7 @@ static void motion(uint8_t keys,uint8_t newly){
         if(r->kind==CRUMBLE && crack_time[run_support]==15 && vx<RUN_FIRST/2)
             run_noise(0x48,0x74);
         if(r->kind==MOVER)run_x+=drift(r,run_phase)-drift(r,run_phase-1);
+        if(r->kind==LIFT)foot_y=(int16_t)(r->y+rise(r,run_phase))<<5;
         /* A grace jump or a lower landing supersedes a broken foothold. */
         if(gone(run_support)){slab_fell=1;run_support=NONE;coyote=4;air=0;}
     }
@@ -530,7 +567,9 @@ static void motion(uint8_t keys,uint8_t newly){
         int16_t old=foot_y;
         if(!(keys&J_A) && air>=3 && vy < -CUT)vy=-CUT;
         foot_y+=vy;
-        if(vy>=0){
+        /* Only a lift can catch the feet near the apex while Max is
+           still rising. Compare both ends of the step in its frame. */
+        if(vy>=0 || (finale && vy>-32)){
             uint8_t found=NONE;
             int16_t hit=32767;
             for(uint8_t i=lo;i<hi;++i)try_landing(i,old,&hit,&found);

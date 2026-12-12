@@ -242,8 +242,10 @@ def school():
 
 def moving_platforms():
     """Reconstruct the linked two-bank strips using hardware horizontal flip."""
-    tiles = indices(unit("storm_solid.inc", 182)["surface_tiles"])
-    table = unit("storm_mover.inc", 111)["moving_cells"].reshape(2, 2, 8, 2, 7)
+    atlas = unit("storm_solid.inc", 182)
+    maps = unit("storm_mover.inc", 111)
+    tiles = indices(atlas["surface_tiles"])
+    table = maps["moving_cells"].reshape(2, 2, 8, 2, 7)
     assert len(tiles) <= 161 and table.max() < len(tiles)
     for shape, img in enumerate(master("runner/Drifting shards")):
         data = np.asarray(img)
@@ -258,6 +260,19 @@ def moving_platforms():
                 want = np.zeros_like(got)
                 want[:, shift:shift+48] = wide[:, ::-1] if flip else wide
                 compare(f"moving platform/{shape}/{flip}/{shift}", got, want)
+
+    shared = int(re.search(r"#define SHARED_COUNT (\d+)", (GEN/"storm_solid.inc").read_text())[1])
+    final = np.concatenate((tiles[:shared], indices(atlas["lift_tiles"])))
+    assert table[:,0].max()<shared and len(final)<=161
+    assert all(not (p&1) for _,_,_,kind,p in geometry(True)[0] if kind=='M')
+    im = np.asarray(master("runner/Drifting shards")[0])
+    half = (im[:,:24,0]//85)*(im[:,:24,3]>127)
+    for down, ids in enumerate(maps["lift_cells"].reshape(17,4,3)):
+        got = final[ids].transpose(0,2,1,3).reshape(32,24)
+        want = np.zeros((32,48), dtype=np.uint8)
+        want[down:down+16] = np.concatenate((half,half[:,::-1]),axis=1)
+        assert np.all(want[down]) and not np.any(want[:down])
+        compare(f"lift/{down}",np.concatenate((got,got[:,::-1]),axis=1),want)
 
 
 def storms():

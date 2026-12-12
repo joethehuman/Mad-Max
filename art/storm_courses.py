@@ -4,6 +4,7 @@ Run with the build Python after editing. All cells are 8x8 at native resolution.
 The build reads registered 1x Aseprite masters and emits per-sector CGB graphics.
 """
 from pathlib import Path
+import math
 import random
 import sys
 import numpy as np
@@ -28,16 +29,18 @@ FIRST = [
 # Reverse the order. Leave the last two leaps free of surprises.
 ('S',32,136,96),('S',32,200,104),('M',32,48,104),('C',24,56,96),('S',40,144,104),('S',24,176,104),('T',40,128,104)]
 FINAL = [
-# A quicker reprise of the opening, with a climb to the first shuttle.
-('S',24,176,104),('S',32,160,104),('S',40,192,88),('M',40,48,88),('S',40,160,96),('S',32,176,88),('C',32,56,88),
-# Two high crossings. The lower route belongs to First Run.
-('S',40,208,88),('M',40,48,80),('S',32,152,96),('S',40,192,88),('M',40,48,80),('S',40,200,96),('C',40,56,104),('S',32,224,104),
-# Short runs between pairs of fractures. The second ends in a climb.
-('C',32,56,104),('C',40,48,96),('S',40,160,96),('S',48,136,104),('S',40,224,96),('C',40,56,104),('C',32,56,104),('S',40,192,88),
-# A descending shuttle and fracture, then the high crossing.
-('S',32,152,96),('S',40,216,88),('M',48,48,96),('C',40,56,96),('S',32,200,96),('S',40,48,80),('C',40,48,88),('S',40,192,96),
-# Two moving launches, a last fracture pair and the long view of the opening.
-('M',40,48,96),('S',40,152,88),('M',40,48,88),('S',32,200,96),('C',40,56,104),('C',32,56,104),('S',40,184,96),('S',48,192,104),('T',40,160,104)]
+# The familiar climb. A short hop onto a lower slab leaves time to push off.
+('S',24,176,104),('S',32,160,104),('S',40,192,88),('M',40,48,88),('S',40,160,96),('S',32,176,88),('C',24,48,104),
+# See a rising rock from a long, safe terrace before the high shuttle.
+('S',40,224,96),('V',40,48,96),('S',32,152,96),('S',40,192,88),('M',40,48,80),('S',40,200,96),('C',40,56,104),('S',32,224,104),
+# A short second step between fractures. A long view from the midpoint,
+# then jump off a breaking slab to a lift and climb out of the trough.
+('C',40,56,96),('C',24,40,104),('S',40,176,96),('S',48,136,104),('S',40,224,96),('C',32,48,104),('V',40,48,96),('S',40,208,88),
+# Catch a shuttle, then climb high and drop onto a small foothold.
+('S',32,152,96),('S',40,216,88),('M',48,48,96),('C',40,56,96),('S',32,200,96),('S',40,56,80),('C',24,48,104),('S',40,200,96),
+# The last checkpoint gives a full approach to the horizontal, vertical,
+# breaking sequence. A short step sets up the final leap to the light.
+('M',40,48,96),('S',40,152,88),('S',48,192,96),('M',40,48,88),('V',32,48,96),('C',32,56,104),('S',48,192,96),('C',24,48,104),('T',48,160,104)]
 
 def geometry(final):
     defs = FINAL if final else FIRST
@@ -46,6 +49,8 @@ def geometry(final):
         x = main[-1][0]+main[-1][1]+gap
         phase=[0,38,72,113,20,87,51][i%7]
         if not final and i==19:phase=27  # The second follows the first one jump later.
+        if final and kind=='M':phase &= ~1  # Final shares its second tile set with lifts.
+        if kind=='V':phase={9:12,22:55,36:86}[i]
         main.append((x,width,y,kind,phase))
     extra=[]
     if not final:
@@ -56,8 +61,11 @@ def geometry(final):
     # slots. Even after prefetch and the entire storm lead there must be
     # no moving platform close enough to see the swap.
     for x,w,y,kind,_ in main+extra:
-        if kind=='M':
+        if kind in ('M','V'):
             assert w==48 and y>=80 and main[-1][0]-x-w>=448
+        if kind=='V':assert final and 88<=y<=112
+    for i in ((8,15,23,33,19) if final else (6,14,21,29,17)):
+        assert main[i][3]=='S' and main[i][1]>=128
     return main,extra
 
 def course_headers():
@@ -69,7 +77,7 @@ def course_headers():
             if not group:continue
             lines.append(f'static const Rock {name}_{key}[] = {{')
             for n,(x,width,y,kind,phase) in enumerate(group):
-                typ={'S':'SOLID','M':'MOVER','C':'CRUMBLE','T':'THRESHOLD'}[kind]
+                typ={'S':'SOLID','M':'MOVER','C':'CRUMBLE','T':'THRESHOLD','V':'LIFT'}[kind]
                 lines.append(f'    {{{x},{width},{y},{typ},{phase}}}, /* {n} */')
             lines.append('};')
     (SRC/'storm_courses.h').write_text('\n'.join(lines)+'\n')
@@ -122,7 +130,8 @@ def surfaces():
                 offsets.extend([0]*(64-len(main)))
         starts.append(offsets)
     motion=[];reverse=[]
-    for original in master('Drifting shards'):
+    shards=master('Drifting shards')
+    for variant,original in enumerate(shards):
         # Assemble the landing from the original four native columns,
         # reusing the two central columns. Shift after assembly so both
         # teeth move together at every sub-tile offset, including mirrors.
@@ -138,8 +147,25 @@ def surfaces():
             for row in (0,7):
                 line=motion[first+row:first+row+7]
                 reverse.extend(line[::-1] if shift else line[5::-1]+[0])
+        if not variant:shared=len(cells)
     motion+=reverse
     assert 128<len(cells)<=161,len(cells)
+    # Keep both horizontal variants in First Run. In Final Run, the second
+    # is replaced by the 17 heights of a double-pointed rock. Reuse the
+    # first three columns of the master and let the LCD mirror the far half.
+    vertical={bits:id for bits,id in cells.items() if id<shared}
+    half=indexed(shards[0]).crop((0,0,24,16))
+    lifts=[]
+    for down in range(17):
+        canvas=Image.new('L',(24,32))
+        canvas.paste(half,(0,down))
+        for y in range(0,32,8):
+            for x in range(0,24,8):
+                bits=pack_tile(canvas.crop((x,y,x+8,y+8)))
+                lifts.append(vertical.setdefault(bits,len(vertical)))
+    assert shared<128<len(vertical)<=161
+    tide=[round(-8*math.cos(i*math.pi/64)) for i in range(128)]
+    assert max(abs(n-tide[i-1]) for i,n in enumerate(tide))==1
     # Store the first obstructing shelf row for every fragment so a
     # simultaneous jump and break never needs a per-tile shelf search.
     limits=[]
@@ -155,9 +181,10 @@ def surfaces():
                 limits.append(min(levels,default=18))
     (GEN/'storm_tiles.h').write_text('\n'.join(macros)+'\n')
     (GEN/'storm_mover.inc').write_text('static '+array('moving_cells',motion)
+        +'static '+array('lift_cells',lifts)+'static '+array('lift_motion',tide,'int8_t')
         +'static '+array('fall_limits',limits)+'static '+array('face_cells',faces)+'static '+array('rock_profiles',columns)
         +'static '+array('first_faces',starts[0],'uint16_t')+'static '+array('last_faces',starts[1],'uint16_t'))
-    return b''.join(cells)
+    return b''.join(cells),shared,b''.join(list(vertical)[shared:])
 
 def composite(background,over,palettes):
     # Choose among ramps that preserve EVERY uncovered native background pixel.
@@ -271,7 +298,7 @@ def sector_data(final,sector,skies,cloud,mixed,slots,rows):
 def main():
     course_headers()
     GEN.mkdir(exist_ok=True,parents=True)
-    tiles=surfaces();colors=[]
+    tiles,shared,lifts=surfaces();colors=[]
     animation=master('Rolling thunderheads')
     mixed,slots=cloud_cells(animation)
     for final in (False,True):
@@ -280,6 +307,8 @@ def main():
         painted.putdata([(*rows[2][v[0]//85],v[3]) for v in painted.getdata()])
         skies=master('Return skies' if final else 'Outbound skies')
         for n in range(len(skies)):sector_data(final,n,skies,painted,mixed,slots,rows)
-    (GEN/'storm_solid.inc').write_text(f'#define SURFACE_COUNT {len(tiles)//16}\nstatic '+array('surface_tiles',tiles))
+    (GEN/'storm_solid.inc').write_text(f'#define SURFACE_COUNT {len(tiles)//16}\n'
+        f'#define SHARED_COUNT {shared}\n#define FINAL_COUNT {shared+len(lifts)//16}\n'
+        +'static '+array('surface_tiles',tiles)+'static '+array('lift_tiles',lifts))
     (GEN/'storm_inks.inc').write_text('static '+array('storm_inks',[r//8+(g//8)*32+(b//8)*1024 for r,g,b in colors],'uint16_t'))
 if __name__=='__main__':main()

@@ -17,6 +17,7 @@ NONE=255
 def get_rocks(final=False):
     name='last' if final else 'first'
     text=(ROOT/'src/storm_courses.h').read_text()
+    if final:assert 'last_shelves' not in text
     def parse(suffix):
         rows=re.search(rf'{name}_{suffix}\[\] = \{{(.*?)\n\}};',text,re.S)[1]
         return [(int(x),int(w),int(y),k,int(p)) for x,w,y,k,p in
@@ -25,6 +26,15 @@ def get_rocks(final=False):
 
 def travel(t):
     return round(-8*math.cos((t&63)*math.pi/32))
+
+def lift(t):
+    return round(-8*math.cos((t&127)*math.pi/64))
+
+def surface(rock,t):
+    x,w,y,kind,p=rock
+    if kind=='MOVER':x+=travel(p+t)
+    if kind=='LIFT':y+=lift(p+t)
+    return x,w,y
 
 def boot(run,track,easy=False):
     run.title()
@@ -53,10 +63,7 @@ def drive(run,final,*,capture=None,alternate=False,stop_on=None):
         raise ValueError('Only First Run has a recovery route')
     lower_for={3:64,15:65} if alternate else {}
     def geom(i,t):
-        x,w,y,kind,p=extra[i-64] if i>=64 else main[i]
-        if kind=='MOVER':
-            x+=travel(p+t)
-        return x,w,y
+        return surface(extra[i-64] if i>=64 else main[i],t)
     def dest(i):
         if i in lower_for:return lower_for[i]
         if i>=64:
@@ -97,12 +104,15 @@ def drive(run,final,*,capture=None,alternate=False,stop_on=None):
                 speed=(41 if final else 36)/32
                 best=None
                 for hold in range(3,25):
-                    yy,v=y*32,-84
+                    yy,v=geom(support,t+1)[2]*32,-84
+                    previous=dy
                     for step in range(1,75):
                         prev=yy
                         if step>hold and step>3 and v<-24:v=-24
                         yy+=v
-                        if v>=0 and prev<dy*32<=yy:break
+                        top=geom(target,t+step)[2]
+                        if prev<previous*32 and yy>=top*32:break
+                        previous=top
                         v+=3
                     else:
                         continue
@@ -222,6 +232,24 @@ def check_mechanics(run,track,out):
     run.step(8)
     assert run.byte("run_state")==RETRY and caption(run,1)=="MISSED THE LEDGE"
     assert {0,1,2}<=depths and staggered,('no falling fragments on LCD',track,depths)
+    if track==6:
+        run.press("a")
+        for _ in range(140):
+            if run.byte('run_state')==CHASING:break
+            run.step(1)
+        carrier=next(i for i,r in enumerate(main) if r[3]=='LIFT')
+        drive(run,True,stop_on=carrier)
+        heights=[]
+        for _ in range(88):
+            assert run.byte('run_support')==carrier
+            feet=surface(main[carrier],run.byte('run_phase'))[2]
+            # draw_max records shown_y on return from its VBlank wait.
+            run.step(1)
+            assert run.byte('shown_y')==feet,('lift separated from Max',feet,run.byte('shown_y'))
+            heights.append(feet)
+        assert max(heights)-min(heights)>=10
+        assert max(abs(b-a) for a,b in zip(heights,heights[1:]))==1
+        print('Lift motion, support and feet matched for',len(heights),'refreshes')
     print(json.dumps({'track':track,'rider_offsets':[min(offsets),max(offsets)],
                       'crumble_updates':fuse}),flush=True)
 

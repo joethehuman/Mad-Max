@@ -14,6 +14,8 @@ Both controllers store horizontal velocity in 1/32 pixels per step. The board us
 
 The numbered anchors are part of the save format. Preserve their meaning when editing `tools/prepare.py` and `art/storm_courses.py`. Keep the hazard layer in the editable road master aligned with the authored marks. Validate every other layer against the original if re-authoring it.
 
+Only First Run has lower recovery shelves. In Final Run the three vertical platforms move through 17 heights in 128 steps. Compare the old and new foot positions to the old and new surface heights, including at a reversal. Launch from the carried position. For a short landing in a valley, release A on the way up to leave room for the next jump.
+
 ## Transfer limits
 
 | Resource | Contract |
@@ -23,7 +25,7 @@ The numbered anchors are part of the save format. Preserve their meaning when ed
 | Storm | 23 columns of skyline patterns cover a partially scrolled viewport plus space on both sides. Keep the spare columns accurate during a reversal. A departing moving slab must remove its old edge even if its new strip is outside the cache. |
 | Map and cloud | Align the two 32×18 map planes in `scene_work` to 32 bytes. The planes and 21 mixed patterns take 1,488 of the 1,538 bytes before alignment. The cinema and road reuse this buffer at other times. |
 | Storm VBlank | Up to four transfers, 93 blocks total. The map and leading edge take priority. Only send the next 46-block cloud cel when the rest of the list leaves space. Publish the camera with the finished list. |
-| Pattern slots | The moving surface atlas can use bank 1 IDs 128–160 until the opening takes them over. Keep the last mover far enough from the light. The generator checks the spacing. |
+| Pattern slots | The moving surface atlas can use bank 1 IDs 128–160 until the opening takes them over. First Run uses both sideways shapes. Final Run uses the first shape and a mirrored half of the same artwork for its lifts. The generator checks the spacing to the opening. |
 
 Hidden pattern uploads use single 16-byte CGB general DMA transfers at double speed. Poll STAT with interrupts masked around each trigger. Keep source and destination aligned, and restore both VRAM and ROM bank selections. The build checks the linked addresses. See [Pan Docs on VRAM access](https://raw.githubusercontent.com/gbdev/pandocs/master/src/Accessing_VRAM_and_OAM.md) and [CGB DMA](https://raw.githubusercontent.com/gbdev/pandocs/master/src/VDMA.md).
 
@@ -34,7 +36,7 @@ Use the same local Python and ROM as in the [build guide](README.md#building-and
 ```sh
 python tools/course_ride_play.py 'build/Mad Max.gbc' /tmp/max-board
 python tools/storm_course_play.py 'build/Mad Max.gbc' --mechanics
-python tools/storm_course_play.py 'build/Mad Max.gbc' --alternate
+python tools/storm_course_play.py 'build/Mad Max.gbc' --track 4 --alternate
 python tools/storm_course_play.py 'build/Mad Max.gbc' --easy
 python tools/check_gameplay_art.py 'build/Mad Max.gbc'
 python tools/check_gameplay_vram.py 'build/Mad Max.gbc' /tmp/max-display
