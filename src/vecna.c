@@ -111,7 +111,7 @@ static void light_plate(void){
     }
 }
 enum { NO_HINT, HOLLY, WAIT_HOLLY, SHELTER_DOOR, PINE, FRONT_DOOR, DRAWER,
-       SHELF_NO_GLASS, SCOPE_VIEW, TRAIL_AHEAD, CAVE_DOOR, ROCKS, SHAFT };
+       SHELF_NO_GLASS, SCOPE_VIEW, CLEAR_VIEW, TRAIL_AHEAD, CAVE_DOOR, ROCKS, SHAFT };
 static uint8_t at_door(uint8_t left,uint8_t right){
     return door_frame_distance(vecna_x,left,right)<=DOOR_MARGIN;
 }
@@ -126,7 +126,8 @@ static uint8_t hint(void){
     case JOURNEY_HOUSE:if(close_to(vecna_x,154,20))return (vecna_progress&J_SCOPE)?NO_HINT:DRAWER;break;
     case JOURNEY_SHELF:
         if(vecna_progress&J_SIGHT)return TRAIL_AHEAD;
-        return (vecna_progress&J_SCOPE)?SCOPE_VIEW:SHELF_NO_GLASS;
+        if(!(vecna_progress&J_SCOPE))return SHELF_NO_GLASS;
+        return shelf_view(vecna_x)==3?CLEAR_VIEW:SCOPE_VIEW;
     case JOURNEY_BARRENS:if(at_door(201,219))return CAVE_DOOR;break;
     case JOURNEY_CAVE:
         if(vecna_progress&J_OPEN)return at_door(131,165)?SHAFT:NO_HINT;
@@ -137,7 +138,7 @@ static uint8_t hint(void){
 }
 static const char *const prompts[]={"","u  TALK TO HOLLY","","u  WOODLAND PATH",
     "u  RIDGE PATH","u  ENTER HOUSE","u OPEN DRAWER","",
-    "u USE TELESCOPE","","u  ENTER CAVE","u  INSPECT STONES","d CLIMB DOWN"};
+    "u USE TELESCOPE","u CLEAR VIEW","","u  ENTER CAVE","u  INSPECT STONES","d CLIMB DOWN"};
 static void hud(uint8_t request){
     if(field_pending)return;
     uint8_t h=hint();
@@ -165,6 +166,16 @@ static void journey_music(void){
     }
     journey_beat=(journey_beat+1)&15;
 }
+/* A small reflection caught between the two forks of the pine. Stay
+   above the walking silhouettes and outside both of Max's tile buffers. */
+enum { GLINT_SLOT=HOLLY_OAM-1, GLINT_TILE=64 };
+static const uint8_t ridge_glint[]={
+    0,0, 0,8, 8,8, 28,62, 8,8, 0,8, 0,0, 0,0,
+    0,8, 8,8, 8,28, 62,127, 8,28, 8,8, 0,8, 0,0
+};
+static uint8_t sighting(void){
+    return vecna_room==JOURNEY_SHELF && (vecna_progress&(J_SCOPE|J_SIGHT))==J_SCOPE;
+}
 static void frame(uint8_t moving){
     uint8_t pose;
     hud(0);
@@ -182,13 +193,20 @@ static void frame(uint8_t moving){
         partner_pose=H_IDLE;
         pose=(idle_frame++>>4)&3;
     }
-    DISABLE_OAM_DMA;partner();journey_draw_max(pose,vecna_x-scroll,vecna_y,scroll);
+    DISABLE_OAM_DMA;partner();
+    if(sighting()){
+        move_sprite(GLINT_SLOT,118-scroll+4,73+12);
+        set_sprite_tile(GLINT_SLOT,GLINT_TILE+(current_view==3 || (sys_time&31)<14));
+        set_sprite_prop(GLINT_SLOT,6);
+    }
+    journey_draw_max(pose,vecna_x-scroll,vecna_y,scroll);
 }
 static void repaint(void){
     journey_ready=0;
     tape_dim_display();field_dismiss();mind_map_count=0;mind_mask=0;SPRITES_8x8;
     current_view=scenery_view();load_plate();
     font_load();vecna_load_holly();
+    if(sighting())set_sprite_data(GLINT_TILE,2,ridge_glint);
     move_win(7,128);last_hint=NO_HINT;
     frame(0);vsync();light_plate();SHOW_BKG;SHOW_SPRITES;
     last_keys=joypad();journey_ready=1;
@@ -247,6 +265,7 @@ static void interact(void){
             dialogue(FIELD_MAX,"IT'S TOO BLURRY.","I NEED A TELESCOPE.");
         }
         break;
+    case CLEAR_VIEW:
     case SCOPE_VIEW:
         journey_ready=0;
         if(holly_scope(shelf_view(vecna_x)==3)){vecna_progress|=J_SIGHT;checkpoint(JOURNEY_FEATURE);}

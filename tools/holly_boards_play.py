@@ -28,8 +28,8 @@ def clock(run, capture=lambda label: None):
     ready(run, 1)
     capture("clock-drawer")
     run.press("select")
-    assert caption(run, 1) == "MATCHING SYMBOLS:"
-    assert caption(run, 2) == "IN OR OUT OF PLACE."
+    assert caption(run, 1) == "ROW 1 HAS ALL THREE"
+    assert caption(run, 2) == "IN THE WRONG SPOTS."
     run.check_prompt();run.press("a")
     assert caption(run, 2).endswith("BACK")
     run.press("a")  # One / one / one, only the middle copy counts.
@@ -42,8 +42,13 @@ def clock(run, capture=lambda label: None):
     capture("clock-wrong-guess")
     run.step(130)
     assert caption(run, 2).endswith("BACK")
+    def last_try():
+        return [run.g.memory[0, 0x9800 + row*32:0x9814 + row*32] for row in (8,9)]
+    recorded = last_try()
     for key in ("down", "down", "left", "up", "right", "right", "up"):
         run.press(key)
+        assert last_try() == recorded
+    capture("clock-next-try")
     run.press("a")
     assert caption(run, 1)=="A BRASS TELESCOPE!" and run.byte("field_pending")
     capture("clock-telescope")
@@ -77,8 +82,15 @@ def scope(run, aligned=True, capture=lambda label: None):
     run.press("a")
     run.step(36)
     assert run.byte("holly_board") == 2  # Right cap, wrong zoom.
-    run.press("down")
-    run.step(32)
+    # Land on the correct zoom, then rotate all the way around to the right
+    # angle again. The last A stays down through the confirmation.
+    run.press("a"); run.press("down")
+    run.press("a"); run.press("a")
+    run.step(12, "a")
+    assert "IN FOCUS" in caption(run,0)
+    capture("telescope-focus")
+    run.step(42, "a")
+    assert run.byte("field_pending")
     assert "WHITE LEDGE" in caption(run, 2), caption(run, 2)
     capture("telescope-matched")
     run.step(38)

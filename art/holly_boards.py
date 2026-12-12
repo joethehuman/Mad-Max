@@ -90,32 +90,46 @@ atlas=Atlas()
 clock=details('Clock mechanism')[0].copy();d=ImageDraw.Draw(clock)
 d.rectangle((34,1,126,12),fill=1,outline=0)
 centered(d,"HENRY'S CLOCK",4,3)
-d.rectangle((4,18,155,64),fill=2,outline=0)
-for x in (61,97): d.line((x,18,x,64),fill=1)
-lettering(d,"TRIES",17,23,0)
-lettering(d,"IN",75,19,0)
-lettering(d,"PLACE",65,27,0)
-lettering(d,"OUT OF",110,19,0)
-lettering(d,"PLACE",112,27,0)
+# The third line is a permanent record of the player's last submission.
+# It lines up exactly with the two engraved clues above, including the totals.
+d.rectangle((4,16,155,80),fill=2,outline=0)
+d.rectangle((5,64,154,79),fill=0)
+for x in (81,114): d.line((x,17,x,79),fill=1)
+lettering(d,"TRIES",41,22,0)
+lettering(d,"IN",93,17,0)
+lettering(d,"PLACE",83,25,0)
+lettering(d,"OUT OF",119,17,0)
+lettering(d,"PLACE",120,25,0)
 for idx,(seq,n) in enumerate([((0,1,2),3),((1,2,3),2)]):
-    y=31+idx*16
-    for j,s in enumerate(seq):symbol(d,8+j*17,y,s,0)
-    lettering(d,"0",78,y+3,0);lettering(d,str(n),127,y+3,0)
+    y=32+idx*16
+    for j,s in enumerate(seq):symbol(d,32+j*16,y,s,0)
+    lettering(d,str(idx+1)+".",14,y+4,0)
+    lettering(d,"0",94,y+4,0);lettering(d,str(n),134,y+4,0)
+lettering(d,"LAST",7,68,3)
+for x in (38,54,70,94,134):lettering(d,"-",x,68,2)
+# Round the lower rail and keep its highlights clear of the moving hands.
+d.rectangle((5,81,154,119),fill=0)
+d.rounded_rectangle((6,82,153,118),4,fill=1,outline=2)
+for x in (12,147):
+    d.ellipse((x-2,97,x+2,101),fill=2,outline=0)
+    d.line((x-1,100,x+1,98),fill=3)
 for x in [30,70,110]:
-    d.rounded_rectangle((x-2,75,x+20,99),3,fill=2,outline=0)
-    d.rectangle((x,78,x+17,96),fill=0)
-    d.line((x,97,x+17,97),fill=3)
-d.line((60,112,99,112),fill=0);d.line((64,113,95,113),fill=3)
+    d.rounded_rectangle((x-2,83,x+20,108),3,fill=2,outline=0)
+    d.rectangle((x,86,x+17,104),fill=0)
+    d.line((x,105,x+17,105),fill=3)
 def clock_ink(x,y):
-    if 16<=y<64:return 1
-    if 72<=y<=104:return 1
-    return 0
+    return 1 if 16<=y else 0
 atlas.item("clock_lid",clock,clock_ink)
 for name,s in zip(("one","spider","clock_face","rose"),range(4)):
     im=Image.new("L",(16,16));symbol(ImageDraw.Draw(im),0,0,s);atlas.item(name,im,lambda x,y:1)
+for n in range(4):
+    im=Image.new("L",(16,16))
+    lettering(ImageDraw.Draw(im),str(n),6,4,3)
+    atlas.item("total_"+str(n),im,lambda x,y:1)
 for name,selected in [('caret_on',True),('caret_off',False)]:
     im=Image.new('L',(8,8),1);dl=ImageDraw.Draw(im)
-    if selected:dl.polygon([(0,6),(3,2),(6,6)],3)
+    dl.line((0,6,7,6),fill=2);dl.line((0,7,7,7),fill=0)
+    if selected:dl.polygon([(0,5),(3,1),(6,5)],3)
     atlas.item(name,im,lambda x,y:1)
 won=details('Clock mechanism')[1].copy();d=ImageDraw.Draw(won)
 d.rectangle((15,1,144,13),fill=0,outline=2)

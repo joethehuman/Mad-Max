@@ -5,6 +5,7 @@
 enum { STONE_WALL, STONE_WALL_ALT, STONE_FLOOR, STONE_BOULDER, STONE_CAP, STONE_HOLE, STONE_PLAYER };
 void holly_lid_load(void) BANKED;
 void holly_dial(uint8_t wheel, uint8_t value, uint8_t selected) BANKED;
+void holly_last_try(const uint8_t *wheel, uint8_t exact, uint8_t misplaced) BANKED;
 void holly_drawer_row(uint8_t row) BANKED;
 void holly_stones_load(void) BANKED;
 void holly_stone_draw(uint8_t cell, uint8_t tile) BANKED;

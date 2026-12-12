@@ -84,6 +84,7 @@ static uint8_t test_lock(const uint8_t *wheel) {
     /* A repeated symbol can match only one tumbler of this combination. */
     for (uint8_t i = 0; i != 3; ++i) if (present & (1u << i)) ++symbols;
     if(exact==3)return 1;
+    holly_last_try(wheel,exact,symbols-exact);
     char in_place[]="0 IN PLACE", out_of_place[]="0 OUT OF PLACE";
     in_place[0]+=exact;
     out_of_place[0]+=symbols-exact;
@@ -112,7 +113,8 @@ uint8_t holly_clock(void) BANKED {
         uint8_t keys = joypad(), edge = pressed(keys);
         if (edge & J_SELECT) {
             notice_frames=0;
-            field_prompt(FIELD_CLUE,"MATCHING SYMBOLS:","IN OR OUT OF PLACE.");
+            /* Read one real clue aloud, without naming a single correct slot. */
+            field_prompt(FIELD_CLUE,"ROW 1 HAS ALL THREE","IN THE WRONG SPOTS.");
             board_wait();
             clock_controls();
             continue;
@@ -155,22 +157,43 @@ static uint8_t ring(uint8_t oam, const uint8_t *parts, uint8_t n,
     }
     return oam;
 }
-static void turn_cap(uint8_t angle) {
+enum { BRASS, AMBER, LIT, NEAR };
+enum { AIM=1, MAGNIFICATION=2, ROTATION=4, FOCUSED=7 };
+static uint8_t focus(uint8_t pan, uint8_t zoom, uint8_t angle) {
+    return (pan>=5 && pan<=7 ? AIM : 0) |
+           (zoom==1 ? MAGNIFICATION : 0) | (angle==1 ? ROTATION : 0);
+}
+static void turn_cap(uint8_t angle, uint8_t pan, uint8_t match) {
     static const int8_t needle_x[] = {18, 24, -18, -24};
     static const int8_t needle_y[] = {-24, 18, 24, -18};
     static const int8_t port_x[] = {32, -32, -32, 32};
     static const int8_t port_y[] = {32, 32, -32, -32};
     uint8_t oam;
+    uint8_t center = match & AIM ? LIT : pan==4 || pan==8 ? NEAR : BRASS;
     DISABLE_OAM_DMA;
-    oam = ring(0, fork_parts, FORK_PARTS, 74 - 16, 48 - 16, 0);
-    oam = ring(oam, needle_parts, NEEDLE_PARTS, 74 + needle_x[angle] - 8, 48 + needle_y[angle] - 8, 0);
-    ring(oam, port_parts, PORT_PARTS, 74 + port_x[angle] - 8, 48 + port_y[angle] - 8, 1);
+    oam = ring(0, fork_parts, FORK_PARTS, 74 - 16, 48 - 16, center);
+    oam = ring(oam, needle_parts, NEEDLE_PARTS, 74 + needle_x[angle] - 8, 48 + needle_y[angle] - 8, match & MAGNIFICATION ? LIT : BRASS);
+    ring(oam, port_parts, PORT_PARTS, 74 + port_x[angle] - 8, 48 + port_y[angle] - 8, match & ROTATION ? LIT : AMBER);
     ENABLE_OAM_DMA;
 }
 static void view(uint8_t zoom, uint8_t load, uint8_t pan) {
     if (zoom == 0) holly_zoom_one(load, pan);
     else if (zoom == 1) holly_zoom_two(load, pan);
     else holly_zoom_three(load, pan);
+}
+/* Three engraved diamonds give a non-colour cue, one for each dial. */
+static const uint8_t diamonds[]={
+    0,0, 16,16, 40,40, 68,68, 40,40, 16,16, 0,0, 0,0,
+    16,16, 56,56, 124,124, 254,254, 124,124, 56,56, 16,16, 0,0
+};
+static void sight_marks(uint8_t match) {
+    uint8_t row[14];
+    const char *label=match==FOCUSED?"IN FOCUS":"   FOCUS";
+    for(uint8_t i=0;i<8;++i)row[i]=font_id(label[i]);
+    for(uint8_t i=0;i<3;++i){
+        row[8+2*i]=208;row[9+2*i]=(match&(1u<<i))?250:249;
+    }
+    set_win_tiles(6,0,14,1,row);
 }
 static void scope_controls(uint8_t zoom) {
     char text[] = "lr AIM  ud ZOOM 1X";
@@ -180,24 +203,28 @@ static void scope_controls(uint8_t zoom) {
 uint8_t holly_scope(uint8_t aligned) BANKED {
     static const uint16_t reticle_colors[] = {
         RGB(0,0,0), RGB(3,4,6), RGB(21,16,10), RGB(31,28,16),
-        RGB(0,0,0), RGB(3,4,6), RGB(17,12,10), RGB(31,18,10)
+        RGB(0,0,0), RGB(3,4,6), RGB(17,12,10), RGB(31,18,10),
+        RGB(0,0,0), RGB(1,9,12), RGB(6,26,26), RGB(25,31,29),
+        RGB(0,0,0), RGB(8,5,4), RGB(30,21,7), RGB(31,31,25)
     };
     uint8_t pan = 10, zoom = 0, angle = 0, steady = 0;
     open_board();
     set_bkg_palette(0, 8, scope_colors);
-    set_sprite_palette(0, 2, reticle_colors);
+    set_sprite_palette(0, 4, reticle_colors);
+    VBK_REG=1;set_bkg_data(249,2,diamonds);VBK_REG=0;
     set_sprite_data(0, sizeof(sight_patterns)/16u, sight_patterns);
     view(zoom, 1, aligned ? pan : 13);
-    turn_cap(angle);
-    if (aligned) scope_controls(zoom);
+    turn_cap(angle,pan,0);
+    uint8_t match=0;
+    if (aligned) {scope_controls(zoom);sight_marks(0);}
     else {
-        board_notice(FIELD_CLUE,"BRANCHES BLOCK IT.","TRY A CLEARER SPOT.",120);
+        board_notice(FIELD_CLUE,"BRANCHES BLOCK IT.","TRY THE PINE.",40);
     }
     SHOW_SPRITES;
     DISPLAY_ON;
     holly_board = HOLLY_BOARD_SCOPE;
     if(!aligned){
-        while(!notice_done(pressed(joypad())&J_B))vsync();
+        while(!notice_done(pressed(joypad())))vsync();
         return leave_board(0);
     }
     for (;;) {
@@ -212,7 +239,6 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
         if (move == J_DOWN && zoom > 0) --zoom;
         if (edge & J_A) {
             angle = (angle + 1) & 3;
-            turn_cap(angle);
             grit(0x19, 0x42);
         }
         if (old_zoom != zoom) {
@@ -224,13 +250,23 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
         } else if (old_pan != pan) {
             view(zoom, 0, pan);
         }
-        if (zoom == 1 && angle == 1 && pan >= 5 && pan <= 7 && !(keys & (J_LEFT|J_RIGHT|J_UP|J_DOWN|J_A))) {
+        if(old_pan!=pan || old_zoom!=zoom || (edge&J_A)){
+            uint8_t next=focus(pan,zoom,angle);
+            if(next & ~match)chime(next==FOCUSED?7:4);
+            match=next;
+            turn_cap(angle,pan,match);
+            sight_marks(match);
+            steady=0;
+        }
+        /* A turns once on its edge. Holding the cap in place is steady too. */
+        if (match==FOCUSED && !(keys & (J_LEFT|J_RIGHT|J_UP|J_DOWN))) {
             if (++steady == 24) break;
         } else steady = 0;
     }
     mind_sound(3);
     view(1, 0, 6);
     field_prompt(FIELD_HOLLY,"A CAVE BELOW","THE WHITE LEDGE!");
+    sight_marks(FOCUSED);
     board_wait();
     HIDE_SPRITES;HIDE_WIN;
     DISPLAY_OFF;holly_confirm_view(1,0);DISPLAY_ON;
