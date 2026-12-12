@@ -24,9 +24,9 @@ FIRST = [
 # A rising staircase with a second chance below. A long look at the two shuttles.
 ('S',32,160,96),('S',24,192,88),('C',32,48,88),('S',24,192,96),('M',32,48,96),('M',32,48,96),('S',32,216,104),
 # Repeat the fracture-to-shuttle transition once, with a small climb.
-('S',40,152,96),('C',24,56,96),('M',32,48,96),('S',32,184,104),('S',24,152,104),('C',32,48,104),('M',32,48,96),('S',24,192,104),
+('S',32,152,96),('C',24,56,96),('M',32,48,96),('S',32,184,104),('S',24,152,104),('C',32,48,104),('M',32,48,96),('S',24,192,104),
 # Reverse the order. Leave the last two leaps free of surprises.
-('S',40,136,96),('S',32,200,104),('M',32,48,104),('C',24,56,96),('S',40,144,104),('S',24,176,104),('T',40,128,104)]
+('S',32,136,96),('S',32,200,104),('M',32,48,104),('C',24,56,96),('S',40,144,104),('S',24,176,104),('T',40,128,104)]
 FINAL = [
 # A quicker reprise of the opening, with a climb to the first shuttle.
 ('S',24,176,104),('S',32,160,104),('S',40,192,88),('M',40,48,88),('S',40,160,96),('S',32,176,88),('C',32,56,88),
@@ -51,7 +51,9 @@ def geometry(final):
     if final:
         for i in (9,12):
             launch=main[i-1][0]+main[i-1][1]
-            extra += [(launch,64,112,'S',0),(launch+88,64,120,'S',0)]
+            # The first catch can put Max near the right edge after a late
+            # launch. Allow a visible landing before the next decision.
+            extra += [(launch,72 if i==9 else 64,112,'S',0),(launch+88,64,120,'S',0)]
         launch=main[28][0]+main[28][1]
         extra += [(launch+16,48,120,'M',46),(launch+96,64,128,'S',0),(launch+192,56,112,'S',0)]
     else:
