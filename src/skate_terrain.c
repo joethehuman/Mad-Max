@@ -49,15 +49,21 @@ uint8_t road_bird_step(uint16_t encounter,uint16_t rider,uint8_t feet,uint8_t tu
     /* A successful duck finishes under the trailing wing. A new A
        press still cancels the tuck before the next collision test. */
     if(tucked && dx>=-18 && dx<=8)return BIRD_PASSING;
-    if(dx < -8 || dx > 8)return BIRD_AWAY;
+    if(dx < -8 || dx > 4)return BIRD_AWAY;
+    /* The lowest belly pixel is at (+1,+14). Bring it over the
+       upright forehead before committing a strike. */
     uint8_t breast=bird_top()+14;
-    if(breast >= feet-33 && breast-4 <= feet)return BIRD_HIT;
+    if(breast >= feet-31 && breast-4 <= feet)return BIRD_HIT;
     return BIRD_AWAY;
 }
 
 void road_bird_draw(uint16_t camera_x) BANKED {
     if(!in_flight && !drawn)return;
     int16_t x=(int16_t)bird_x()-(int16_t)camera_x;
+    /* On a miss the swallow skims the hair, then flies up and away
+       instead of hanging in midair over the retry screen. */
+    uint8_t escape=chapter_state==CRASH && timer>2?timer-2:0;
+    x-=3*escape;
     if(!in_flight || x<=-16 || x>=168){
         if(drawn){
             for(uint8_t i=34;i<40;++i)shadow_OAM[i].y=0;
@@ -67,8 +73,9 @@ void road_bird_draw(uint16_t camera_x) BANKED {
     }
     drawn=1;
     static const uint8_t wing[]={68,74,80,74};
-    uint8_t tile=wing[(flight_tick>>3)&3];
+    uint8_t tile=wing[((flight_tick+escape*2)>>3)&3];
     uint8_t y=bird_top()+16;
+    if(chapter_state==CRASH)y+=1-escape;
     for(OAM_item_t *o=&shadow_OAM[34];o<&shadow_OAM[37];++o,++tile,x+=8){
         uint8_t visible=x>0 && x<168;
         o[0].x=o[3].x=x;

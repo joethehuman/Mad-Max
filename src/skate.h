@@ -17,5 +17,6 @@ void begin_ride(uint8_t show_tutorial) BANKED;
 void ride(uint8_t buttons,uint8_t hits) BANKED;
 uint8_t skate_pose(uint8_t buttons) BANKED;
 void skate_follow(void) BANKED;
+void skate_crash_tick(void) BANKED;
 
 #endif

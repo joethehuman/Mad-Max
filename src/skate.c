@@ -21,7 +21,7 @@ static uint8_t jump_buffer,tuck_time,neutral,braking,clean_boost;
 uint8_t ride_anchor;
 
 enum { HIT_LIP=21, SHORT_LANDING, HIT_OVERHEAD, HIT_RUBBLE };
-static uint8_t rough_time;
+static uint8_t rough_time,impact;
 enum { PUSH_SPEED=52, FAST_SPEED=58, ROLL_SPEED=30, LOOK=43,
        POP=180, RELEASE=45, GRAVITY=7, DUCK=24, NEUTRAL_GRACE=6 };
 static int16_t height,lift;
@@ -77,8 +77,15 @@ void begin_ride(uint8_t show_tutorial) BANKED {
 }
 static void crash(uint8_t reason){
     ride_tutorial=0;
-    action_end();chapter_state=CRASH;timer=0;speed=z=air=jump_buffer=0;height=lift=0;
-    grit(0x64,0xa2);road_caption(reason);
+    action_end();chapter_state=CRASH;timer=0;speed=jump_buffer=0;height=lift=0;
+    impact=reason;
+    if(impact!=HIT_OVERHEAD)z=air=0;
+    grit(0x64,0xa2);
+}
+void skate_crash_tick(void) BANKED {
+    /* Show the actual point of contact before the fall and retry card. */
+    if(timer<32)++timer;
+    if(timer==3){z=air=0;road_caption(impact);}
 }
 /* Clean landings keep their value after the third gear. The short
    push out of a landing eases back down into a sustainable roll, never
@@ -203,7 +210,10 @@ void ride(uint8_t j,uint8_t hit) BANKED {
     if(world_x<FINISH-150)music(district());
 }
 uint8_t skate_pose(uint8_t j) BANKED {
-    if(chapter_state==CRASH)return timer<7?40:41;
+    if(chapter_state==CRASH){
+        if(impact==HIT_OVERHEAD && timer<3)return z?OLLIE:COAST;
+        return timer<8?40:41;
+    }
     if(chapter_state==TRANCE)return timer<21?BRAKE:timer<51?0:33;
     if(air)return air<=4?TUCK:OLLIE;
     if(tuck_time)return TUCK;

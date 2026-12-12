@@ -226,7 +226,7 @@ void draw_max(uint8_t pose,uint8_t x,uint8_t y,uint8_t scroll){
         shadow_OAM[i].x=mind_face?x+8+f->ax-q[0]-8:x+8+q[0]-f->ax;shadow_OAM[i].y=y+16+q[1]-f->ay;
         shadow_OAM[i].tile=slot+i;shadow_OAM[i].prop=q[2]|(mind_face?S_FLIPX:0);
     }
-    if(chapter_state==RIDE && air && z){
+    if((chapter_state==RIDE || chapter_state==CRASH) && air && z){
         // Two dithered ground-contact tiles stay beneath the board during a jump.
         uint8_t ground=pavement()+17;
         for(uint8_t side=0;side<2;side++,i++){
@@ -506,8 +506,10 @@ void main(void){
         }
         if(chapter_state==RIDE){ride(j,hit);if(chapter_state==PAUSED){vsync();continue;}}
         else if(chapter_state==CRASH){
-            if(timer<7)++timer;
-            if(hit&J_B){chapter_state=TITLE;menu_page=MAIN_MENU;continue;}
+            skate_crash_tick();
+            /* An attempted duck a few fields late belongs to the road.
+               Only a fresh press after impact can leave the tape. */
+            if(timer>16 && (hit&J_B)){chapter_state=TITLE;menu_page=MAIN_MENU;continue;}
             if(hit&J_A){
                 begin_ride(0);last=(chapter_state==RIDE)?pad_held:joypad();continue;
             }
