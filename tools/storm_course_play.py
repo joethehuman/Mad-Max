@@ -4,6 +4,7 @@ Reads movement state for timing and validation. All setup goes through the title
 and its RAM-only track selector. ROM and SRAM live in a temporary directory.
 """
 import argparse
+import math
 import json
 from pathlib import Path
 import re
@@ -22,6 +23,9 @@ def get_rocks(final=False):
                 re.findall(r'\{(\d+),(\d+),(\d+),(\w+),(\d+)\}',rows)]
     return parse('steps'),parse('shelves')
 
+def travel(t):
+    return round(-8*math.cos((t&63)*math.pi/32))
+
 def boot(run,track,easy=False):
     run.title()
     run.step(4,'select','start');run.step(6)
@@ -29,7 +33,7 @@ def boot(run,track,easy=False):
     run.press("up");run.press("left" if easy else "right");run.press("down")
     for _ in range(track-1):run.press('down')
     run.press('a')
-    for _ in range(350):
+    for _ in range(1200):
         if run.byte('run_state')==CHASING and run.byte('chapter_state') in (10,13):
             run.step(2);return
         if run.byte('story_holding'):run.press('a')
@@ -49,7 +53,7 @@ def drive(run,final,*,capture=None,alternate=False,stop_on=None):
     def geom(i,t):
         x,w,y,kind,p=extra[i-64] if i>=64 else main[i]
         if kind=='MOVER':
-            v=(p+t)&63;x+=(v if v<32 else 63-v)-16
+            x+=travel(p+t)
         return x,w,y
     def dest(i):
         if i in lower_for:return lower_for[i]
@@ -85,30 +89,30 @@ def drive(run,final,*,capture=None,alternate=False,stop_on=None):
             drop=(support in lower_for)
             if drop:
                 held=0
-            elif approach<=7 and 'a' not in run.held:
-                # Select an arc by looking 15..50 movement updates ahead, and
+            elif approach<=11 and 'a' not in run.held:
+                # Select an arc by looking 20..70 movement updates ahead, and
                 # aim for the centre of short platforms. This is an input policy,
                 # never a write to emulator RAM.
-                speed=1.5 if final else 1.25
+                speed=(41 if final else 36)/32
                 best=None
-                for hold in range(2,50):
-                    yy,v=y*16,-48
-                    for step in range(1,58):
+                for hold in range(3,25):
+                    yy,v=y*32,-84
+                    for step in range(1,75):
                         prev=yy
-                        if step>hold and step>3 and v<-12:v=-12
+                        if step>hold and step>3 and v<-24:v=-24
                         yy+=v
-                        if v>=0 and prev<=dy*16<=yy:break
-                        v+=2
+                        if v>=0 and prev<dy*32<=yy:break
+                        v+=3
                     else:
                         continue
                     tx,tw,_=geom(target,t+step)
-                    end=x+speed*step
+                    end=x+speed*step+geom(support,t+1)[0]-l
                     inside=(end>=tx+2 and end<=tx+tw-3)
                     if inside:
                         cost=abs(end-(tx+min(14,tw/2)))
                         if best is None or cost<best[0]:best=(cost,hold)
                 if best:
-                    held=max(best[1],30) if dy<y and dw>=80 else best[1]
+                    held=30 if dw>=80 else best[1]
                 elif approach<=1:
                     held=42
 
@@ -169,7 +173,7 @@ def check_mechanics(run,track,out):
     for f in range(34):
         assert run.byte('run_support')==mover,('lost rider',track,mover,f)
         t=(run.byte('run_phase')+main[mover][4])&63
-        left=main[mover][0]+(t if t<32 else 63-t)-16
+        left=main[mover][0]+travel(t)
         offsets.append(run.word('run_x')-left)
         if out and f in (1,12,25):run.g.screen.image.save(out/f'{track}-rider-{f}.png')
         run.step(1)
@@ -189,7 +193,7 @@ def check_mechanics(run,track,out):
     while run.byte('run_support')==crack and (run.byte('run_phase')-first)&255<48:
         run.step(1)
     fuse=(run.byte('run_phase')-first)&255
-    assert 34<=fuse<=38,('crumble fuse',track,fuse)
+    assert 44<=fuse<=48,('crumble fuse',track,fuse)
     x,width,y,_,_=main[crack]
     depths=set()
     staggered=False
