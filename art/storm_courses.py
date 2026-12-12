@@ -30,11 +30,11 @@ FIRST = [
 FINAL = [
 # A quicker reprise of the opening, with a climb to the first shuttle.
 ('S',24,176,104),('S',32,160,104),('S',40,192,88),('M',40,48,88),('S',40,160,96),('S',32,176,88),('C',32,56,88),
-# Two high crossings. Both have a lower way through.
+# Two high crossings. The lower route belongs to First Run.
 ('S',40,208,88),('M',40,48,80),('S',32,152,96),('S',40,192,88),('M',40,48,80),('S',40,200,96),('C',40,56,104),('S',32,224,104),
 # Short runs between pairs of fractures. The second ends in a climb.
 ('C',32,56,104),('C',40,48,96),('S',40,160,96),('S',48,136,104),('S',40,224,96),('C',40,56,104),('C',32,56,104),('S',40,192,88),
-# A descending shuttle and fracture, then the high or low crossing.
+# A descending shuttle and fracture, then the high crossing.
 ('S',32,152,96),('S',40,216,88),('M',48,48,96),('C',40,56,96),('S',32,200,96),('S',40,48,80),('C',40,48,88),('S',40,192,96),
 # Two moving launches, a last fracture pair and the long view of the opening.
 ('M',40,48,96),('S',40,152,88),('M',40,48,88),('S',32,200,96),('C',40,56,104),('C',32,56,104),('S',40,184,96),('S',48,192,104),('T',40,160,104)]
@@ -48,15 +48,7 @@ def geometry(final):
         if not final and i==19:phase=27  # The second follows the first one jump later.
         main.append((x,width,y,kind,phase))
     extra=[]
-    if final:
-        for i in (9,12):
-            launch=main[i-1][0]+main[i-1][1]
-            # The first catch can put Max near the right edge after a late
-            # launch. Allow a visible landing before the next decision.
-            extra += [(launch,72 if i==9 else 64,112,'S',0),(launch+88,64,120,'S',0)]
-        launch=main[28][0]+main[28][1]
-        extra += [(launch+16,48,120,'M',46),(launch+96,64,128,'S',0),(launch+192,56,112,'S',0)]
-    else:
+    if not final:
         for i in (4,16):
             launch=main[i-1][0]+main[i-1][1]
             extra += [(launch-8,104 if i==16 else 72,120,'S',0)]
@@ -74,6 +66,7 @@ def course_headers():
         main,extra=geometry(final)
         name='last' if final else 'first'
         for key,group in [('steps',main),('shelves',extra)]:
+            if not group:continue
             lines.append(f'static const Rock {name}_{key}[] = {{')
             for n,(x,width,y,kind,phase) in enumerate(group):
                 typ={'S':'SOLID','M':'MOVER','C':'CRUMBLE','T':'THRESHOLD'}[kind]

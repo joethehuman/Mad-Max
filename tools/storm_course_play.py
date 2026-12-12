@@ -21,7 +21,7 @@ def get_rocks(final=False):
         rows=re.search(rf'{name}_{suffix}\[\] = \{{(.*?)\n\}};',text,re.S)[1]
         return [(int(x),int(w),int(y),k,int(p)) for x,w,y,k,p in
                 re.findall(r'\{(\d+),(\d+),(\d+),(\w+),(\d+)\}',rows)]
-    return parse('steps'),parse('shelves')
+    return parse('steps'),[] if final else parse('shelves')
 
 def travel(t):
     return round(-8*math.cos((t&63)*math.pi/32))
@@ -49,7 +49,9 @@ def drive(run,final,*,capture=None,alternate=False,stop_on=None):
     landings=[]
     snap=set()
     target=None
-    lower_for=({8:64,11:66,28:68} if final else {3:64,15:65}) if alternate else {}
+    if alternate and final:
+        raise ValueError('Only First Run has a recovery route')
+    lower_for={3:64,15:65} if alternate else {}
     def geom(i,t):
         x,w,y,kind,p=extra[i-64] if i>=64 else main[i]
         if kind=='MOVER':
@@ -58,7 +60,6 @@ def drive(run,final,*,capture=None,alternate=False,stop_on=None):
     def dest(i):
         if i in lower_for:return lower_for[i]
         if i>=64:
-            if final:return {64:65,65:10,66:67,67:13,68:69,69:70,70:31}[i]
             return {64:4,65:17}[i]
         return i+1
     held=0
@@ -283,4 +284,5 @@ if __name__=='__main__':
     p.add_argument('--mechanics',action='store_true');p.add_argument('--easy',action='store_true')
     a=p.parse_args()
     if a.frames:a.frames.mkdir(parents=True,exist_ok=True)
-    run_checks(a.rom.resolve(),a.frames,a.track or [4,6],a.alternate,a.mechanics,a.easy)
+    if a.alternate and a.track and 6 in a.track:p.error('Only track 4 has an alternate route')
+    run_checks(a.rom.resolve(),a.frames,a.track or ([4] if a.alternate else [4,6]),a.alternate,a.mechanics,a.easy)

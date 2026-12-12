@@ -24,7 +24,7 @@ typedef struct {
 } Course;
 static const Course first={first_steps,first_shelves,first_faces,COUNT(first_steps),COUNT(first_shelves),
     {0,7,14,21,29},{6,14,21,29,17}};
-static const Course last={last_steps,last_shelves,last_faces,COUNT(last_steps),COUNT(last_shelves),
+static const Course last={last_steps,NULL,last_faces,COUNT(last_steps),0,
     {0,8,16,25,34},{8,15,23,33,19}};
 static const Course *course;
 uint8_t finale;
@@ -393,7 +393,6 @@ static void render(void){
     if(edge!=edge_col || old_left>left_col)drift_cloud(edge);
     uint8_t lo=front>2?front-2:0;
     for(uint8_t i=lo;i<course->count && course->rocks[i].x<view_x+194;++i)animated(i);
-    if(finale && front>=26 && front<=30)animated(EXTRA+4);
     storm_roll();
     if(++cloud_clock==120)cloud_clock=0;
     uint8_t pose=run_support==NONE ? (vy < -16 ? 21 : vy<16 ? 22 : 23)
