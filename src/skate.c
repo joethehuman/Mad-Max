@@ -131,8 +131,10 @@ static void land(uint8_t j){
             speed=(speed>cap?cap:speed)+6;
             clean_boost=24;
         }
-        grit(0x32,0x63);
-    }else grit(0x43,0x52);
+        /* The rear wheels answer the first contact four fields later.
+           Keep the push, takeoff and landing at distinct pitches. */
+        grit(0x43,0x61);
+    }else grit(0x43,0x42);
     jump_clear=0;
 }
 void ride(uint8_t j,uint8_t hit) BANKED {
@@ -146,7 +148,7 @@ void ride(uint8_t j,uint8_t hit) BANKED {
     uint16_t before=world_x;
     ++phase;
     if(rough_time)--rough_time;
-    if(clean_boost)--clean_boost;
+    if(clean_boost && --clean_boost==20 && !air && !(j&J_LEFT))grit(0x34,0x31);
     if(tuck_time)--tuck_time;
     if(!air && (hit&(J_DOWN|J_B)))tuck_time=DUCK;
     if((j&(J_DOWN|J_B)) && tuck_time<6)tuck_time=6;
@@ -171,6 +173,7 @@ void ride(uint8_t j,uint8_t hit) BANKED {
         uint16_t far=m->x+m->width;
         uint8_t bird=road_bird_step(m->kind==BIRD?m->x:0,world_x,pavement()-z,!air && tuck_time);
         if(bird==BIRD_HIT){crash(HIT_OVERHEAD);return;}
+        if(bird==BIRD_SWEEP && !air && !tuck_time && clean_boost<17)grit(0x35,0x32);
         if(bird==BIRD_PASSING && tuck_time<2)tuck_time=2;
         if((m->kind==RUBBLE || m->kind==CONES) && world_x>=m->x && world_x<far && z<5){
             crash(HIT_RUBBLE);return;

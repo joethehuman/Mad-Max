@@ -49,6 +49,7 @@ uint8_t road_bird_step(uint16_t encounter,uint16_t rider,uint8_t feet,uint8_t tu
     /* A successful duck finishes under the trailing wing. A new A
        press still cancels the tuck before the next collision test. */
     if(tucked && dx>=-18 && dx<=8)return BIRD_PASSING;
+    if(flight_tick==22 && dx>24 && dx<100)return BIRD_SWEEP;
     if(dx < -8 || dx > 4)return BIRD_AWAY;
     /* The lowest belly pixel is at (+1,+14). Bring it over the
        upright forehead before committing a strike. */

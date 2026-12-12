@@ -4,7 +4,7 @@
 
 enum {TITLE,RIDE,PAUSED,CRASH,TRANCE=5,FILM,WAKE,END};
 enum {COAST=43,PUSH,EXTEND,SETTLE,TUCK,OLLIE,BRAKE};
-enum { BIRD_AWAY, BIRD_HIT, BIRD_PASSING };
+enum { BIRD_AWAY, BIRD_HIT, BIRD_PASSING, BIRD_SWEEP };
 uint8_t road_bird_step(uint16_t encounter,uint16_t rider,uint8_t feet,uint8_t tucked) BANKED;
 extern volatile uint8_t mark;
 extern volatile uint16_t world_x,camera;
