@@ -23,9 +23,9 @@ def main():
         game = list(pool.map(compile_unit, sorted((ROOT / "src").glob("*.c"))))
     archive = OBJECTS / "game_assets.lib"
     archive.unlink(missing_ok=True)
-    # The runner selects its sprite mirrors by physical bank and enters the
-    # renderer from assembly. Keep those implicit roots alongside main.
-    roots = [obj for obj in game if obj.name == "src_game.o" or obj.name.startswith("src_storm_obj_")]
+    # Only main is an implicit root. Both chases call draw_max directly.
+    # Keep the old assembly mirrors unreferenced, leaving room for movie data.
+    roots = [OBJECTS / "src_game.o"]
     library = [obj for obj in game if obj not in roots] + generated
     subprocess.run([SDK / "sdar", "rcs", archive, *library], check=True)
     # Pass the archive to the linker. Passing it to lcc as an input extracts

@@ -26,7 +26,7 @@ volatile uint16_t world_x,camera;
 static uint16_t next_col,timer;
 static uint8_t sub,speed,phase,push_time,z,air,last,granted;
 static uint8_t clean_jumps, jump_clear;
-uint8_t loaded=255,slot; /* Read by the course-only bank selector. */
+uint8_t loaded=255,slot;
 static uint8_t previous_count;
 static uint8_t jump_buffer,ride_anchor;
 
@@ -121,12 +121,6 @@ void draw_max(uint8_t pose,uint8_t x,uint8_t y,uint8_t scroll){
     const Pose *f=&poses[pose];const uint8_t *q=f->part;
     DISABLE_OAM_DMA;
     SWITCH_ROM(f->bank);
-    /* The runner has same-address mirrored 2bpp banks. Its cycle-matched ROMX
-       entry joins at this fixed-bank MBC write, then uses this unchanged body.
-       tools/storm_obj_pack.py --verify-rom checks the latch opcode and layout. */
-    __asm
-        _storm_after_bank_latch::
-    __endasm;
     if(loaded!=pose){slot^=32;VBK_REG=0;set_sprite_data(slot,f->count,f->tile);loaded=pose;}
     uint8_t i=0;
     for(;i<f->count;i++,q+=3){

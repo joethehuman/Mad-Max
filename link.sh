@@ -9,8 +9,8 @@ mkdir -p build/films
 "$sdk/pyboy-venv/bin/python" -B tools/link_cartridge.py
 "$sdk/pyboy-venv/bin/python" -B tools/films/pack.py "build/Mad Max.gbc"
 "$sdk/pyboy-venv/bin/python" tools/check_cart.py "build/Mad Max.gbc"
-# Verify the actual linked renderer/table ABI before staging the web ROM.
-"$sdk/pyboy-venv/bin/python" -B tools/storm_obj_pack.py --check --verify-rom
+# Verify the renderer and its banked art in the final, film-packed image.
+"$sdk/pyboy-venv/bin/python" -B tools/check_poses.py "build/Mad Max.gbc"
 
 mkdir -p build/web/mad-max
 cp -R web/. build/web/mad-max/
