@@ -81,7 +81,12 @@ static void enter(uint8_t room) {
     pig_sweep_x=pig_boss_x;pig_crouch=0;rafter=255;drops_left=0;pig_boss_hp=9;
     next_attack=BOLT_ATTACK;wall_push=0;punch_connected=0;
     leap_start=pig_vine_tip=pig_boss_x;vine_motion=VINE_EXTEND;
-    if(room==BALLROOM)pig_health=FULL_HEALTH;
+    if(room==HALL || room==BALLROOM)pig_beat=0;
+    if(room==BALLROOM){
+        pig_health=FULL_HEALTH;
+        pig_drop_x=pig_drop_y=pig_drop_target=0;
+    }
+    pig_pulse_x=pig_pulse_y=pig_pulse_left=pulse_hits=0;
     pig_invincible=pig_freeze=pig_fx_ticks=jump_buffer=cooldown=knock=0;
     pig_outro=pig_door_open=pig_cause=failure=strike_gap=pig_pulse_live=0;
     pig_barrier=0; pig_barrier_x=FIRE_BAR; pig_encounter_live=0;
@@ -584,7 +589,16 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             }
             if(!--pig_boss_ticks){silence();return 1;}
         }else if(failure){
-            if(e&J_A){pig_end_wall();tutorial=0;pig_health=FULL_HEALTH;enter(course_assist?assist_room:HALL);continue;}
+            if(e&J_A){
+                /* The ballroom is a retry point only while this fight is live.
+                   Continue still uses the last saved school door. */
+                uint8_t retry=course_assist?(pig_room==BALLROOM?BALLROOM:assist_room):HALL;
+                pig_end_wall();
+                tutorial=0;pig_health=FULL_HEALTH;
+                enter(retry);
+                last=joypad();
+                continue;
+            }
             if(e&J_B){pig_end_wall();return 0;}
         }else if(paused){
             if(e&J_B){pig_end_wall();return 0;}

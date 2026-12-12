@@ -585,9 +585,10 @@ class Run:
         self.snap('eleven-defeated');self.tap('b');self.step([],40)
         assert self.mem('opening_page')==1 and self.mem('chapter_state')==0
         self.restore(defeat);self.tap('a')
-        assert self.val('room')==(2 if easy else 0) and self.val('health')==9
-        assert self.word('waffle_x') == WAFFLES[self.val('room')]
-        print('PASS ballroom defeat, A restores three hearts at',('gym corridor' if easy else 'first hall'))
+        assert self.val('room')==(6 if easy else 0) and self.val('health')==9
+        assert self.val('boss_hp')==9 and not self.val('boss_phase')
+        assert self.word('waffle_x') == (0 if easy else WAFFLES[0])
+        print('PASS ballroom defeat, A restores three hearts at',('Snow Ball' if easy else 'first hall'))
 
     def cold_continue(self,entrances):
         for room,anchor in ((1,4),(2,7)):
