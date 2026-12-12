@@ -241,6 +241,16 @@ static void moving_strip(const Rock *r){
         }
     }
     if(start+7<left_col || start>left_col+21)return;
+    /* In the last shuttle-to-lift transfer the cloud can reach the
+       shuttle after it leaves the screen. Clear a trailing empty
+       cell on alignment, even if the strip stayed in the same slot. */
+    if(finale && x+48<=(left_col<<3)){
+        if(start+6==left_col){
+            enqueue(left_col,y,VOID_TILE,3);
+            enqueue(left_col,y+1,VOID_TILE,3);
+        }
+        return;
+    }
     uint8_t mirror=r->phase&2;
     const uint8_t *cells=moving_cells+((r->phase&3)*8+(x&7))*14u;
     uint8_t ink=mirror?0x24:4;

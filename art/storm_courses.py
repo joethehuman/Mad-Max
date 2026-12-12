@@ -30,14 +30,14 @@ FIRST = [
 ('S',32,136,96),('S',32,200,104),('M',32,48,104),('C',24,56,96),('S',40,144,104),('S',24,176,104),('T',40,128,104)]
 FINAL = [
 # The familiar climb. A short hop onto a lower slab leaves time to push off.
-('S',24,176,104),('S',32,160,104),('S',40,192,88),('M',40,48,88),('S',40,160,96),('S',32,168,88),('C',24,56,104),
+('S',24,176,104),('S',32,160,104),('S',40,192,88),('M',40,48,88),('S',40,160,96),('S',32,160,88),('C',32,56,104),
 # See a rising rock from a long, safe terrace before the high shuttle.
 ('S',40,224,96),('V',40,48,96),('S',32,152,96),('S',40,192,88),('M',40,48,80),('S',40,200,96),('C',40,56,104),('S',32,224,104),
 # A short second step between fractures. A long view from the midpoint,
 # then jump off a breaking slab to a lift and climb out of the trough.
 ('C',40,56,96),('C',24,40,104),('S',40,176,96),('S',48,136,104),('S',40,224,96),('C',32,48,104),('V',40,48,96),('S',40,208,88),
 # Catch a shuttle, then climb high and drop onto a small foothold.
-('S',32,152,96),('S',40,216,88),('M',48,48,96),('C',40,56,96),('S',32,200,96),('S',40,56,80),('C',24,48,104),('S',40,200,96),
+('S',32,152,96),('S',40,216,88),('M',48,48,96),('C',40,56,96),('S',32,200,96),('S',40,56,80),('C',32,40,96),('S',40,200,96),
 # The last checkpoint gives a full approach to the horizontal, vertical,
 # breaking sequence. A short step sets up the final leap to the light.
 ('M',40,48,96),('S',40,152,88),('S',48,192,96),('M',40,48,88),('V',32,48,96),('C',32,56,104),('S',48,192,96),('C',24,48,104),('T',48,160,104)]
