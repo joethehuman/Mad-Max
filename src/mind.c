@@ -115,6 +115,15 @@ static uint8_t use_exit(uint8_t index,uint8_t edge){
     if(d->kind==MZ_DROP){
         uint8_t landing=mind_room==MAZE_RAFTERS?rooms[d->destination].floor:mind_y+9;
         same_hall=(mind_room==MAZE_RAFTERS);
+        /* On the shared clock plate, step over the gap before dropping.
+           A press on the edge of the prompt must not teleport Max sideways. */
+        if(same_hall){
+            mind_face=mind_x>d->x;
+            while(mind_x!=d->x){
+                mind_x+=mind_face?-1:1;
+                actor(4+((++walk_phase>>2)&7));
+            }
+        }
         for(uint8_t speed=0;mind_y<landing;){
             if(speed<7)++speed;
             mind_y+=1+(speed>>1);if(mind_y>landing)mind_y=landing;
@@ -163,7 +172,7 @@ void mind_play(uint8_t resume) BANKED {
         }
         if(mind_room==MAZE_GRAVE && mind_x>=48 && !(mind_flags&OUT_OF_TRANCE)){
             mind_flags|=OUT_OF_TRANCE;speak(THOUGHT_GRAVE);
-        }else if(mind_room==MAZE_LOBBY && mind_x>=98 && !(mind_flags&REMEMBER_DANCE)){
+        }else if(mind_room==MAZE_LOBBY && mind_x>=58 && !(mind_flags&REMEMBER_DANCE)){
             mind_flags|=REMEMBER_DANCE;speak(THOUGHT_DANCE);
         }else if(mind_room==MAZE_DANCE && mind_x>=94){
             mind_face=0;actor(0);mind_flags|=FINISHED;save_room();mind_room=CONTACT;

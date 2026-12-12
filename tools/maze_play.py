@@ -11,8 +11,8 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
     wait(run,lambda:run.byte('chapter_state')==9)
     run.step(50)
     def walk(x):
-        if run.byte('mind_room')==14 and not run.word('mind_flags')&2 and max(run.word('mind_x'),x)>=98:
-            if run.word('mind_x')<98:move(run,'mind_x',98,wide=True)
+        if run.byte('mind_room')==14 and not run.word('mind_flags')&2 and max(run.word('mind_x'),x)>=58:
+            if run.word('mind_x')<58:move(run,'mind_x',58,wide=True)
             wait(run,lambda:run.word('mind_flags')&2);run.step(5);run.press('a')
         elif run.byte('mind_room')==14:
             run.press('a')
@@ -52,51 +52,50 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
     run.step(80);hint_at(47,'GRAND STAIRS')
     if detours:
         take(18,0);take(224,1)
-        take(65,9);take(225,11);walk(112);capture('parlor-window')
-        take(218,1,'down')
+        take(65,9);take(225,12);walk(24);capture('library-stairwell')
+        take(24,4,'down');take(61,11);walk(112);capture('parlor-window')
+        take(218,2,'down');take(16,1)
     take(141,2);take(219,3);walk(136);capture('kitchen-stairs')
     take(224,4);capture('creel-west-balcony')
-    # The same pixel selects the same balcony door from either direction.
-    for x,label in ((22,'BACK STAIRS'),(23,'LIBRARY'),(47,'LIBRARY'),(48,'NURSERY'),(61,'NURSERY'),
-                    (48,'NURSERY'),(47,'LIBRARY'),(23,'LIBRARY'),(22,'BACK STAIRS')):
+    for x,label in ((22,'BACK STAIRS'),(23,'NURSERY'),(47,'NURSERY'),(48,'PARLOR'),(61,'PARLOR'),
+                    (48,'PARLOR'),(47,'NURSERY'),(23,'NURSERY'),(22,'BACK STAIRS')):
         hint_at(x,label)
-    # Keep the D-pad held the whole way past the close doors, then reverse.
-    for direction,stops in (('right',((28,'LIBRARY'),(54,'NURSERY'))),
-                            ('left',((42,'LIBRARY'),(16,'BACK STAIRS')))):
+    for direction,stops in (('right',((28,'NURSERY'),(54,'PARLOR'))),
+                            ('left',((42,'NURSERY'),(16,'BACK STAIRS')))):
         for x,label in stops:
             wait(run,lambda:run.word('mind_x')==x,(direction,))
             assert run.g.memory[0xff40]&0x20 and caption(run,1).endswith(label)
     if detours:
         run.step(80,'right');assert run.word('mind_x')==62
-        take(36,12);take(24,2,'down');take(219,3);take(224,4)
-    take(48,5);take(222,6)  # Up uses the Nursery door at its leftmost pixel.
+    take(36,5);take(21,6)
     if detours:
-        take(133,13);take(202,5,'down');take(222,6)
+        take(133,13);take(202,5,'down');take(21,6)
     take(225,7);capture('creel-rafters')
     if detours:
-        take(48,4,'down');take(61,5);take(222,6);take(225,7)
+        hint_at(48,'WEST OPENING');take(63,4,'down')
+        assert run.word('mind_x')==48
+        take(36,5);take(21,6);take(225,7)
         walk(116);run.press('up');assert run.byte('mind_room')==7
+    hint_at(116,'EAST OPENING');capture('east-opening')
     take(116,8,'down');assert run.byte('mind_y')==75
     capture('creel-east-balcony')
     if cold:cold(run,8)
     take(142,14)
     if detours:
-        take(76,22);blocked(145);capture('locker-bay');take(219,15);take(22,14)
-        walk(120)  # Acknowledge Max's one-time thought before testing the door.
+        take(76,22);blocked(145);capture('locker-bay');take(219,15);take(112,14)
         hint_at(127);hint_at(128,'GYM DOORS JAMMED')
         hint_at(175,'GYM DOORS JAMMED');hint_at(176)
         blocked(152);capture('school-jammed-doors')
-    take(228,15);take(223,16);capture('school-art-room')
+    take(228,15);take(22,16);capture('school-art-room')
     if detours:
-        take(124,23);take(223,17);take(20,16)
+        take(20,23);take(23,18);take(20,17);take(20,16)
     take(228,17);walk(131);capture('school-courtyard')
-    take(226,18)
     if detours:
-        take(121,24);take(222,25);take(118,22);take(219,15)
-        take(223,16);take(228,17);take(226,18)
-        take(121,24);take(222,25);take(223,20);take(20,19)
-    else:take(228,19)
-    take(219,20);take(223,21);walk(65);capture('snow-ball-playable')
+        take(85,24);take(20,25);take(118,22);take(219,15)
+        take(22,16);take(228,17);take(85,24);take(20,25);take(20,20);take(20,19)
+    else:
+        take(226,18);walk(121);capture('music-wing');take(121,19)
+    take(25,20);take(223,21);walk(65);capture('snow-ball-playable')
     wait(run,lambda:run.byte('mind_room')==10,('right',))
     wait(run,lambda:run.byte('story_active')==2 and run.word('story_elapsed')>=40)
     capture('snow-ball-film')

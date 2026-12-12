@@ -19,11 +19,70 @@ MASTER=ROOT/'art/Creel House and school.aseprite'
 GEN=ROOT/'build/gen'
 BANKS=(*range(212,220),233,234,235,236)
 ROOM_IDS=[i for i,r in enumerate(m.rooms) if r and i not in (m.WEST,m.EAST,m.RAFTERS)]
+def wayfinding(cells, room):
+    """Small, native tile details shared by the fixed elevations and doors."""
+    from palette import tilebytes
+    def tile(x, y, palette, rows):
+        cells[y*(m.rooms[room].width//8)+x]=(tilebytes([int(v) for v in rows]), palette)
+
+    if room == m.FOYER:
+        # Break the beam where the two openings are, including its dark edge.
+        for x,rows in {
+            5: ('11111111','11111111','12111111','12111111','11210000','22300000','11200000','11110000'),
+            6: ('01111111','01111111','01111111','01111111','00001211','00000322','00000211','00001111'),
+           13: ('22122211','22122212','22122212','22222312','22121212','33333330','11111110','11111110'),
+           14: ('12110111','12110111','11110111','11100111','00000000','00000000','00000000','00000000'),
+           15: ('21111111','21111111','11121111','12111111','01211111','03222222','02111111','11111111')
+        }.items():
+            tile(x, 5, 3 if x==13 else 1, ''.join(rows))
+    if room == m.LIBRARY:
+        # A short return banister against the wall at the foot of the stairs.
+        tile(2, 13, 1, '11111111'
+                       '11111111'
+                       '12211111'
+                       '13322111'
+                       '12033221'
+                       '12000332'
+                       '12102003'
+                       '12102010')
+        tile(3, 13, 1, '11111111'
+                       '11111111'
+                       '11111111'
+                       '11111111'
+                       '11111111'
+                       '21111111'
+                       '32211111'
+                       '03322111')
+    # The same little gold paper star as the dance decorations, over the
+    # jammed gym and the entrances in the music wing. No new interactions.
+    stars={m.LOBBY: (18,2), m.YARD:(10,6), m.WALK:(15,6), m.BAND:(3,6), m.STORE:(2,6)}
+    if room in stars:
+        x,y=stars[room]
+        if room in (m.BAND, m.WALK, m.STORE):
+            tile(x, y, 6, '11101111'
+                          '11131111'
+                          '11030111'
+                          '23333321'
+                          '10333011'
+                          '11323111'
+                          '12111211'
+                          '11111111')
+            return
+        tile(x, y, 1, '00020000'
+                      '00030000'
+                      '00232000'
+                      '23333320'
+                      '02333200'
+                      '00323000'
+                      '02000200'
+                      '00000000')
+
 def pack_room(im,r):
     from gameplay_inks import exact_cells, swatches
     width=m.rooms[r].width
     pal=np.array(swatches(f'maze-{r}'),dtype=np.int32)
     cells=exact_cells(im.crop((0,0,width,128)),pal,m.rooms[r].title)
+    wayfinding(cells, r)
     lut={};ids=[];attrs=[]
     for tile,ink in cells:
         n=lut.setdefault(bytes(tile),len(lut))
