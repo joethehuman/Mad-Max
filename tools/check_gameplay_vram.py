@@ -1,7 +1,7 @@
 """Verify room and runner backdrops against VRAM and BG palette RAM during play.
 
 Usage: check_gameplay_vram.py ROM OUT [--detours]. OUT receives native captures.
-The detour route visits every maze location. The campaign route checks all eight
+The detour route visits every maze location. The campaign route checks the seven
 walking panoramas, their state variants, and the skies during both storm courses.
 """
 
@@ -80,6 +80,7 @@ class Checked(Run):
         self.weather = {}
         self.runner_samples = 0
         self.matched_journey = set()
+        self.tape_handoff = False
         for final in (False, True):
             name = "Return" if final else "Outbound"
             key = "return" if final else "outbound"
@@ -98,11 +99,18 @@ class Checked(Run):
         print("live runner pixels compared", self.runner_samples, flush=True)
         if self.runner_samples:
             expected = {(i, v) for i, views in self.journey_cels.items() for v in range(len(views))}
+            # The illustrated Tape film takes over after the descent. The
+            # eighth panorama is the unplayed fallback beneath this film.
+            if self.tape_handoff:
+                expected = {item for item in expected if item[0] != 7}
             assert expected == self.matched_journey, expected - self.matched_journey
+            print("Shaft to illustrated tape", self.tape_handoff, flush=True)
         return super().restart()
 
     def step(self, n, *keys):
         super().step(n, *keys)
+        if self.byte("story_active") == 5 and self.byte("vecna_room") == 7:
+            self.tape_handoff = True
         if self.byte("story_active") or not self.g.memory[0xFF40] & 128:
             return
         t = self.byte("campaign_track")

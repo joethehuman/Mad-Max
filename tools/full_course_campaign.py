@@ -21,19 +21,22 @@ def combat_controller():
     mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
     return mod.Run
 
-def campaign(rom,out,run_factory=Run):
+def campaign(rom,out,run_factory=Run,*,mode='hard',slot=1):
     out.mkdir(exist_ok=True,parents=True)
     syms={k:int(v,16) for k,v in re.findall(r'^DEF _(\w+) 0x(\w+)',rom.with_suffix('.noi').read_text(),re.M)}
+    save=syms['saves']+13*(slot-1)
+    other=syms['saves']+13*(2-slot)
     credits=exact_credits(rom.parent,rom,rom.with_suffix('.noi'))
-    report={'sha256':hashlib.sha256(rom.read_bytes()).hexdigest(),'events':[]}
+    report={'sha256':hashlib.sha256(rom.read_bytes()).hexdigest(),'events':[],'mode':mode,'slot':slot}
     with tempfile.TemporaryDirectory() as folder:
         r=run_factory(folder,syms,rom=rom)
         def snap(label):
             r.g.screen.image.convert('RGB').save(out/(label+'.png'))
-            report['events'].append([label,r.g.frame_count,r.byte('campaign_track'),r.g.memory[syms['saves']+1]])
+            report['events'].append([label,r.g.frame_count,r.byte('campaign_track'),r.g.memory[save+1]])
         def chapter(track):
             wait(r,lambda:r.byte('campaign_track')==track,limit=2000)
-            assert r.g.memory[syms['saves']+1]==track-1
+            assert r.g.memory[save+1]==track-1 and r.byte('active_slot')==slot-1
+            assert r.byte('course_assist')==('hard','easy','medium').index(mode)
             print('Track',track,'frame',r.g.frame_count,flush=True)
         def enter_opening():
             # A starts the final twenty steps. The line at the threshold needs a new press.
@@ -45,7 +48,7 @@ def campaign(rom,out,run_factory=Run):
             r.press('a')
 
         try:
-            report['skate']=ride(r,out)
+            report['skate']=ride(r,out,mode=mode,slot=slot)
             chapter(2);maze(r,capture=snap)
             chapter(3)
             wait(r,lambda:r.byte('story_active')==7)
@@ -89,11 +92,11 @@ def campaign(rom,out,run_factory=Run):
                     observed.add(rgb);snap('credits-'+str(len(observed)))
                 if r.byte('chapter_state')==0:break
                 r.step(1)
-            assert observed==credits.frames and r.g.memory[syms['saves']+1]==6
+            assert observed==credits.frames and r.g.memory[save+1]==6
             if hasattr(r,'verify_films'):
                 r.verify_films(out)
-            r.restart();assert r.g.memory[syms['saves']+1]==6
-            assert r.g.memory[syms['saves']+13]==0
+            r.restart();assert r.g.memory[save+1]==6
+            assert r.g.memory[other]==0
             print('Both exact credit cards observed. All six clears persisted across a cold restart.',flush=True)
         finally:r.g.stop(save=False)
     (out/'campaign.json').write_text(json.dumps(report,indent=2)+'\n')
@@ -101,6 +104,8 @@ def campaign(rom,out,run_factory=Run):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('rom',type=Path);p.add_argument('out',type=Path)
     p.add_argument('--films',action='store_true',help='check every film refresh with audio emulation enabled')
+    p.add_argument('--mode',choices=('hard','easy','medium'),default='hard')
+    p.add_argument('--slot',type=int,choices=(1,2),default=1)
     a=p.parse_args()
     from filmplay import FilmCheckRun
-    campaign(a.rom.resolve(),a.out,FilmCheckRun if a.films else Run)
+    campaign(a.rom.resolve(),a.out,FilmCheckRun if a.films else Run,mode=a.mode,slot=a.slot)

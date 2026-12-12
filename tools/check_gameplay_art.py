@@ -240,6 +240,26 @@ def school():
                 compare("vine/exposed gym", new, orig, keep)
 
 
+def moving_platforms():
+    """Reconstruct the linked two-bank strips using hardware horizontal flip."""
+    tiles = indices(unit("storm_solid.inc", 182)["surface_tiles"])
+    table = unit("storm_mover.inc", 111)["moving_cells"].reshape(2, 2, 8, 2, 7)
+    assert len(tiles) <= 161 and table.max() < len(tiles)
+    for shape, img in enumerate(master("runner/Drifting shards")):
+        data = np.asarray(img)
+        src = (data[:, :, 0] // 85) * (data[:, :, 3] > 127)
+        wide = np.concatenate((src[:, :24], src[:, 8:]), axis=1)
+        for flip in (0, 1):
+            for shift in range(8):
+                cells = tiles[table[flip, shape, shift]]
+                if flip:
+                    cells = cells[:, :, :, ::-1]
+                got = cells.transpose(0, 2, 1, 3).reshape(16, 56)
+                want = np.zeros_like(got)
+                want[:, shift:shift+48] = wide[:, ::-1] if flip else wide
+                compare(f"moving platform/{shape}/{flip}/{shift}", got, want)
+
+
 def storms():
     frames=master("runner/Rolling thunderheads")
     alpha=np.asarray(frames[0])[:,:,3]
@@ -452,6 +472,7 @@ if __name__ == "__main__":
     journey()
     school()
     storms()
+    moving_platforms()
     objects()
     boards()
     print("Verified RGB555 pixels by family", dict(counts))

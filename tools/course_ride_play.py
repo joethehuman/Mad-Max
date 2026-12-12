@@ -9,12 +9,18 @@ from PIL import Image
 from openingplay import FPS, RideLine, Run
 from prepare import ROUTE
 
-def ride(run, out, *, easy=False, fast=True, exercise=False, enter_mind=True):
+def ride(run, out, *, easy=False, fast=True, exercise=False, enter_mind=True, mode=None, slot=1):
     run.title()
     run.press('a')
-    run.press('up');run.press('left' if easy else 'right');run.press('down')
+    mode=mode or ('easy' if easy else 'hard')
+    assert mode in ('hard','easy','medium') and slot in (1,2)
+    easy=mode=='easy'
+    if mode!='medium':
+        run.press('up');run.press('left' if easy else 'right');run.press('down')
+    if slot==2:run.press('down')
     run.press('a')
-    assert run.byte('course_assist')==easy
+    assert run.byte('active_slot')==slot-1
+    assert run.byte('course_assist')==('hard','easy','medium').index(mode)
     assert not run.byte('field_pending') and run.g.memory[0xff40]&0x20
     run.step(12,'right')
     assert run.word('world_x')>34 and run.g.memory[0xff40]&0x20
