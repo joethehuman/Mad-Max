@@ -26,6 +26,21 @@ for name, size in symbols.items():
     require(0<bank<256 and base==bank*65536+0x4000, f"bank {bank} maps at {base:#x}")
     require(size<=0x4000, f"bank {bank} overflows by {size-0x4000} bytes")
     used[bank]=size
+# Direct CGB DMA ignores the low nibble of the source. Do not let a
+# later linker change silently shift a whole sky, doorway or body cel.
+def linked(bank, name):
+    addr = symbols["_" + name]
+    require(addr >> 16 == bank, f"{name} not in bank {bank}")
+    return (addr & 0xffff)
+require(linked(150,"rolling") % 16 == 0,"unaligned storm animation")
+require(symbols["_shadow_OAM"] % 256 == 0,"OAM page alignment")
+for n in range(10):
+    bank=184+n
+    sector=linked(bank,f"storm_sector_{n}")-0x4000+bank*0x4000
+    for offset,count in [(0,32*160)]+([(4,11*208)] if n%5==4 else []):
+        address=int.from_bytes(rom[sector+offset:sector+offset+2],"little")
+        require(0x4000<=address<=0x8000-count and address%16==0,
+                f"sky {n}, pointer +{offset} at {address:#x}")
 free=0xe000-symbols["s__HEAP_END"]
 require(free>=1024, f"less than 1 KiB stack budget ({free} bytes between static work RAM and stack top)")
 print(f"Verified CGB MBC5 cartridge: {len(rom)} bytes, {len(used)} data/code banks, {free} bytes WRAM headroom. SHA-256 {hashlib.sha256(rom).hexdigest()}")

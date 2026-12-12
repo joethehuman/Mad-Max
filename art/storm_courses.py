@@ -108,16 +108,35 @@ def surfaces():
                 # Extra shelves use IDs starting at EXTRA (64) in the controller.
                 offsets.extend([0]*(64-len(main)))
         starts.append(offsets)
-    motion=[]
+    motion=[];reverse=[]
     for original in master('Drifting shards'):
         mover=indexed(original)
         for shift in range(8):
             im=Image.new('L',(40,16));im.paste(mover,(shift,0))
             motion.extend(add(im,x,y) for y in (0,8) for x in range(0,40,8))
+        for shift in range(8):
+            first=len(motion)-80+((8-shift)&7)*10
+            for row in (0,5):
+                line=motion[first+row:first+row+5]
+                reverse.extend(line[::-1] if shift else line[3::-1]+[0])
+    motion+=reverse
     assert len(cells)<=128, len(cells)
+    # Store the first obstructing shelf row for every fragment so a
+    # simultaneous jump and break never needs a per-tile shelf search.
+    limits=[]
+    for final in (False,True):
+        main,shelves=geometry(final)
+        offsets=[]
+        for i,(x,w,y,kind,_) in enumerate(main):
+            if kind!='C':continue
+            assert w<=48
+            starts[int(final)][i]=len(limits)
+            for pos in range(x,x+w,8):
+                levels=[sy//8 for sx,sw,sy,sk,_ in shelves if sk=='S' and sy>y and sx<=pos<sx+sw]
+                limits.append(min(levels,default=18))
     (GEN/'storm_tiles.h').write_text('\n'.join(macros)+'\n')
     (GEN/'storm_mover.inc').write_text('static '+array('moving_cells',motion)
-        +'static '+array('face_cells',faces)+'static '+array('rock_profiles',columns)
+        +'static '+array('fall_limits',limits)+'static '+array('face_cells',faces)+'static '+array('rock_profiles',columns)
         +'static '+array('first_faces',starts[0],'uint16_t')+'static '+array('last_faces',starts[1],'uint16_t'))
     return b''.join(cells)
 
@@ -151,33 +170,38 @@ def cloud_cells(frames):
             group=body if mask.all() else mixed
             layout[y,x]=len(group)+(0 if mask.all() else 128)
             group.append((x,y))
-    assert len(body)<=47
-    slots=([(1,n) for n in range(161+len(body),208)] +
-           [(1,n) for n in range(120,128)] +
-           [(0,n) for n in range(123,128)] + [(0,n) for n in range(248,256)])
-    assert len(mixed)<=len(slots)
-    slots=slots[:len(mixed)]
-    groups=[]
-    for bank,slot in slots:
-        if groups and groups[-1][0]==bank and groups[-1][1]+groups[-1][2]==slot:
-            groups[-1][2]+=1
-        else:groups.append([bank,slot,1])
-    # Update a short consecutive run of patterns each tick. All cells retain
-    # the same native coordinates through every cel of the weather animation.
+    # Twelve sky columns in bank 0 and eleven in bank 1 leave two
+    # contiguous runs for the whole leading edge. A changed shape needs
+    # a corresponding review of the VBlank budget and map allocations.
+    assert (len(body),len(mixed))==(46,21)
+    slots=[(1,n) for n in range(110,128)]+[(0,n) for n in range(248,251)]
     body_bits=b''.join(tilebytes(np.asarray(im)[8*y:8*y+8,8*x:8*x+8,0]//85)
                        for im in frames for x,y in body)
-    (GEN/"pursuit.inc").write_text(f'#define BODY_CELLS {len(body)}\n'+'static '+array('rolling',body_bits))
-    (GEN/"storm_mix.inc").write_text(f'#define MIX_COUNT {len(mixed)}\n'+
-        'static '+array('mix_runs',sum(groups,[])))
+    (GEN/"pursuit.inc").write_text(array('rolling',body_bits))
+    (GEN/"storm_mix.inc").write_text(f'#define MIX_COUNT {len(mixed)}\n#define BODY_CELLS {len(body)}\n')
     limits=[np.flatnonzero(line)[-1] for line in alpha]
     # Mirror whole opaque rows behind the bank. This keeps a wide, continuous
     # shelf at the top and short wind-swept wisps at ground level.
     rear_width=[next((i for i,cell in enumerate(row) if cell>=128),8) for row in layout]
     assert min(rear_width)>0
-    (GEN/"pursuit_shape.inc").write_text(f'#define MIX_COUNT {len(mixed)}\n'+
-        'static '+array('cloud_cells',layout.ravel())+
+    # Expand the mirrored tail ahead of time, walking from the nose to
+    # the left. Store static tile/attribute pairs, with 128+i standing in
+    # for the actual palette at transparent edge cell i.
+    strip=[]
+    for row,width in zip(layout,rear_width):
+        for i in range(20):
+            flip=0
+            if i<8:cell=row[7-i]
+            else:
+                j=(i-8)%(2*width)
+                cell=row[j if j<width else 2*width-1-j]
+                if j<width:flip=32
+            if cell==255:strip.extend([0,0])
+            elif cell<128:strip.extend([161+cell,10|flip])
+            else:strip.extend([slots[cell-128][1],cell])
+    (GEN/"pursuit_shape.inc").write_text('static '+array('cloud_strip',strip)+
         'static '+array('row_inset',[7-np.flatnonzero(row!=255)[-1] for row in layout])+
-        'static '+array('cloud_right',limits)+'static '+array('rear_width',rear_width)+'static '+array('mix_slots',[s for b,s in slots]))
+        'static '+array('cloud_right',limits))
     return mixed,slots
 
 def sector_data(final,sector,skies,cloud,mixed,slots,rows):
@@ -198,9 +222,9 @@ def sector_data(final,sector,skies,cloud,mixed,slots,rows):
                     tile,ink=composite(base,door.crop((x*8,y*8,x*8+8,y*8+8)),rows)
                 patterns.extend(tile);attrs.append(ink)
         code+='static '+array(mode+'_bits',patterns)+'static '+array(mode+'_inks',attrs)
-    code+=f'#define SECTOR_COLUMN storm_sector_{key}\n#define EDGE_COLUMN storm_edge_{key}\n'
-    if sector==4:code+='#define WITH_OPENING\n'
-    (GEN/f'storm_sector_{key}.c').write_text(code+'#include "storm_sector.inc"\n')
+    opening='door_bits,door_inks' if sector==4 else '0,0'
+    code+=f'const StormSky storm_sector_{key}={{sky_bits,sky_inks,{opening}}};\n'
+    (GEN/f'storm_sector_{key}.c').write_text(code)
 
     # Precompose each partly transparent cloud cell over the precise world
     # tile it covers. Across a district seam that tile can belong to the prior sky.
@@ -220,10 +244,10 @@ def sector_data(final,sector,skies,cloud,mixed,slots,rows):
     patterns = {}
     indices = [patterns.setdefault(bytes(bits[i:i+16]), len(patterns)) for i in range(0,len(bits),16)]
     code += 'static ' + array('edge_bits', b''.join(patterns))
-    code += 'static ' + array('edge_index', indices, 'uint16_t' if len(patterns)>256 else 'uint8_t')
+    code += 'static ' + array('edge_offset', [16*i for i in indices], 'uint16_t')
     code += 'static ' + array('edge_inks', inks)
-    code+=f'#define SECTOR_START {start}\n#define HAS_SEAM {int(sector!=0)}\n#define EDGE_COLUMN storm_edge_{key}\n'
-    (GEN/f'storm_edge_{key}.c').write_text(code+'#include "storm_edge.inc"\n')
+    code+=f'const StormEdge storm_edge_{key}={{edge_bits,edge_inks,edge_offset,{start}}};\n'
+    (GEN/f'storm_edge_{key}.c').write_text(code)
 
 def main():
     course_headers()

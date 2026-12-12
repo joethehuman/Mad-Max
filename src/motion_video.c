@@ -6,6 +6,12 @@
    take under 30. Explicit addresses also work on emulators that reset
    HDMA1..4. No transfer is live across a bank change or a frame wait. */
 void stream_tiles(const uint8_t *source,uint16_t destination,uint8_t tiles){
+    if(!(LCDC_REG&LCDCF_ON)){
+        HDMA1_REG=(uint16_t)source>>8;HDMA2_REG=(uint8_t)(uint16_t)source;
+        HDMA3_REG=destination>>8;HDMA4_REG=(uint8_t)destination;
+        HDMA5_REG=tiles-1;
+        return;
+    }
     do {
         HDMA1_REG=(uint16_t)source>>8;HDMA2_REG=(uint8_t)(uint16_t)source;
         HDMA3_REG=destination>>8;HDMA4_REG=(uint8_t)destination;

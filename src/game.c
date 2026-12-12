@@ -104,6 +104,7 @@ uint8_t action_read(void){
     }
     return keys;
 }
+volatile uint8_t road_fade;
 static void commit_camera(void){
     if(sampling){
         uint8_t keys=joypad();
@@ -111,6 +112,11 @@ static void commit_camera(void){
         pad_held=keys;
     }
     if(!pending)return;
+    if(storm_count)storm_commit();
+    if(road_fade){
+        set_bkg_palette(0,8,(const uint16_t *)ROAD_INKS);
+        road_fade=0;
+    }
     if(mind_map_count){
         if(mind_map_count>mind_map_peak)mind_map_peak=mind_map_count;
         commit_map();
@@ -127,6 +133,69 @@ uint8_t pavement(void){
     if(world_x<4032 || world_x>5968)return 120;
     return 120-road_height(world_x);
 }
+/* During the chase and ride, walk the OAM page in register pairs. All
+   tile data is already in the inactive slot. Keep the original drawing
+   path (and timings) for the cutscenes and the other three chapters. */
+static uint8_t action_x,action_y;
+static void action_parts(const uint8_t *parts,uint16_t count_slot) NAKED {
+    parts;count_slot;
+    __asm
+        ; DE source, B count, C first tile. Each input triplet is x,y,attr.
+        ld h,d
+        ld l,e
+        ld de,#_shadow_OAM
+        ld a,(_mind_face)
+        or a
+        jr nz,left_parts$
+    right_parts$:
+        ld a,(_action_x)
+        add (hl)
+        inc hl
+        inc e
+        ld (de),a
+        dec e
+        ld a,(_action_y)
+        add (hl)
+        inc hl
+        ld (de),a
+        inc e
+        inc e
+        ld a,c
+        inc c
+        ld (de),a
+        inc e
+        ld a,(hl+)
+        ld (de),a
+        inc e
+        dec b
+        jr nz,right_parts$
+        ret
+    left_parts$:
+        ld a,(_action_x)
+        sub (hl)
+        inc hl
+        inc e
+        ld (de),a
+        dec e
+        ld a,(_action_y)
+        add (hl)
+        inc hl
+        ld (de),a
+        inc e
+        inc e
+        ld a,c
+        inc c
+        ld (de),a
+        inc e
+        ld a,(hl+)
+        or #0x20
+        ld (de),a
+        inc e
+        dec b
+        jr nz,left_parts$
+        ret
+    __endasm;
+}
 void draw_max(uint8_t pose,uint8_t x,uint8_t y,uint8_t scroll){
     uint8_t caller_bank=CURRENT_BANK;
     const Pose *f=&poses[pose];const uint8_t *q=f->part;
@@ -140,7 +209,12 @@ void draw_max(uint8_t pose,uint8_t x,uint8_t y,uint8_t scroll){
         loaded=pose;
     }
     uint8_t i=0;
-    for(;i<f->count;i++,q+=3){
+    if(sampling){
+        i=f->count;
+        action_x=mind_face?x+f->ax:x+8-f->ax;
+        action_y=y+16-f->ay;
+        action_parts(q,((uint16_t)i<<8)|slot);
+    }else for(;i<f->count;i++,q+=3){
         shadow_OAM[i].x=mind_face?x+8+f->ax-q[0]-8:x+8+q[0]-f->ax;shadow_OAM[i].y=y+16+q[1]-f->ay;
         shadow_OAM[i].tile=slot+i;shadow_OAM[i].prop=q[2]|(mind_face?S_FLIPX:0);
     }
@@ -183,8 +257,9 @@ static void wake_plate(const Shot *s,const uint16_t *colors){
     set_bkg_palette(0,8,colors);SHOW_BKG;SHOW_SPRITES;
 }
 extern const uint16_t witness_inks[];
-static uint8_t aligned_space[3*256];
-uint8_t film_row_workspace[2][6*64+1];
+uint8_t scene_work[1538];
+#define aligned_space scene_work
+#define film_row(n) (scene_work+768+385u*(n))
 static uint8_t *scan;
 static volatile uint8_t film_active,film_next;
 static const uint8_t register_index[]={2*8,3*8,7*8,1*8,2*8};
@@ -292,7 +367,7 @@ static void film_vblank(void){
     set_bkg_palette(2,2,rise_pal+8);
     set_bkg_palette(7,1,rise_accents+4u*film_active);
     set_sprite_palette(1,2,rise_objects+4);
-    scan=film_row_workspace[film_active&1u];LYC_REG=*scan;
+    scan=film_row(film_active&1u);LYC_REG=*scan;
     if(film_active&1u)LCDC_REG|=LCDCF_BG9C00;else LCDC_REG&=~LCDCF_BG9C00;
     SHOW_BKG;SHOW_SPRITES;
 }
@@ -314,7 +389,7 @@ static void cemetery_film(void){
         uint8_t count=*p++;
         memcpy(initial,p,4u*count);memset(initial+4u*count,0,4u*(40-count));p+=4u*count;
         uint16_t len=6u*(*p++);
-        memcpy(film_row_workspace[page],p,len);film_row_workspace[page][len]=255;
+        memcpy(film_row(page),p,len);film_row(page)[len]=255;
         if(i){
             uint8_t hold=rise_shots[i-1].ticks-1;
             while((uint8_t)(sys_time-displayed_at)<hold)vsync();
@@ -407,7 +482,7 @@ void main(void){
             if(!track)continue;
         }
         if(track){
-            if(track==1){ride_replay=dev_mode || saves[active_slot].cleared>=1; campaign_track=1;ride_anchor=(!ride_replay && course_assist)?saves[active_slot].ride_mark:0;begin_ride(1);last=joypad();continue;}
+            if(track==1){ride_replay=dev_mode || saves[active_slot].cleared>=1; campaign_track=1;ride_anchor=(!ride_replay && course_assist)?saves[active_slot].ride_mark:0;begin_ride(1);last=(chapter_state==RIDE)?pad_held:joypad();continue;}
             menu_page=campaign_play_from(track);
             chapter_state=TITLE;
             continue;
@@ -426,7 +501,7 @@ void main(void){
             if(timer<7)++timer;
             if(hit&J_B){chapter_state=TITLE;menu_page=MAIN_MENU;continue;}
             if(hit&J_A){
-                begin_ride(0);last=joypad();continue;
+                begin_ride(0);last=(chapter_state==RIDE)?pad_held:joypad();continue;
             }
         }else if(chapter_state==TRANCE){
             if(timer==1 || timer==39){

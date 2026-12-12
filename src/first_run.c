@@ -39,24 +39,38 @@ uint8_t run_phase;
 static uint8_t clear_walk,cloud_clock;
 static int16_t edge_col;
 #include "pursuit_shape.inc"
-/* Cache both the tile and its palette so a receding cloud uncovers the
-   exact same terrain, including the far opening. */
-enum { CLOUD_ROWS=13 };
-static uint8_t clear_field[24][CLOUD_ROWS][2],lip_inks[MIX_COUNT];
-static void cloud_pair(int16_t local,uint8_t y,const uint8_t *base,uint8_t *out){
-    out[0]=base[0];out[1]=base[1];
-    if(local>=8 || (y>=8 && base[0]!=VOID_TILE && (y>=10 || (base[1]&7)>=3)))return;
-    uint8_t flip=0;
-    if(local<0){
-        uint8_t width=rear_width[y];
-        uint8_t fold=(uint8_t)(-local-1)%(2*width);
-        local=fold<width?fold:2*width-1-fold;
-        flip=fold<width?0x20:0;
+#include "storm_mix.inc"
+/* 32x18 tile and palette planes followed by the 21 mixed patterns.
+   Total 1,488 bytes plus up to 31 bytes for DMA alignment. */
+enum { CLOUD_ROWS=13, MAP_CELLS=32*18, SKY_CELLS=32*CLOUD_ROWS };
+static uint8_t *tiles,*attrs,*mixed;
+static uint8_t clear_tiles[SKY_CELLS],clear_attrs[SKY_CELLS],lip_inks[MIX_COUNT];
+static uint8_t first_row,last_row,edge_ready,body_frame;
+static uint16_t resident;
+
+static void transfer(uint8_t bank,const uint8_t *from,uint16_t to,uint8_t count){
+    StormTransfer *d=storm_dma+storm_count++;
+    d->bank=bank;d->src_hi=(uint16_t)from>>8;d->src_lo=(uint8_t)(uint16_t)from;
+    d->dst_hi=to>>8;d->dst_lo=(uint8_t)to;d->length=count-1;
+}
+static void storm_roll(void){
+    uint8_t blocks=0;
+    uint8_t frame=cloud_clock/10;
+    if(first_row<=last_row){
+        uint16_t start=(uint16_t)first_row<<5;
+        blocks=(last_row-first_row+1)*2;
+        transfer(0,tiles+start,0x9800+start,blocks);
+        transfer(1,attrs+start,0x9800+start,blocks);
+        first_row=18;last_row=0;
     }
-    uint8_t cell=cloud_cells[8*y+local];
-    if(cell==255)return;
-    if(cell<128){out[0]=161+cell;out[1]=10|flip;}
-    else {cell-=128;out[0]=mix_slots[cell];out[1]=lip_inks[cell];}
+    if(edge_ready){
+        transfer(1,mixed,0x96e0,18);
+        transfer(0,mixed+18*16,0x8f80,MIX_COUNT-18);
+        edge_ready=0;
+    }else if(blocks<=22 && frame!=body_frame){
+        body_frame=frame;
+        transfer(1,rolling+(uint16_t)body_frame*(BODY_CELLS*16u),0x8a10,BODY_CELLS);
+    }
 }
 static int16_t cloud_position(void){
     uint8_t gap=run_gap>>4;
@@ -68,7 +82,7 @@ static int16_t cloud_position(void){
 static uint8_t storm_contact;
 static void check_storm_contact(uint8_t feet){
     storm_contact=0;
-    if(run_state!=CHASING)return;
+    if(run_state!=CHASING || (edge_col+1)*8<=(int16_t)run_x)return;
     int16_t origin=(edge_col-7)*8;
     for(uint8_t dy=12;dy<=28;dy+=4){
         int16_t row=(int16_t)feet-dy;
@@ -96,29 +110,37 @@ static void cursor(void){
     while(sector && front<course->sectors[sector])--sector;
 }
 static void enqueue(uint16_t col,uint8_t y,uint8_t tile,uint8_t attr){
-    MapWrite *w=mind_map_writes+mind_map_count++;
-    uint16_t addr=0x9800u+(col&31)+((uint16_t)y<<5);
-    w->lo=addr;w->hi=addr>>8;w->tile=tile;w->attr=attr;
+    uint16_t pos=((uint16_t)y<<5)+(col&31);
+    /* Preserve the new state of a broken slab even when the storm
+       moves back off it. Restore the correct wisp behind a vacated cell. */
+    if(y<CLOUD_ROWS){
+        clear_tiles[pos]=tile;clear_attrs[pos]=attr;
+        uint16_t back=edge_col-col;
+        if(tile==VOID_TILE && back<20 && back>=row_inset[y]){
+            const uint8_t *pair=cloud_strip+40u*y+2*back;
+            tile=pair[0];attr=pair[1];
+            if(attr>=128)attr=lip_inks[attr-128];
+        }
+    }
+    tiles[pos]=tile;attrs[pos]=attr;
+    if(y<first_row)first_row=y;
+    if(y>last_row)last_row=y;
 }
 static uint8_t fracture_flip(const Rock *r,uint8_t column){
     return ((0x69u>>(column&7))^(r->x>>4))&1?0x20:0;
 }
 static uint8_t fall_rows(uint8_t clock,uint8_t column){
     if(clock<37)return 0;
-    uint8_t elapsed=clock-37+(column*3%5);
+    static const uint8_t delay[]={0,3,1,4,2,0};
+    uint8_t elapsed=clock-37+delay[column];
     if(elapsed<4)return 0;
     if(elapsed<9)return 1;
     if(elapsed<13)return 2;
     return 3+((elapsed-13)>>1);
 }
 /* Fragments disappear behind a lower shelf when the two routes overlap. */
-static uint8_t fall_limit(uint16_t x,uint8_t y){
-    uint8_t row=18;
-    for(uint8_t i=0;i<course->extras;++i){
-        const Rock *s=course->shelves+i;
-        if(s->kind==SOLID && s->y>y && x>=s->x && x<s->x+s->width && s->y/8<row)row=s->y/8;
-    }
-    return row;
+static uint8_t fall_limit(uint8_t i,uint8_t col){
+    return fall_limits[course->faces[i]+col];
 }
 static uint8_t crumble_tile(uint8_t column,uint8_t age){
     if(age>=24)return column&1?CRACK_OPEN_R:CRACK_OPEN_L;
@@ -133,7 +155,7 @@ static void paint_rock(uint8_t *p,const Rock *r,uint16_t col,uint8_t i){
     uint8_t offset=(x-r->x)>>3;
     if(r->kind==CRUMBLE){
         y+=fall_rows(crack_time[i],offset);
-        if(y>=18 || (gone(i) && y>=fall_limit(x,r->y)))return;
+        if(y>=18 || (gone(i) && y>=fall_limit(i,offset)))return;
         p[2*y]=crumble_tile(offset,crack_time[i]);p[2*y+1]=5|fracture_flip(r,offset);
         return;
     }
@@ -153,68 +175,66 @@ static void rock_overlay(uint8_t *p,uint16_t col){
         paint_rock(p,course->rocks+i,col,i);
     for(uint8_t j=0;j<course->extras;++j)paint_rock(p,course->shelves+j,col,EXTRA+j);
 }
-static void scenery(uint16_t col,uint8_t edge,uint8_t *p){
+static uint8_t district(uint16_t col){
     uint8_t s=sector;
     uint16_t x=col<<3;
     while(s<4 && x>=course->rocks[course->sectors[s+1]].x)++s;
     while(s && x<course->rocks[course->sectors[s]].x)--s;
-    int16_t door=(int16_t)col-(int16_t)(course->rocks[course->count-1].x>>3)+2;
-    uint8_t opening=(door>=0 && door<11)?door:255;
-    switch(s+(finale?5:0)){
-        case 0:storm_sector_0(col,opening,edge,p);break;
-        case 1:storm_sector_1(col,opening,edge,p);break;
-        case 2:storm_sector_2(col,opening,edge,p);break;
-        case 3:storm_sector_3(col,opening,edge,p);break;
-        case 4:storm_sector_4(col,opening,edge,p);break;
-        case 5:storm_sector_5(col,opening,edge,p);break;
-        case 6:storm_sector_6(col,opening,edge,p);break;
-        case 7:storm_sector_7(col,opening,edge,p);break;
-        case 8:storm_sector_8(col,opening,edge,p);break;
-        case 9:storm_sector_9(col,opening,edge,p);break;
-    }
+    return s+(finale?5:0);
 }
-static void column(uint16_t col,uint8_t queued){
-    uint8_t p[36];scenery(col,0,p);
+static void column(uint16_t col){
+    uint8_t p[36];
+    uint16_t door=col-(course->rocks[course->count-1].x>>3)+2;
+    storm_sky(district(col),col,door<11?(uint8_t)door:NONE,p);
     rock_overlay(p,col);
-    for(uint8_t y=0;y<18;++y){
+    uint16_t off=col&31;
+    for(uint8_t y=0;y<18;++y,off+=32){
+        uint8_t id=p[2*y],ink=p[2*y+1];
         if(y<CLOUD_ROWS){
-            uint8_t *base=clear_field[col%24][y];
-            base[0]=p[2*y];base[1]=p[2*y+1];
-            cloud_pair((int16_t)col-edge_col+7,y,base,p+2*y);
+            clear_tiles[off]=id;clear_attrs[off]=ink;
         }
-        if(queued)enqueue(col,y,p[2*y],p[2*y+1]);
+        tiles[off]=id;attrs[off]=ink;
     }
-    if(!queued){
-        uint8_t slice[18];
-        for(uint8_t y=0;y<18;y++)slice[y]=p[2*y];
-        VBK_REG=0;set_bkg_tiles(col&31,0,1,18,slice);
-        for(uint8_t y=0;y<18;y++)slice[y]=p[2*y+1];
-        VBK_REG=1;set_bkg_tiles(col&31,0,1,18,slice);VBK_REG=0;
-    }
+    first_row=0;last_row=17;
 }
 static uint8_t visible(uint16_t col){return col>=left_col && col<=left_col+21;}
 static void moving_strip(const Rock *r){
     uint16_t x=r->x+drift(r,run_phase);
-    uint16_t old=r->x+drift(r,run_phase-1);
-    uint16_t start=x>>3,was=old>>3;
+    uint16_t start=x>>3;
     if(start+5<left_col || start>left_col+21)return;
+    uint16_t was=(r->x+drift(r,run_phase-1))>>3;
     uint8_t y=r->y>>3;
-    uint8_t mirror=(r->phase&2)!=0;
-    uint8_t shift=x&7;
-    const uint8_t *cells=moving_cells+(r->phase&1)*80+(mirror?(8-shift)&7:shift)*10;
-    for(uint8_t row=0;row<2;++row){
-        if(was!=start){uint16_t stale=was<start?was:was+4;
-            if(visible(stale))enqueue(stale,y+row,VOID_TILE,3);}
+    uint8_t mirror=r->phase&2;
+    const uint8_t *cells=moving_cells+((r->phase&3)*8+(x&7))*10u;
+    uint8_t ink=mirror?0x24:4;
+    if(was!=start){
+        uint16_t stale=was<start?was:was+4;
+        enqueue(stale,y,VOID_TILE,3);enqueue(stale,y+1,VOID_TILE,3);
+    }
+    /* The clipped strip is at most five columns wide. Even at either
+       extreme its cells cannot wrap back onto the visible 21 columns. */
+    uint16_t row=(uint16_t)y<<5;
+    uint8_t pos=start&31;
+    for(uint8_t j=0;j<5;++j){
+        uint16_t where=row+((pos+j)&31);
+        tiles[where]=cells[j];tiles[where+32]=cells[5+j];
+        attrs[where]=attrs[where+32]=ink;
+    }
+    if(y<CLOUD_ROWS && (int16_t)start<=edge_col){
         for(uint8_t j=0;j<5;++j){
-            int8_t index=mirror?(shift?4:3)-j:j;
-            uint8_t tile=index<0?VOID_TILE:cells[row*5+index];
-            if(visible(start+j))enqueue(start+j,y+row,tile,mirror?0x24:4);
+            if(cells[j]==VOID_TILE)enqueue(start+j,y,VOID_TILE,3);
+            if(cells[5+j]==VOID_TILE)enqueue(start+j,y+1,VOID_TILE,3);
         }
     }
+    if(y<first_row)first_row=y;
+    if(y+1>last_row)last_row=y+1;
 }
 static void animated(uint8_t i){
     const Rock *r=rock(i);
-    if(r->kind==MOVER){moving_strip(r);return;}
+    if(r->kind==MOVER){
+        if(r->x+64>=view_x && r->x<=view_x+192)moving_strip(r);
+        return;
+    }
     if(r->kind!=CRUMBLE || !crack_time[i])return;
     uint8_t t=crack_time[i];
     if(t!=12 && t!=24 && (t<37 || t>=64))return;
@@ -224,58 +244,125 @@ static void animated(uint8_t i){
         uint8_t base=r->y>>3;
         uint8_t old=base+fall_rows(t-1,j),row=base+fall_rows(t,j);
         if(t>=37 && row==old)continue;
-        uint8_t limit=t>=37?fall_limit(col<<3,r->y):18;
+        uint8_t limit=t>=37?fall_limit(i,j):18;
         if(row!=old && old<limit){
             enqueue(col,old,VOID_TILE,3);
         }
         if(row<limit)enqueue(col,row,crumble_tile(j,t),5|fracture_flip(r,j));
     }
 }
-/* Upload just the contiguous part of each scanline swept by the bank.
-   Native GBDK block writes observe LCD access windows. Split at the map
-   seam, so a long run cannot carry the last column into the following row. */
-static void field_row(uint8_t x,uint8_t y,uint8_t count,const uint8_t *row){
-    uint8_t first=32-x;
-    if(count<=first){set_bkg_tiles(x,y,count,1,row);return;}
-    set_bkg_tiles(x,y,first,1,row);set_bkg_tiles(0,y,count-first,1,row+first);
+/* The leading cells are precomposited over this district. A span goes
+   right-to-left, wrapping on the same 32-aligned row in both planes.
+   DE = first tile, BC = source pairs, stack = strictly positive length. */
+static void sky_span(uint8_t *to,const uint8_t *from,uint8_t count) NAKED {
+    to;from;count;
+    __asm
+        ldhl sp,#2
+        ld a,(hl)
+        ld h,b
+        ld l,c
+        push af
+        ld a,e
+        add #0x40
+        ld c,a
+        ld a,d
+        adc #2
+        ld b,a
+        pop af
+    span_cell$:
+        push af
+        ld a,(hl+)
+        ld (de),a
+        ld a,(hl+)
+        bit 7,a
+        jr z,span_attr$
+        push hl
+        and #127
+        ld hl,#_lip_inks
+        add l
+        ld l,a
+        jr nc,span_mixed$
+        inc h
+    span_mixed$:
+        ld a,(hl)
+        pop hl
+    span_attr$:
+        ld (bc),a
+        ld a,e
+        and #31
+        jr z,span_wrap$
+        dec e
+        dec c
+        jr span_next$
+    span_wrap$:
+        ld a,e
+        or #31
+        ld e,a
+        ld a,c
+        or #31
+        ld c,a
+    span_next$:
+        pop af
+        dec a
+        jr nz,span_cell$
+        pop hl
+        inc sp
+        jp (hl)
+    __endasm;
 }
 static void drift_cloud(int16_t next){
-    int16_t right=edge_col>next?edge_col:next;
+    int8_t prior=edge_col-left_col,head=next-left_col;
+    if(next!=edge_col && head>=0){
+        storm_edge(district(next),next,mixed,lip_inks);edge_ready=1;
+    }
     edge_col=next;
-    if(right<(int16_t)left_col)return;
-    if(next>=0)scenery(next,1,lip_inks);
-    uint8_t start=left_col%24;
-    int16_t first=(int16_t)left_col-next+7;
-    for(uint8_t y=0;y<CLOUD_ROWS;++y){
-        int16_t last=right-row_inset[y];
-        if(last<(int16_t)left_col)continue;
-        uint8_t count=last-left_col+1;if(count>22)count=22;
-        uint8_t ids[22],attrs[22],ring=start;
-        for(uint8_t col=0;col<count;++col){
-            uint8_t pair[2];
-            cloud_pair(first+col,y,clear_field[ring][y],pair);
-            ids[col]=pair[0];attrs[col]=pair[1];
-            if(++ring==24)ring=0;
+    if(prior<0 && head<0)return;
+    first_row=0;if(last_row<12)last_row=12;
+
+    /* A shrinking or disappearing storm uncovers the stored background.
+       Never repaint a lower route or a door with the sky behind it. */
+    const uint8_t *strip=cloud_strip;
+    uint16_t row=0;
+    uint8_t start=left_col&31;
+    uint8_t sky_rows=(left_col+16<(course->rocks[course->count-1].x>>3))?10:8;
+    for(uint8_t y=0;y<CLOUD_ROWS;++y,row+=32,strip+=40){
+        uint8_t inset=row_inset[y];
+        int8_t end=head-inset;
+        for(int8_t i=prior-inset;i>end && i>=0;--i){
+            uint16_t pos=row+((start+i)&31);
+            tiles[pos]=clear_tiles[pos];attrs[pos]=clear_attrs[pos];
         }
-        VBK_REG=1;field_row(left_col&31,y,count,attrs);
-        VBK_REG=0;field_row(left_col&31,y,count,ids);
+        if(end<0)continue;
+        if(y<sky_rows){
+            sky_span(tiles+row+((start+end)&31),strip+2*inset,end+1);
+        }else{
+            for(int8_t i=end;i>=0;--i){
+                uint16_t pos=row+((start+i)&31);
+                if(clear_tiles[pos]!=VOID_TILE && (y>=10 || (clear_attrs[pos]&7)>=3))continue;
+                const uint8_t *cell=strip+2*(head-i);
+                uint8_t ink=cell[1];
+                tiles[pos]=cell[0];attrs[pos]=ink<128?ink:lip_inks[ink-128];
+            }
+        }
     }
 }
 static void render(void){
-    view_x=cam();
-    uint16_t next=view_x>>3;
-    uint8_t redraw=left_col!=next;
-    uint16_t exposed=next<left_col?next:next+21;
-    left_col=next;
-    int16_t edge=cloud_position();
-    if(run_state==CLEAR)edge=(int16_t)left_col-1;
-    if(redraw)column(exposed,1);
+    uint16_t old_left=left_col;
+    view_x=cam();left_col=view_x>>3;
+    int16_t edge=run_state==CLEAR?(int16_t)left_col-1:cloud_position();
+    /* Keep a spare at either end. Defer the outer column on an edge
+       change. At maximum speed another column is several fields away. */
+    uint16_t wanted=left_col?left_col-1:0;
+    if(wanted!=resident && ((edge==edge_col && left_col>=old_left) || left_col<resident || left_col+20>=resident+SKY_WIDTH)){
+        if(wanted>resident){column(resident+SKY_WIDTH);++resident;}
+        else column(--resident);
+    }
+    if(edge!=edge_col || old_left>left_col)drift_cloud(edge);
     uint8_t lo=front>2?front-2:0;
     for(uint8_t i=lo;i<course->count && course->rocks[i].x<view_x+194;++i)animated(i);
-    for(uint8_t i=0;i<course->extras;++i)if(course->shelves[i].kind==MOVER)animated(EXTRA+i);
-    if(edge!=edge_col)drift_cloud(edge);
-    storm_roll(cloud_clock);
-    if(++cloud_clock==96)cloud_clock=0;
+    if(finale && front>=26 && front<=30)animated(EXTRA+4);
+    storm_roll();
+    if(++cloud_clock==120)cloud_clock=0;
     uint8_t pose=run_support==NONE ? (vy < -10 ? 21 : vy<10 ? 22 : 23)
                 : vx || (clear_walk && clear_walk<20) ? 12+((stride>>2)%7) : ((age>>4)&3);
     if(run_state==RETRY && run_fail==OVERTAKEN)pose=40;
@@ -301,9 +388,16 @@ static void restart(uint8_t coda){
     view_x=cam();left_col=view_x>>3;
     edge_col=coda?(int16_t)left_col-1:cloud_position();
     storm_surfaces();
-    if(edge_col>=0)scenery(edge_col,1,lip_inks);
+    tiles=(uint8_t *)(((uint16_t)scene_work+31u)&0xffe0u);
+    attrs=tiles+MAP_CELLS;mixed=attrs+MAP_CELLS;
+    first_row=18;last_row=edge_ready=0;
+    body_frame=NONE;
+    storm_roll();storm_commit();
     font_load();set_sprite_palette(0,8,pal);set_bkg_palette(0,8,storm_inks+(finale?32:0));
-    for(uint8_t i=0;i<22;i++)column(left_col+i,0);
+    resident=left_col?left_col-1:0;
+    for(uint8_t i=0;i<SKY_WIDTH;i++)column(resident+i);
+    int16_t head=edge_col;edge_col=-1;drift_cloud(head);
+    storm_roll();storm_commit();
     SCX_REG=view_x;run_state=coda?CLEAR:CHASING;
     if(coda)field_prompt(finale?FIELD_LUCAS:FIELD_MAX,finale?"MAX?":"THE LIGHT IS HERE.","");else {HIDE_WIN;}
     SHOW_BKG;DISPLAY_ON;
@@ -336,9 +430,8 @@ static uint8_t overlaps(const Rock *r){
 }
 static void try_landing(uint8_t i,int16_t old,int16_t *hit,uint8_t *found){
     const Rock *r=rock(i);
-    if(gone(i) || !overlaps(r))return;
     int16_t top=(int16_t)r->y<<4;
-    if(old<=top && foot_y>=top && top<*hit){*hit=top;*found=i;}
+    if(old<=top && foot_y>=top && top<*hit && !gone(i) && overlaps(r)){*hit=top;*found=i;}
 }
 static void motion(uint8_t keys,uint8_t newly){
     ++run_phase;
@@ -429,7 +522,7 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
         if(n && n<=(course_assist==MODE_EASY?4:1))checkpoint=course->checkpoints[course_assist==MODE_MEDIUM?4:n-1];
     }
     restart(recap==2);
-    uint8_t previous=joypad();
+    uint8_t previous=recap==2?joypad():0;
     for(;;){
         uint8_t keys,newly;
         if(run_state==CHASING){
@@ -455,7 +548,7 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
         }else if(run_state==RETRY){
             if(newly&J_B){run_state=OUTSIDE;tape_music_end();return FIRST_RUN_EXIT;}
             if(newly&J_A){
-                tape_music_begin();noise_hold=0;restart(0);previous=joypad();continue;
+                tape_music_begin();noise_hold=0;restart(0);continue;
             }
         }else if(run_state==CLEAR){
             ++run_phase;

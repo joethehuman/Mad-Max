@@ -249,7 +249,7 @@ def storms():
             mask=alpha[y:y+8,x:x+8]
             if mask.all():full.append((x,y))
             elif mask.any():mixed.append((x,y))
-    tiles=indices(unit("pursuit.inc",182)["rolling"]).reshape(-1,len(full),8,8)
+    tiles=indices(unit("pursuit.inc",150)["rolling"]).reshape(-1,len(full),8,8)
     for bank,cel in zip(tiles,frames,strict=True):
         native=np.asarray(cel)[:,:,0]//85
         for tile,(x,y) in zip(bank,full,strict=True):
@@ -264,8 +264,8 @@ def storms():
             edge=unit(f"storm_edge_{int(final)*5+s}.c")
             attrs=edge["edge_inks"]
             native=indices(edge["edge_bits"])
-            if "edge_index" in edge:
-                native=native[edge["edge_index"]]
+            assert (edge["edge_offset"]%16==0).all()
+            native=native[edge["edge_offset"]//16]
             starts=([0,8,16,25,34] if final else [0,7,14,21,29])
             start=(geometry(final)[0][starts[s]][0]+7)//8
             heads=[*range(32),*(range(start,start+7) if s else ())]

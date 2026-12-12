@@ -135,8 +135,7 @@ def storm_touches_rider(run):
             cell=mask[y:y+8,x:x+8]
             if cell.all():full.append((x,y))
             elif cell.any():mixed.append((x,y))
-    slots=([(1,n) for n in range(161+len(full),208)] + [(1,n) for n in range(120,128)]
-           +[(0,n) for n in range(123,128)]+[(0,n) for n in range(248,256)])
+    slots=[(1,n) for n in range(110,128)]+[(0,n) for n in range(248,251)]
     edge=dict(zip(slots,mixed))
     memory=run.g.memory
     objects=[memory[0xfe00+4*i:0xfe04+4*i] for i in range(40)]

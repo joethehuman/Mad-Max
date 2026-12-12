@@ -2,6 +2,8 @@
 #include "mind.h"
 #include "deck.h"
 #include "campaign.h"
+#include "motion_video.h"
+#include <string.h>
 
 #include "ride_dusk.inc"
 #include "ride_bird.inc"
@@ -11,7 +13,11 @@ static uint8_t flight_tick;
 static uint8_t in_flight,drawn;
 
 void road_light(uint8_t stage) BANKED {
-    set_bkg_palette(0,8,ride_dusk+(uint16_t)stage*32);
+    const uint16_t *colors=ride_dusk+(uint16_t)stage*32;
+    if(LCDC_REG&LCDCF_ON){
+        memcpy(ROAD_INKS,colors,64);
+        road_fade=1;
+    }else set_bkg_palette(0,8,colors);
 }
 
 void road_birds_init(void) BANKED {
