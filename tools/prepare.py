@@ -7,25 +7,29 @@ FINISH = 8184
 # Ground marks specify their drawn and checked span. Bird marks locate each flight.
 # Clear stretches retain their journal indices so existing checkpoint saves still work.
 SECTORS = (
-    (('rubble', 232, 12), ('rough', 402, 30), ('rubble', 542, 16),
-     ('bird', 733, 22), ('rough', 921, 28), ('rubble', 1090, 20),
-     ('rubble', 1284, 14), ('rough', 1450, 36), ('rubble', 1644, 22),
-     ('clear', 1782, 40), ('rubble', 1928, 14)),
-    (('rough', 2112, 36), ('rubble', 2270, 22), ('rubble', 2420, 14),
-     ('bird', 2570, 22), ('clear', 2622, 44), ('rough', 2826, 40),
-     ('rubble', 3006, 18), ('rubble', 3200, 22), ('clear', 3292, 44),
-     ('rough', 3510, 40), ('rubble', 3660, 18), ('rubble', 3806, 22),
+    # A single pop, an unobstructed swoop, then a forgiving gravel bed.
+    (('rubble', 232, 12), ('bird', 438, 22), ('rough', 610, 30),
+     ('rubble', 799, 16), ('rough', 990, 28), ('rubble', 1136, 20),
+     ('rubble', 1304, 14), ('rough', 1446, 36), ('rubble', 1636, 22),
+     ('clear', 1782, 40), ('rubble', 1864, 14)),
+    (('rough', 2070, 36), ('rubble', 2244, 22), ('rubble', 2384, 14),
+     ('bird', 2540, 22), ('clear', 2622, 44), ('rough', 2760, 40),
+     ('rubble', 3006, 18), ('bird', 3216, 22), ('clear', 3292, 44),
+     ('rough', 3464, 40), ('rubble', 3632, 18), ('rubble', 3768, 22),
      ('clear', 3912, 38)),
-    (('cones', 4056, 32), ('gap', 4284, 40), ('rough', 4458, 36),
-     ('bird', 4610, 22), ('rubble', 4720, 20), ('bird', 4820, 22),
-     ('gap', 5004, 48), ('rough', 5116, 30), ('rubble', 5264, 12),
-     ('gap', 5380, 20), ('bird', 5520, 22), ('rubble', 5652, 18),
-     ('rough', 5770, 32), ('gap', 5872, 48)),
-    (('rough', 6070, 36), ('bird', 6218, 22), ('rubble', 6320, 22),
-     ('rubble', 6520, 16), ('bird', 6630, 22), ('rubble', 6728, 22),
-     ('rough', 6860, 36), ('bird', 7070, 22), ('rubble', 7190, 16),
-     ('rubble', 7340, 22), ('rough', 7574, 32), ('rubble', 7700, 22),
-     ('bird', 7800, 22), ('rubble', 8032, 18)),
+    # Leave the deck's four openings intact. Separate the launches on
+    # both sides of each swoop and allow a full landing before the last gap.
+    (('cones', 4056, 32), ('gap', 4284, 40), ('rough', 4428, 36),
+     ('bird', 4576, 22), ('rubble', 4680, 20), ('bird', 4830, 22),
+     ('gap', 5004, 48), ('rough', 5132, 30), ('rubble', 5256, 12),
+     ('gap', 5380, 20), ('bird', 5510, 22), ('rubble', 5616, 18),
+     ('rough', 5740, 32), ('gap', 5872, 48)),
+    # One last gravel-to-tuck choice, then a clean run to the gate.
+    (('rough', 6082, 36), ('bird', 6248, 22), ('rubble', 6370, 22),
+     ('rubble', 6506, 16), ('bird', 6662, 22), ('rubble', 6796, 22),
+     ('rough', 6958, 36), ('bird', 7112, 22), ('rubble', 7304, 16),
+     ('clear', 7420, 22), ('rubble', 7536, 22), ('rough', 7740, 32),
+     ('bird', 7900, 22), ('clear', 8032, 18)),
 )
 ROUTE = [(x, kind, width) for sector in SECTORS for kind, x, width in sector]
 # Indices used by the historical journal reader before format migration.

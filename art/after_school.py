@@ -409,6 +409,13 @@ def hazards():
             for _ in range(2*w):
                 a=rng.randint(l,r);yy=22+round(rng.uniform(-4,4)*sin(pi*(a-l)/w))
                 d.line((a,yy,a+rng.randrange(1,3),yy),fill=rng.choice([BARK,INK,RIDGE]))
+            # The deck's nail marks are almost as dark as individual
+            # grains. Group a few into small, lit chips across the lane.
+            if 4056 <= x < 5928:
+                for off,dy in [(3,1),(7,-1),(11,2),(14,-3),(17,0),(22,-2),(25,1),(w-2,0)]:
+                    xx,yy=l+off,22+dy
+                    d.line((xx-1,yy,xx+1,yy),fill=INK)
+                    d.line((xx,yy-1,xx+1,yy-1),fill=RIDGE)
         for col in range(obj.width):
             at=x+col-l
             im.alpha_composite(obj.crop((col,0,col+1,obj.height)),(at,98-rise_at(at)))
