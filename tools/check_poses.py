@@ -30,6 +30,7 @@ for index, (bank, count, ax, ay, parts, tiles) in enumerate(entries):
     assert header + 8 <= 0x4000
     if index < 50:
         assert (parts, tiles) == (f"p{index}", f"t{index}")
+        assert symbols[tiles] % 16 == 0, f"Unaligned DMA source for pose {index}"
     assert 0 < count <= 32
     assert len(arrays[parts]) == count * 3 and len(arrays[tiles]) == count * 16
     descriptor = struct.unpack_from("<BBBBHH", data, header)

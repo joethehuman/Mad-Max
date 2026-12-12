@@ -1,5 +1,6 @@
 #pragma bank 111
 #include "first_run.h"
+#include "motion_video.h"
 #include "campaign.h"
 #include "mind.h"
 #include "tape.h"
@@ -307,6 +308,7 @@ static void restart(uint8_t coda){
     if(coda)field_prompt(finale?FIELD_LUCAS:FIELD_MAX,finale?"MAX?":"THE LIGHT IS HERE.","");else {HIDE_WIN;}
     SHOW_BKG;DISPLAY_ON;
     render();SHOW_SPRITES;
+    if(!coda)action_start();
 }
 /* Keep footsteps and the warning distinct even when they share a frame. */
 static uint8_t noise_hold;
@@ -315,11 +317,14 @@ static void run_noise(uint8_t tone,uint8_t volume){
     noise_hold=8;
 }
 static void miss(uint8_t why){
+    action_end();
+    if(why==FALL)HIDE_SPRITES;
     run_state=RETRY;run_fail=why;age=0;
     field_card(FIELD_RETRY,why==FALL?"MISSED THE LEDGE":"CAUGHT BY THE STORM","a RETRY  b TITLE");
     silence();run_noise(0x67,0x94);
 }
 static void finish(void){
+    action_end();
     save_track_clear(finale?FINAL_RUN_TRACK:FIRST_RUN_TRACK);
     run_state=CLEAR;run_fail=0;age=0;clear_walk=0;
     vx=0;run_noise(0x34,0x52);
@@ -426,19 +431,25 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
     restart(recap==2);
     uint8_t previous=joypad();
     for(;;){
-        uint8_t keys=joypad(),newly=keys&~previous;previous=keys;
+        uint8_t keys,newly;
+        if(run_state==CHASING){
+            keys=action_read();newly=action_hit;
+        }else{
+            keys=joypad();newly=keys&~previous;
+        }
+        previous=keys;
         if(run_state==RUN_PAUSE){
             if(newly&J_B){
                 run_state=OUTSIDE;tape_music_end();
                 return FIRST_RUN_EXIT;
             }
-            if(newly&J_START){run_state=CHASING;HIDE_WIN;}
+            if(newly&J_START){run_state=CHASING;HIDE_WIN;action_start();}
             vsync();continue;
         }
         ++age;
         if(run_state==CHASING){
             if(newly&J_START){
-                run_state=RUN_PAUSE;silence();field_card(FIELD_PAUSE,"r RUN  a JUMP","s RESUME  b TITLE");vsync();continue;
+                action_end();pressed_age=0;run_state=RUN_PAUSE;silence();field_card(FIELD_PAUSE,"r RUN  a JUMP","s RESUME  b TITLE");vsync();continue;
             }
             motion(keys,newly);
         }else if(run_state==RETRY){

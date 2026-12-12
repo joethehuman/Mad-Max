@@ -8,7 +8,7 @@
 
 static uint16_t bird_origin;
 static uint8_t flight_tick;
-static uint8_t in_flight;
+static uint8_t in_flight,drawn;
 
 void road_light(uint8_t stage) BANKED {
     set_bkg_palette(0,8,ride_dusk+(uint16_t)stage*32);
@@ -17,7 +17,7 @@ void road_light(uint8_t stage) BANKED {
 void road_birds_init(void) BANKED {
     VBK_REG=0;
     set_sprite_data(68,sizeof(swallow_tiles)/16,swallow_tiles);
-    in_flight=0;
+    drawn=in_flight=0;
     bird_origin=0;
 }
 
@@ -46,19 +46,26 @@ uint8_t road_bird_step(uint16_t encounter,uint16_t rider,uint8_t feet,uint8_t tu
 }
 
 void road_bird_draw(uint16_t camera_x) BANKED {
+    if(!in_flight && !drawn)return;
     int16_t x=(int16_t)bird_x()-(int16_t)camera_x;
-    uint8_t active=in_flight && x>-20 && x<165;
-    uint8_t top=0,frame=0;
-    if(active){
-        top=bird_top();
-        static const uint8_t wing[]={0,1,2,1};
-        frame=wing[(flight_tick>>3)&3];
+    if(!in_flight || x<=-16 || x>=168){
+        if(drawn){
+            for(uint8_t i=34;i<40;++i)shadow_OAM[i].y=0;
+            drawn=0;
+        }
+        return;
     }
-    for(uint8_t i=0;i<6;i++){
-        int16_t left=x-8+(i%3)*8;
-        OAM_item_t *o=&shadow_OAM[34+i];
-        o->y=active && left>-8 && left<160?top+16+(i/3)*8:0;
-        o->x=(uint8_t)(left+8);o->tile=68+frame*6+i;o->prop=3;
+    drawn=1;
+    static const uint8_t wing[]={68,74,80,74};
+    uint8_t tile=wing[(flight_tick>>3)&3];
+    uint8_t y=bird_top()+16;
+    for(OAM_item_t *o=&shadow_OAM[34];o<&shadow_OAM[37];++o,++tile,x+=8){
+        uint8_t visible=x>0 && x<168;
+        o[0].x=o[3].x=x;
+        o[0].y=visible?y:0;
+        o[3].y=visible?y+8:0;
+        o[0].tile=tile;o[3].tile=tile+3;
+        o[0].prop=o[3].prop=3;
     }
 }
 

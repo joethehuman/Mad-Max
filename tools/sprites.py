@@ -1,7 +1,6 @@
 import sys, json, struct, os
 from pathlib import Path
 from functools import lru_cache
-from collections import Counter
 from PIL import Image, ImageDraw
 def arr(n,vals,t='uint8_t',storage='const'):
     vals=list(vals)
@@ -51,6 +50,26 @@ def solve_row(px,y):
         out.append((x0,y,p,bits(tile)))
     assert not px
     return out
+# These box layouts leave three OBJ slots on every scanline for a swallow.
+# The master supplies every actual pixel. Reject a stale cover at build time.
+skate_boxes=json.loads(Path('../../tools/skate_layout.json').read_text())
+def cover(d,boxes):
+    pending=dict(d)
+    parts=[]
+    for x,y,p in boxes:
+        tile=[]
+        for yy in range(y,y+8):
+            for xx in range(x,x+8):
+                c=pending.get((xx,yy))
+                if c in pals[p]:
+                    tile.append(pals[p].index(c)+1)
+                    del pending[xx,yy]
+                else:tile.append(0)
+        assert any(tile)
+        parts.append((x,y,p,bits(tile)))
+    assert not pending
+    return parts
+
 im=Image.open('../final-atlas.png').convert('RGBA')
 assert im.size==(256,400)
 # Export all user-authored cels, using only lossless OBJ splitting before the hardware RGB555 conversion.
@@ -60,8 +79,10 @@ for i,f in enumerate(fmap):
     x,y,w,hh=f['rect']; sub=im.crop((x,y,x+w,y+hh))
     d={(xx,yy):'%02X%02X%02X'%v[:3] for yy in range(40) for xx in range(32) if (v:=sub.getpixel((xx,yy)))[3]}
     assert all(v[3] in (0,255) for v in sub.getdata())
-    out=sum((solve_row(d,j) for j in range(0,40,8)),[])
-    sl=max(Counter(y for x,y,p,b in out).values())
+    boxes=skate_boxes.get(str(i))
+    out=cover(d,boxes) if boxes else sum((solve_row(d,j) for j in range(0,40,8)),[])
+    sl=max(sum(y<=row<y+8 for x,y,p,b in out) for row in range(40))
+    if boxes:assert sl<=7 and len(out)<=32
     packstats.append({'pose':i+1,'oam':len(out),'scanline':sl})
     assert len(out)<=40 and sl<=10
     recon={}
@@ -77,13 +98,14 @@ for i,(out,(ax,ay)) in enumerate(parts):
     decl.extend([f'extern const uint8_t p{i}[], t{i}[];'])
     table.append('{'+f'{1+i//10},{len(out)},{ax},{ay},p{i},t{i}'+'}')
 for base in range(0,len(parts),10):
-    s=''
+    # Patterns lead each bank and are whole 16-byte tiles for CGB DMA.
+    s=coords=''
     for i,(out,anchor) in enumerate(parts[base:base+10],base):
-        s+=arr('p'+str(i),(v for x,y,p,b in out for v in (x,y,p)))
+        coords+=arr('p'+str(i),(v for x,y,p,b in out for v in (x,y,p)))
         s+=arr('t'+str(i),(v for x,y,p,b in out for v in b))
-    cfile(f'pose{base//10}.c',s,1+base//10)
+    cfile(f'pose{base//10}.c',s+coords,1+base//10)
 # Scene-specific Max descriptors follow the original 50. Append each tile payload
-# after the stock bank data to preserve the runner's address-matched mirrors.
+# outside the action stream. These poses keep their regular GBDK uploads.
 for i in journey_actors.MAX_POSES:
     x,y,w,h = fmap[i]['rect']
     alt = journey_actors.parts('max', i, im.crop((x,y,x+w,y+h)))
@@ -94,9 +116,5 @@ for i in journey_actors.MAX_POSES:
     with Path(f'pose{i//10}.c').open('a') as unit:
         unit.write(arr(f'jp{i}', (v for xx,yy,p,_ in alt for v in (xx,yy,p))))
         unit.write(arr(f'jt{i}', (v for _,_,_,tile in alt for v in bits(tile))))
-# One layout byte before the native descriptor table keeps all 50 count
-# fields on the same page as their bank byte in this stock link. The
-# cycle-matched banked draw entry uses INC C / DEC C rather than BC.
-# link.sh verifies the linked addresses on every build, before packaging.
-cfile('sheet.c','#include "game.h"\n'+'\n'.join(decl)+'\nconst uint8_t storm_pose_layout_pad=0;\nconst Pose poses[]={'+','.join(table)+'};\n'+arr('pal', (v for p in pals for v in (0,*(rgb(c) for c in p))),'uint16_t'))
+cfile('sheet.c','#include "game.h"\n'+'\n'.join(decl)+'\nconst Pose poses[]={'+','.join(table)+'};\n'+arr('pal', (v for p in pals for v in (0,*(rgb(c) for c in p))),'uint16_t'))
 Path('packing-report.json').write_text(json.dumps(packstats,indent=2))
