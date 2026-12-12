@@ -40,7 +40,7 @@ static int8_t vx,vy;
 static uint8_t fraction,pressed_age,air,stride,age,checkpoint,front,sector;
 static uint8_t crack_time[COUNT(last_steps)];
 uint8_t run_phase;
-static uint8_t clear_walk,cloud_clock;
+static uint8_t clear_walk,cloud_clock,slab_fell;
 static int16_t edge_col;
 #include "pursuit_shape.inc"
 #include "storm_mix.inc"
@@ -416,7 +416,7 @@ static void restart(uint8_t coda){
     run_x=course->rocks[front].x+(front?12:32);
     run_support=front;foot_y=(int16_t)course->rocks[front].y<<5;
     vx=vy=fraction=pressed_age=air=coyote=stride=age=run_phase=clear_walk=0;
-    cloud_clock=run_warning=warning_clock=warning_hold=0;run_gap=FULL_LEAD*16u;run_elapsed=0;run_fail=0;
+    slab_fell=cloud_clock=run_warning=warning_clock=warning_hold=0;run_gap=FULL_LEAD*16u;run_elapsed=0;run_fail=0;
     memset(crack_time,0,sizeof(crack_time));
     cursor();
     view_x=run_x>AHEAD?run_x-AHEAD:0;left_col=view_x>>3;
@@ -463,7 +463,9 @@ static void miss(uint8_t why){
     action_end();run_warning=warning_hold=0;
     if(why==FALL)HIDE_SPRITES;
     run_state=RETRY;run_fail=why;age=0;
-    field_card(FIELD_RETRY,why==FALL?"MISSED THE LEDGE":"CAUGHT BY THE STORM","a RETRY  b TITLE");
+    const char *reason=why==OVERTAKEN?"CAUGHT BY THE STORM":
+        slab_fell?"THE LEDGE CRUMBLED":"MISSED THE LEDGE";
+    field_card(FIELD_RETRY,reason,"a RETRY  b TITLE");
     silence();run_noise(0x67,0x94);
 }
 static void finish(void){
@@ -498,7 +500,8 @@ static void motion(uint8_t keys,uint8_t newly){
         if(r->kind==CRUMBLE && crack_time[run_support]==15 && vx<RUN_FIRST/2)
             run_noise(0x48,0x74);
         if(r->kind==MOVER)run_x+=drift(r,run_phase)-drift(r,run_phase-1);
-        if(gone(run_support)){run_support=NONE;coyote=4;air=0;}
+        /* A grace jump or a lower landing supersedes a broken foothold. */
+        if(gone(run_support)){slab_fell=1;run_support=NONE;coyote=4;air=0;}
     }
     uint16_t before=run_x; /* carriage alone never earns storm distance */
     int8_t cap=finale?RUN_FINAL:RUN_FIRST;
@@ -520,7 +523,7 @@ static void motion(uint8_t keys,uint8_t newly){
     }
     if(newly&J_A)pressed_age=QUEUE;
     if(pressed_age && (run_support!=NONE || coyote)){
-        vy=-TAKEOFF;run_support=NONE;coyote=0;pressed_age=0;air=0;run_noise(0x22,0x52);
+        slab_fell=0;vy=-TAKEOFF;run_support=NONE;coyote=0;pressed_age=0;air=0;run_noise(0x22,0x52);
     }
     if(pressed_age)--pressed_age;
     if(coyote)--coyote;
@@ -534,7 +537,7 @@ static void motion(uint8_t keys,uint8_t newly){
             for(uint8_t i=lo;i<hi;++i)try_landing(i,old,&hit,&found);
             for(uint8_t j=0;j<course->extras;++j)try_landing(EXTRA+j,old,&hit,&found);
             if(found!=NONE){
-                run_support=found;foot_y=hit;vy=0;air=0;
+                slab_fell=0;run_support=found;foot_y=hit;vy=0;air=0;
                 const Rock *r=rock(found);
                 if(r->kind==CRUMBLE && !crack_time[found]){crack_time[found]=1;run_noise(0x55,0x73);}
                 else run_noise(0x44,0x52);

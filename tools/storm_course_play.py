@@ -164,6 +164,7 @@ def storm_touches_rider(run):
     return False
 
 def check_mechanics(run,track,out):
+    from holly_boards_play import caption
     main,_=get_rocks(track==6)
     # Stand on the first shuttle and allow all personal velocity to decay.
     mover=next(i for i,r in enumerate(main) if r[3]=='MOVER')
@@ -183,7 +184,9 @@ def check_mechanics(run,track,out):
         if run.byte('run_state')==RETRY:break
         run.step(1)
     assert run.byte('run_fail')==2
-    run.step(140);assert run.byte("run_state")==RETRY;run.press("a")
+    run.step(8)
+    assert caption(run,1)=="CAUGHT BY THE STORM"
+    run.step(132);assert run.byte("run_state")==RETRY;run.press("a")
     for _ in range(140):
         run.step(1)
         if run.byte('run_state')==CHASING:break
@@ -209,6 +212,14 @@ def check_mechanics(run,track,out):
         depths.update(visible)
         staggered |= len(visible)>1
     assert run.byte('run_fail')==1
+    run.step(8)
+    assert caption(run,1)=="THE LEDGE CRUMBLED"
+    run.press("a")
+    for _ in range(360):
+        if run.byte('run_state')==RETRY:break
+        run.step(1,"right")
+    run.step(8)
+    assert run.byte("run_state")==RETRY and caption(run,1)=="MISSED THE LEDGE"
     assert {0,1,2}<=depths and staggered,('no falling fragments on LCD',track,depths)
     print(json.dumps({'track':track,'rider_offsets':[min(offsets),max(offsets)],
                       'crumble_updates':fuse}),flush=True)
