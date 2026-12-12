@@ -1,5 +1,5 @@
 #pragma bank 148
-#include "mind.h"
+#include "skate.h"
 #include "deck.h"
 #include "campaign.h"
 #include "motion_video.h"
@@ -28,27 +28,31 @@ void road_birds_init(void) BANKED {
 }
 
 static uint16_t bird_x(void) {
-    return bird_origin+27-(flight_tick>>1);
+    return bird_origin+22-flight_tick/3;
 }
 
 static uint8_t bird_top(void) {
     uint16_t x=bird_x();
     uint8_t rise=x>=4032 && x<=5968?deck_height[x-4032]:0;
-    uint8_t above=flight_tick<40?(40-flight_tick)/2:
+    uint8_t above=flight_tick<44?(44-flight_tick)/2:
                   flight_tick>94?(flight_tick-94)/3:0;
-    return 120-rise-41-above;
+    return 120-rise-45-above;
 }
 
 /* Trigger once, then let the swallow fly independently even if Max stops. */
 uint8_t road_bird_step(uint16_t encounter,uint16_t rider,uint8_t feet,uint8_t tucked) BANKED {
-    if(encounter && encounter!=bird_origin && rider+84>=encounter){
+    if(encounter && encounter!=bird_origin && rider+98>=encounter){
         bird_origin=encounter;flight_tick=0;in_flight=1;
     }else if(in_flight && ++flight_tick==250)in_flight=0;
-    if(!in_flight)return 0;
+    if(!in_flight)return BIRD_AWAY;
     int16_t dx=(int16_t)bird_x()-(int16_t)rider;
-    if(dx < -8 || dx > 8)return 0;
-    uint8_t breast=bird_top()+10;
-    return breast >= feet-(tucked?28:33) && breast-4 <= feet;
+    /* A successful duck finishes under the trailing wing. A new A
+       press still cancels the tuck before the next collision test. */
+    if(tucked && dx>=-18 && dx<=8)return BIRD_PASSING;
+    if(dx < -8 || dx > 8)return BIRD_AWAY;
+    uint8_t breast=bird_top()+14;
+    if(breast >= feet-33 && breast-4 <= feet)return BIRD_HIT;
+    return BIRD_AWAY;
 }
 
 void road_bird_draw(uint16_t camera_x) BANKED {
@@ -77,13 +81,20 @@ void road_bird_draw(uint16_t camera_x) BANKED {
 
 uint8_t road_height(uint16_t x) BANKED { return deck_height[x-4032]; }
 
+/* Use the space to the right of the four-tile tab. At y=128 the
+   wheels, gravel and the road surface all remain in view. */
+static void road_card(uint8_t role,const char *top,const char *bottom){
+    line(0,top);line(1,bottom);
+    field_tag(role);
+    move_win(7,128);SHOW_WIN;
+}
 void road_caption(uint8_t index) BANKED {
-    static const char *const trouble[]={"MISSED THE JUMP","LANDED SHORT","DUCK UNDER THE BIRD","JUMP THE OBSTACLE"};
-    if(index==0)field_card(FIELD_ACTION,"r PUSH  l BRAKE","a JUMP  b/d DUCK");
-    else if(index==12)field_card(FIELD_PAUSE,"s RESUME","b BACK TO TITLE");
+    static const char *const trouble[]={"     JUMP EARLIER","     HOLD a LONGER","     DUCK UNDER BIRD","     JUMP OVER IT"};
+    if(index==0)road_card(FIELD_ACTION,"     r PUSH  l BRAKE","a JUMP  b/d DUCK");
+    else if(index==12)road_card(FIELD_PAUSE,"     s RESUME","b BACK TO TITLE");
     else if(index==15)field_prompt(FIELD_VOICE,"MAX?","");
     else if(index==20)field_prompt(FIELD_VECNA,"MAXINE.","");
-    else if(index>=21)field_card(FIELD_RETRY,trouble[index-21],"a RETRY  b TITLE");
+    else if(index>=21)road_card(FIELD_RETRY,trouble[index-21],"a RETRY  b TITLE");
 }
 
 void road_end_captions(uint8_t mode) BANKED {

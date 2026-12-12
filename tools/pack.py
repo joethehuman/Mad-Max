@@ -22,7 +22,7 @@ for start in range(0,width,48):
     for i, (tile, ink) in enumerate(cols):
         x = (start + i // 17) * 8
         if ink == 8: assert 3760 <= x < 3856
-        if ink == 7: assert x + 8 <= 27*128-54 or x >= 34*128+106
+        if ink == 7: assert x + 8 <= 27*128-43 or x >= 34*128+117
         cell = tile + bytes([min(7, ink)])
         lookup.append(17 * cells.setdefault(cell, len(cells)))
     name = 'road' + str(bank)
