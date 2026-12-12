@@ -492,7 +492,11 @@ static void motion(uint8_t keys,uint8_t newly){
     for(uint8_t i=lo;i<hi;++i)if(crack_time[i] && crack_time[i]<SPENT)++crack_time[i];
     if(run_support!=NONE){
         const Rock *r=rock(run_support);
-        if(r->kind==CRUMBLE && crack_time[run_support]==30)run_noise(0x48,0x74);
+        /* A hesitant runner hears the first visible split while there
+           is still time for a push and a jump. Leave the noise channel
+           clear for the later storm cue and for clean takeoffs. */
+        if(r->kind==CRUMBLE && crack_time[run_support]==15 && vx<RUN_FIRST/2)
+            run_noise(0x48,0x74);
         if(r->kind==MOVER)run_x+=drift(r,run_phase)-drift(r,run_phase-1);
         if(gone(run_support)){run_support=NONE;coyote=4;air=0;}
     }
