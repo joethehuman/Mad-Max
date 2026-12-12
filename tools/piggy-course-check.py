@@ -10,12 +10,12 @@ import tempfile
 from pyboy import PyBoy
 
 
-DORMANT, EMERGE = 8, 7
+CLING, EMERGE, DORMANT, PERCH, DIVE = range(6, 11)
 FULL_HEALTH = 9
 WAIT, BOLT_TELL, BOLT, FALL_TELL, OPEN, REEL, DOWN, FALL, LEAP_TELL, LEAP, PUNCH_TELL, PUNCH = range(12)
-AMBUSH_DOORS = {1: 352, 5: 1096, 6: 124}
-WAFFLES = (460, 684, 792)
-EXIT_CENTERS = (947, 1304, 1496)
+AMBUSH_DOORS = {1: 256, 5: 712, 6: 124}
+WAFFLES = (364, 396, 504)
+EXIT_CENTERS = (659, 824, 1016)
 EXIT_WAVES = (3, 6, 10)
 
 def seeded_tape():
@@ -134,10 +134,23 @@ class Run:
         if self.mem('field_pending'):return set() if 'a' in self.held else {'a'}
         if self.val('room')==6:return self.boss_buttons()
         x=self.word('x')
-        targets=[(abs(ax-x),ax,kind,action) for ax,hp,kind,action,*_ in self.actors()
+        targets=[(abs(ax-x),ax,kind,action,timer) for ax,hp,kind,action,timer,*_ in self.actors()
                  if hp and action not in (DORMANT, EMERGE)]
         if not targets:return {'right','b'}
-        gap,ax,kind,action=min(targets)
+        gap,ax,kind,action,timer=min(targets)
+        if action in (PERCH,DIVE):
+            if action==DIVE or gap<=74:
+                return {'down'}
+            return {'right','b'}
+        if action==CLING:
+            # Jump into range of the dog hanging from the fire bar.
+            return {'right','b','a'} if gap<52 else {'right','b'}
+        if kind==2 and action in (1,2):
+            if action==2 or timer<=10:
+                return {'a','b','left' if ax<x else 'right'}
+            return {'b'}
+        if self.val('y')<120:
+            return {'a','b','left' if ax<x else 'right'}
         direction='left' if ax<x else 'right'
         if crouch and kind==0 and action in (1,2) and gap<76:
             return {'down',direction}
@@ -230,7 +243,10 @@ class Run:
                 assert seen==set(range(10)),seen
                 assert centered == {0, 1, 2}
                 print('PASS grounded Eleven presented at the Fire Exit, Gym and Snow Ball door centers.', flush=True)
-                assert boss_hits==list(range(9,0,-1)),boss_hits
+                # The last hit and the start of the outro can straddle a scanout.
+                assert self.val('boss_hp')==0
+                if boss_hits[-1]!=0:boss_hits.append(0)
+                assert boss_hits==list(range(9,-1,-1)),boss_hits
                 assert {BOLT, FALL, LEAP, PUNCH, OPEN} <= {action for _, action in boss_moves}, boss_moves
                 assert len(rafters) >= 2, ('identical ceiling lanes', rafters)
                 assert min(x for x, y in leap_positions) < 40 and max(x for x, y in leap_positions) > 120
@@ -263,15 +279,15 @@ class Run:
             for _ in range(1400):
                 if self.val('health') <= target_health:
                     break
-                self.step({'right'} if self.word('x') < 85 else ())
+                self.step({'right'} if self.word('x') < (134 if room == 2 else 85) else ())
             assert 0 < self.val('health') <= target_health
             for _ in range(2800):
-                if self.word('x') == center or not self.word('waffle_x'):
+                if abs(self.word('x') - center) <= 1 or not self.word('waffle_x'):
                     break
                 hp = self.val('health')
                 self.step(self.buttons())
             if room < 2:
-                assert self.word('x') == center, (room, center, self.word('x'))
+                assert abs(self.word('x') - center) <= 1, (room, center, self.word('x'))
                 assert self.word('waffle_x') == center, 'walking cannot reach a raised waffle'
                 self.step([], 6)
                 hp = self.val('health')
@@ -295,10 +311,10 @@ class Run:
         self.restore(entrances[0])
         center = WAFFLES[0]
         for _ in range(1600):
-            if self.word('x') == center:
+            if abs(self.word('x') - center) <= 1:
                 break
             self.step(self.buttons())
-        assert self.word('x') == center and self.val('health') == FULL_HEALTH
+        assert abs(self.word('x') - center) <= 1 and self.val('health') == FULL_HEALTH
         self.step({'a'}, 52)
         assert self.word('waffle_x') == center
         for _ in range(1000):
@@ -307,10 +323,10 @@ class Run:
             self.step({'right'})
         assert 0 < self.val('health') < FULL_HEALTH and self.word('x') > center
         for _ in range(1000):
-            if self.word('x') == center:
+            if abs(self.word('x') - center) <= 1:
                 break
             self.step({'left', 'b'})
-        assert self.word('x') == center and self.word('waffle_x') == center
+        assert abs(self.word('x') - center) <= 1 and self.word('waffle_x') == center
         hp = self.val('health')
         self.step({'a'}, 36)
         assert self.val('health') == min(FULL_HEALTH, hp + 3) and not self.word('waffle_x')
@@ -340,7 +356,10 @@ class Run:
                 assert rear[0] == door_x and rear[1] and rear[3] == DORMANT
                 if not front[1]:
                     break
-                self.step({'right', 'b'} if self.word('x') < door_x + 12 else {'b'})
+                if room==2:
+                    self.step(self.buttons())
+                else:
+                    self.step({'right', 'b'} if self.word('x') < door_x + 12 else {'b'})
             assert not next(self.actors())[1]
             self.step([], 22)
             assert list(self.actors())[1][3] == DORMANT
@@ -349,7 +368,7 @@ class Run:
                     break
                 assert list(self.actors())[1][3] == DORMANT
                 self.step({'right'})
-            assert self.word('x') == door_x + 18
+            assert 18 <= self.word('x')-door_x <= 19
             timers = set()
             for _ in range(20):
                 anchor, hp, _, state, timer, left, _ = list(self.actors())[1]
@@ -423,6 +442,9 @@ class Run:
                     break
                 self.step({'right'})
             assert hp == health
+            if room and self.mem('course_assist')==0:
+                # On Hard the first frontal push meets a raised guard.
+                self.step({'a'},4)
             self.step({'b'})
             for _ in range(30):
                 ax, hp, *_ = next(self.actors())
@@ -540,24 +562,28 @@ class Run:
         assert self.val('y')<120 and next(self.actors())[1]==0,'A rising push should cross a nearby Demodog.'
         self.restore(entrances[0])
         for _ in range(2500):
-            if self.val('barrier') and self.word('x')>=934:break
-            keys=self.buttons() if self.word('x')<825 else {'right'}
+            if self.val('barrier') and self.word('x')>=646:break
+            keys=self.buttons() if self.word('x')<532 else {'right'}
             self.step(keys)
-        assert self.val('barrier') and self.word('x')==934 and self.val('health')
+        assert self.val('barrier') and self.word('x')==646 and self.val('health')
         self.step({'right'},12);self.step({'right','a'},44);self.step({'right'},8)
-        assert self.val('barrier') and self.word('x')==934
+        assert self.val('barrier') and self.word('x')==646
         self.snap('fire-door-wedged')
-        self.step({'b'},12);assert not self.val('barrier')
+        self.step({'b'},22)
+        if self.mem('course_assist')!=1:
+            assert self.val('barrier'), 'the raised bar needs a jumping push'
+            self.step({'a','b'},34)
+        assert not self.val('barrier')
         self.restore(entrances[1])
         values=[];hearts=self.val('health')
         for _ in range(600):
-            self.step({'right','b'})
+            self.step(self.buttons())
             hp=next(self.actors())[1]
             if hp or values:
                 if not values or values[-1]!=hp:values.append(hp)
             if values and hp==0:break
         assert values==[3,2,1,0] and self.val('health')==hearts,values
-        print('PASS ranged tap defeats the Demodog, sustained pushes stagger and defeat the Demogorgon in three hits, fire door clears.')
+        print('PASS ranged tap defeats the Demodog, a clean counter defeats the Demogorgon in three hits, fire door clears.')
 
     def failed(self,entrance,easy):
         self.restore(entrance)

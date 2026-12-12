@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / 'art/piggy'
 GEN = ROOT / 'build/gen'
 sys.path.insert(0, str(ART))
+import school_layout
 from paint import ROOMS, SPRITE_INKS, palette
 from school_course import ELEVEN_SKIN, ELEVEN_CLOTH, ELEVEN_DENIM
 
@@ -51,7 +52,12 @@ def scene(i, kind, name, width, masters, pinned_accents):
     for frame,_ in frames(ART/(name+'.aseprite')):
         assert frame.size == (width,144)
         tilemap = []
-        for x in range(0,width,8):
+        for a,span in school_layout.CUTS.get(name, ()):
+            # A change to the source near either join needs a fresh look.
+            def edge(c):
+                return frame.crop((c-8,0,c+8,144)).tobytes()
+            assert edge(a)==edge(a+span), (name,a,span)
+        for x in school_layout.columns(name, width):
             for y in range(0,144,8):
                 cell = list(frame.crop((x,y,x+8,y+8)).getdata())
                 used = set(cell)
@@ -212,10 +218,15 @@ def main():
         +local('binding_meter',indicators[4:]))
 
     rooms = []
+    widths=[]
+    (GEN/'pig_stage.h').write_text('enum {\n'+',\n'.join(
+        f'    {name}={x}' for name,x in school_layout.landmarks())+'\n};\n')
     masters=cameo.load(ROOT)
     pinned_accents={}
     for i,(kind,name,width,*_) in enumerate(ROOMS):
         count,variant=scene(i,kind,name,width,masters,pinned_accents)
+        width=school_layout.world_x(name,width)
+        widths.append(width)
         for const in ('colors','patterns','columns'):
             content += f'extern const {"uint16_t" if const=="colors" else "uint8_t"} pig_{const}_{i}[];\n'
         if variant!='0':
@@ -242,7 +253,7 @@ def main():
     content += 'const uint8_t *const pig_parts[]={'+','.join(f'pig_pose_{i}' for i in range(len(parts)))+'};\n'
     content += f'const uint8_t pig_obj_count={len(tiles[0])//16};\n'
     (GEN/'pig_data.c').write_text(content)
-    (GEN/'pig_widths.c').write_text('#include "game.h"\n'+data('pig_widths',[r[2] for r in ROOMS],'uint16_t'))
+    (GEN/'pig_widths.c').write_text('#include "game.h"\n'+data('pig_widths',widths,'uint16_t'))
 
 if __name__ == '__main__':
     main()

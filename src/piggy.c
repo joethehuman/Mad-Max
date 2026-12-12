@@ -3,9 +3,10 @@
 #include "piggy.h"
 #include "mind.h"
 #include "campaign.h"
+#include "pig_stage.h"
 #include <string.h>
 
-enum { HEARTS=3, FULL_HEALTH=3*HEARTS, FIRE_BAR=947, PULSE_TICKS=10, PULSE_SPEED=5 };
+enum { HEARTS=3, FULL_HEALTH=3*HEARTS, PULSE_TICKS=10, PULSE_SPEED=5 };
 enum { CUE_JUMP, CUE_SHOVE, CUE_FOCUS, CUE_CATCH, CUE_THROW, CUE_HIT,
        CUE_DAMAGE, CUE_TELL, CUE_BREAK, CUE_DOOR, CUE_CLANG, CUE_DEFEAT, CUE_WAFFLE, CUE_VINE_PUNCH };
 enum { LUNGE_HIT=1, SWEEP_HIT, FALL_HIT, BAR_CLEAR, WAFFLE_HEAL, PUNCH_HIT, LANDING_HIT };
@@ -13,7 +14,7 @@ enum { BOSS_LEFT_MARK=27, BOSS_RIGHT_MARK=132, BOSS_FEET=118, ARENA_RIGHT=149,
        LEAP_FRAMES=42, BOLT_TELL_FRAMES=42, FALL_TELL_FRAMES=40, PUNCH_TELL_FRAMES=46 };
 enum { BOLT_ATTACK, CEILING_ATTACK, PUNCH_ATTACK };
 enum { VINE_EXTEND, VINE_HOLD, VINE_RETRACT, VINE_HOLD_FRAMES=50 };
-enum { PATROL, REAR, CLINGER };
+enum { PATROL, REAR, CLINGER, SILL };
 
 uint8_t pig_room, pig_health, pig_boss_phase, pig_boss_action, pig_boss_ticks, pig_phase_time;
 uint8_t pig_boss_x, pig_boss_y, pig_boss_left, pig_vine_tip, pig_guard_contact;
@@ -44,18 +45,19 @@ static uint8_t impact_height[ENEMY_LIMIT];
 
 typedef struct {
     uint16_t first_x, second_x;
-    uint8_t first_kind, second_kind, second_entry;
+    uint8_t first_kind, second_kind, first_entry, second_entry;
 } Encounter;
 
-/* Positions are absolute feet on the painted hallway floor. Each new pair
-   has an unused stretch of floor between its territory and the next pair. */
+/* Leave room for the next tell after each fight. The three ambushes
+   use the actual AV, Art and Club doorways, even after trimming bays. */
 static const Encounter bouts[]={
-    {146,0,SMALL,0,PATROL}, {435,352,SMALL,SMALL,REAR},
-    {818,FIRE_BAR,SMALL,SMALL,CLINGER},
-    {163,0,GUARD,0,PATROL}, {605,675,SMALL,GUARD,PATROL},
-    {1142,1096,GUARD,SMALL,REAR},
-    {166,124,SMALL,SMALL,REAR}, {483,566,GUARD,GUARD,PATROL},
-    {926,963,GUARD,SMALL,PATROL}, {1381,1431,GUARD,SMALL,PATROL}
+    {155,0,SMALL,0,PATROL,PATROL}, {AV_DOOR+69,AV_DOOR,SMALL,SMALL,PATROL,REAR},
+    {529,FIRE_BAR,SMALL,SMALL,PATROL,CLINGER},
+    {161,0,GUARD,0,PATROL,PATROL}, {388,544,GUARD,SMALL,PATROL,SILL},
+    {ART_DOOR+55,ART_DOOR,SMALL,SMALL,PATROL,REAR},
+    {201,CLUB_DOOR,SMALL,SMALL,SILL,REAR},
+    {382,458,SMALL,SMALL,PATROL,PATROL}, {620,0,GUARD,0,PATROL,PATROL},
+    {864,965,GUARD,SMALL,PATROL,SILL}
 };
 static const uint8_t first_bout[]={0,3,6}, end_bout[]={3,6,10};
 
@@ -66,8 +68,8 @@ static void effect(uint8_t graphic,uint8_t length,uint8_t sound) {
 }
 
 static void enter(uint8_t room) {
-    static const uint16_t exit_center[]={FIRE_BAR,1304,1496};
-    static const uint16_t snack_x[]={460,684,792};
+    static const uint16_t exit_center[]={FIRE_BAR,GYM_DOOR,DANCE_DOOR};
+    static const uint16_t snack_x[]={BENCH,DESK,TROPHIES};
     static const uint8_t snack_y[]={87,86,108};
     pig_room=room;
     walk_limit=room<=DIRECT?exit_center[room]:ARENA_RIGHT;
@@ -128,7 +130,7 @@ static void move(uint8_t j,uint8_t e) {
     if(!(j&J_A) && vy < -25 && vy > -52)vy=-25;
     int8_t dir=(j&J_RIGHT)?1:(j&J_LEFT)?-1:0;
     pig_crouch=grounded && (j&J_DOWN) && pig_invincible<=51 && !wall_push;
-    int8_t speed=pig_crouch?0:pig_room==BALLROOM?18:13;
+    int8_t speed=pig_crouch?0:pig_room==BALLROOM?18:17;
     if(wall_push){
         dir=wall_push;speed=88;pig_left=damage_face;
     }else if(pig_invincible>51){dir=knock;speed=28;pig_left=damage_face;}
@@ -141,10 +143,11 @@ static void move(uint8_t j,uint8_t e) {
     if(pig_room!=BALLROOM && pig_y>106 && !pig_invincible){
         for(uint8_t i=0;i<ENEMY_LIMIT;++i){
             const PigEnemy *a=&pig_enemies[i];
-            if(!a->hp || a->kind!=GUARD || a->action!=WINDUP)continue;
-            int16_t stop=(a->x+(a->left?-12:12))*16;
-            if(a->left && dir>0 && (int16_t)pig_x<=a->x-11 && fx>stop)fx=stop;
-            if(!a->left && dir<0 && (int16_t)pig_x>=a->x+11 && fx<stop)fx=stop;
+            if(!a->hp || a->kind!=GUARD ||
+               (a->action!=WINDUP && a->action!=APPROACH && a->action!=CHARGE))continue;
+            int16_t stop=(a->x+(a->left?-22:22))*16;
+            if(a->left && dir>0 && (int16_t)pig_x<=a->x-21 && fx>stop)fx=stop;
+            if(!a->left && dir<0 && (int16_t)pig_x>=a->x+21 && fx<stop)fx=stop;
         }
     }
     if(fx<10*16)fx=10*16;
@@ -157,8 +160,8 @@ static void move(uint8_t j,uint8_t e) {
     pig_y=fy>>4;
     if(wall_push || pig_invincible>51)pig_pose=ELEVEN_HURT;
     else if(pig_crouch)pig_pose=ELEVEN_CROUCH;
-    else if(pig_fx_ticks && pig_fx==SWISH)pig_pose=ELEVEN_SHOVE;
     else if(!grounded)pig_pose=ELEVEN_JUMP;
+    else if(pig_fx_ticks && pig_fx==SWISH)pig_pose=ELEVEN_SHOVE;
     else if(dir)pig_pose=(pig_beat&8)?ELEVEN_STEP:ELEVEN_STRIDE;
     else pig_pose=ELEVEN_STAND;
 }
@@ -168,7 +171,14 @@ static void spawn(uint8_t slot,uint16_t x,uint8_t kind,uint8_t entry) {
     a->x=x; a->y=GROUND; a->kind=kind; a->hp=kind==GUARD?3:1; a->left=1; a->flash=0;
     a->action=entry==CLINGER?CLING:entry==REAR?DORMANT:CHARGE;
     a->timer=slot?14:0;
-    if(entry==CLINGER)pig_barrier=1;
+    if(entry==SILL){
+        a->action=PERCH;a->timer=0;
+        a->y=pig_room==CLASSROOM?80:81;
+    }
+    if(entry==CLINGER){
+        pig_barrier=1;
+        a->y=course_assist==MODE_EASY?108:94;
+    }
 }
 
 static void begin_bout(void) {
@@ -176,7 +186,7 @@ static void begin_bout(void) {
     const Encounter *w=&bouts[pig_wave];
     if(pig_x+100<w->first_x)return;
     memset(pig_enemies,0,sizeof(pig_enemies));
-    spawn(0,w->first_x,w->first_kind,PATROL);
+    spawn(0,w->first_x,w->first_kind,w->first_entry);
     if(w->second_x)spawn(1,w->second_x,w->second_kind,w->second_entry);
     pig_encounter_live=1;
 }
@@ -234,6 +244,25 @@ static void enemy_tick(void) {
             continue;
         }
         if(a->action==CLING)continue;
+        if(a->action==PERCH){
+            /* The sill keeps a dog above standing fire. Wait until it is
+               visible, give a full tell, then sail over a crouched Eleven. */
+            /* A long chase can bring the next window on behind the
+               player. Get down and pursue instead of waiting offscreen. */
+            if(a->x+12<(int16_t)pig_camera && !a->timer){
+                a->action=APPROACH;a->timer=12;a->y=GROUND;a->left=0;continue;
+            }
+            if(gap < -82 && !a->timer)continue;
+            if(!a->timer){
+                if(strike_gap)continue;
+                a->left=gap<0;
+                a->timer=course_assist==MODE_HARD?24:course_assist==MODE_EASY?42:32;
+                strike_gap=a->timer+38;pig_cue(CUE_TELL);
+            }else if(a->timer==1){
+                a->action=DIVE;a->timer=36;pig_cue(CUE_THROW);
+            }
+            continue;
+        }
         switch(a->action){
         case CHARGE:
         case APPROACH:{
@@ -241,23 +270,29 @@ static void enemy_tick(void) {
             uint8_t dog=a->kind==SMALL;
             uint8_t visible=a->x>=(int16_t)pig_camera+5 && a->x<(int16_t)pig_camera+154;
             if(visible && dist<=(dog?62:47) && !a->timer && !strike_gap){
-                a->action=WINDUP;a->timer=dog?16:25;
-                strike_gap=dog?40:46;pig_cue(CUE_TELL);
-            }else if(dist>18){
-                int8_t stride=(dog || a->action==CHARGE || dist>72)?2:1;
+                a->action=WINDUP;a->timer=dog?21:33;
+                if(course_assist==MODE_EASY)a->timer+=7;
+                if(course_assist==MODE_HARD)a->timer-=5;
+                strike_gap=a->timer+(dog?36:32);pig_cue(CUE_TELL);
+            }else if(dist>(dog?20:34)){
+                int8_t stride=dist>72?3:(dog || a->action==CHARGE)?2:1;
                 a->x+=a->left?-stride:stride;
             }
             break;
         }
         case WINDUP:
-            if(!a->timer){a->action=ATTACK;a->timer=a->kind==GUARD?17:28;}
+            if(!a->timer){a->action=ATTACK;a->timer=a->kind==GUARD?19:28;}
             break;
+        case DIVE:
         case ATTACK:
-            if(a->kind==SMALL){
+            if(a->action==DIVE){
+                uint8_t t=a->timer;
+                a->y=t>=10?94-((t-10)>>1):GROUND-(t*3);
+            }else if(a->kind==SMALL){
                 static const uint8_t pounce[]={0,4,8,13,18,21,24,25,26,26,26,26,26,26,26,26,26,26,26,25,24,22,19,16,12,8,5,2};
                 a->y=GROUND-pounce[a->timer];
             }
-            int8_t speed=a->kind==SMALL?4:3;
+            int8_t speed=a->action==DIVE?3:4;
             a->x+=a->left?-speed:speed;
             if(a->x<10)a->x=10;
             if(a->x>=(int16_t)pig_widths[pig_room]-9)a->x=pig_widths[pig_room]-10;
@@ -266,10 +301,10 @@ static void enemy_tick(void) {
                 if(bite+4>=pig_y-(pig_crouch?17:31) && bite<=pig_y+2)
                     damage(LUNGE_HIT,!a->left);
             }
-            if(!a->timer){a->y=GROUND;a->action=RECOVER;a->timer=a->kind==GUARD?33:22;}
+            if(!a->timer){a->y=GROUND;a->action=RECOVER;a->timer=a->kind==GUARD?54:30;}
             break;
         case RECOVER:
-            if(!a->timer){a->action=APPROACH;a->timer=6;}
+            if(!a->timer || dist>60){a->action=APPROACH;a->timer=6;}
             break;
         }
     }
@@ -292,7 +327,8 @@ static void cast_pulse(void) {
     pig_pulse_y=pig_y-(pig_crouch?9:16);
     pig_pulse_live=PULSE_TICKS+1;
     pulse_hits=0;cooldown=20;
-    effect(SWISH,7,CUE_SHOVE);pig_pose=pig_crouch?ELEVEN_CROUCH:ELEVEN_SHOVE;
+    effect(SWISH,7,CUE_SHOVE);
+    if(grounded && !pig_crouch)pig_pose=ELEVEN_SHOVE;
 }
 
 static void pulse_tick(void) {
@@ -326,9 +362,23 @@ static void pulse_tick(void) {
         /* A monster touching the casting hand can be inside the first ripple. */
         if(distance(pig_pulse_x,a->x)>10 &&
            !(pig_pulse_live==PULSE_TICKS && distance(pig_x,a->x)<=8))continue;
-        uint8_t feet=a->action==CLING?108:a->y;
-        uint8_t tall=a->kind==GUARD?30:19;
+        uint8_t feet=a->y;
+        /* The animal on the raised fire bar is above a standing shot.
+           Let the player see and hear the wave striking the metal. */
+        if(a->action==CLING && pig_pulse_y>feet+2){
+            pig_pulse_live=0;a->flash=7;pig_cue(CUE_CLANG);return;
+        }
+        uint8_t tall=a->kind==GUARD?30:a->action==CLING?23:19;
         if(pig_pulse_y+7<feet-tall || pig_pulse_y>feet+2)continue;
+        /* A first hit makes the big one brace. Clear its rush and turn
+           for the exposed back, jump a wave over its arms, or wait for
+           the skid. After that clean counter the last hit is free. */
+        if(a->kind==GUARD && course_assist!=MODE_EASY &&
+           (a->hp==2 || (a->hp==3 && course_assist==MODE_HARD)) &&
+           a->action!=RECOVER && a->left!=pig_pulse_left &&
+           pig_pulse_y>=96){
+            a->flash=8;pig_pulse_live=0;pig_cue(CUE_CLANG);return;
+        }
         pulse_hits|=1u<<i;
         if(a->action==CLING){pig_barrier=0;pig_cause=BAR_CLEAR;}
         impact_height[i]=GROUND-feet;
@@ -503,7 +553,7 @@ static void safe_marker(void) {
 
 static void camera_follow(void) {
     uint16_t max=pig_widths[pig_room]-160;
-    uint16_t desired=pig_x>63?pig_x-63:0;
+    uint16_t desired=pig_x>68?pig_x-68:0;
     pig_camera=desired>max?max:desired;
 }
 
@@ -604,7 +654,10 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             if(e&J_B){pig_end_wall();return 0;}
             if(e&J_START)paused=0;
         }else if(e&J_START){tutorial=0;paused=1;silence();}
-        else if(pig_freeze)--pig_freeze;
+        else if(pig_freeze){
+            if(e&J_A)jump_buffer=5;
+            --pig_freeze;
+        }
         /* The previous draw presented Eleven at the center of the doorway. */
         else if(pig_room<=DIRECT && pig_x==walk_limit && grounded && pig_wave>=end_bout[pig_room]){
             enter(pig_room==DIRECT?BALLROOM:pig_room+1);
@@ -617,7 +670,8 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             if(cooldown)--cooldown;
             move(j,e);
             if(pig_room!=BALLROOM)begin_bout();
-            if((j&J_B) && !cooldown && !wall_push)cast_pulse();
+            if((j&J_B) && !wall_push && (!cooldown ||
+               (!pig_pulse_live && pig_room!=BALLROOM && pig_left!=pig_pulse_left)))cast_pulse();
             pulse_tick();
             if(!pig_outro){
                 if(pig_room==BALLROOM)boss_tick();

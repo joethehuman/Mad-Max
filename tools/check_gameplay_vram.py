@@ -21,7 +21,7 @@ import maze_map
 from full_course_campaign import campaign
 from storm_courses import geometry
 from gameplay_inks import swatches
-from check_gameplay_art import open_rom, unit, raster, words
+from check_gameplay_art import open_rom, unit, raster, words, maze_backdrop
 
 
 def colors(im):
@@ -70,7 +70,7 @@ class Checked(Run):
         self.journey_cels = {}
         ids = [i for i, r in enumerate(maze_map.rooms) if r and i not in (4, 7, 8)]
         for n, (im, _) in zip(ids, frames(w / "art/Creel House and school.aseprite")):
-            self.maze_cels[n] = [colors(im)[:128, : maze_map.rooms[n].width]]
+            self.maze_cels[n] = [maze_backdrop(n, im)]
         for n in (4, 7, 8):
             self.maze_cels[n] = self.maze_cels[1]
         for n, name in enumerate(SOURCES):

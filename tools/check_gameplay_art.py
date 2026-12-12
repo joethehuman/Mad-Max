@@ -149,6 +149,20 @@ def ride_materials(actual):
         assert diffs.max()<=1
 
 
+def maze_backdrop(room, im):
+    """The hand-painted plate plus the authored gap, railing and star cells."""
+    from maze_rooms import wayfinding
+    width = maze_map.rooms[room].width
+    raw = cgb(im)[:128, :width].copy()
+    cues = {}
+    wayfinding(cues, room)
+    pal = words(swatches(f"maze-{room}"))
+    for index, (tile, ink) in cues.items():
+        row, col = divmod(index, width//8)
+        raw[row*8:row*8+8, col*8:col*8+8] = pal[ink, indices(np.frombuffer(tile,"u1"))[0]]
+    return raw
+
+
 def maze():
     plates = {}
     for i in range(12):
@@ -160,7 +174,7 @@ def maze():
         attrs = plates[f"attr{room}"]
         ids = np.where(attrs & 8, ids + 256, (ids + 128) % 256)
         got = raster(plates[f"pix{room}"], ids, attrs, plates[f"pal{room}"], width // 8)
-        compare(f"maze/{room}", got, cgb(im)[:128, :width])
+        compare(f"maze/{room}", got, maze_backdrop(room, im))
 
 
 def journey():
@@ -177,6 +191,7 @@ def journey():
 
 
 def school():
+    from piggy.school_layout import columns
     actor = load(ROOT)[0]
     for n, name in [(0, "Main Hall"), (1, "Classrooms"), (2, "West Wing"), (6, "Snow Ball")]:
         d = unit(f"pig_scene_{n}.c")
@@ -193,13 +208,15 @@ def school():
             pairs = cells.reshape(-1, 2)
             attrs = pairs[:, 1]
             ids = pairs[:, 0].astype(int) + (attrs & 8).astype(int) * 16
-            got = raster(d[f"pig_patterns_{n}"], ids, attrs, pal, im.width // 8)
+            kept = columns(name, im.width)
+            got = raster(d[f"pig_patterns_{n}"], ids, attrs, pal, len(kept))
             mask = np.ones(got.shape, bool)
             if n == 6 and i < 2:
                 got[48:120] = raster(d["pig_patterns_6"], ids, attrs, wall, im.width // 8)[48:120]
                 for x, y in actor:
                     mask[y + BOUND_WORLD[1] - 36, x + BOUND_WORLD[0] - 16] = False
-            compare(f"school/{name}/{i}", got, cgb(im), mask)
+            expected = cgb(im)[:, [x+dx for x in kept for dx in range(8)]]
+            compare(f"school/{name}/{i}", got, expected, mask)
         if n == 6:
             active = pal.copy()
             active[4:8] = words([(32, 40, 64), (72, 80, 104), (176, 64, 96), (248, 144, 136)])

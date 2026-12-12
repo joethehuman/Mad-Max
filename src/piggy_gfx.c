@@ -418,10 +418,15 @@ static void actors(void) {
             motion(pose,a->x,a->y,ink|flip);
             continue;
         }
-        pose=a->action==WINDUP || a->action==CLING?2:a->action==ATTACK?3:
+        pose=a->action==WINDUP || a->action==CLING ||
+             (a->action==PERCH && a->timer)?2:(a->action==ATTACK || a->action==DIVE)?3:
              a->action==RECOVER?4:(pig_beat>>3)&1;
         pose+=a->kind==GUARD?GUARD_STAND:SMALL_STAND;
-        art(pose,a->x,a->action==CLING?108:a->y,ink|flip,0);
+        art(pose,a->x,a->y,ink|flip,0);
+        if(a->flash){
+            if(a->action==CLING)art(CRACK,a->x-8,108,ITEM_INK,1);
+            else art(AURA,a->x+(a->left?-11:11),a->y-12,PSYCHIC_INK,1);
+        }
         if(a->action==RECOVER)art(STAR,a->x,a->y-26,PSYCHIC_INK,1);
     }
     if(pig_waffle_x){
@@ -430,8 +435,9 @@ static void actors(void) {
             object(x+8*(i&1),pig_waffle_y-8+4*(i&2),i,VECNA_INK|S_BANK);
     }
     if(pig_barrier){
-        art(PUSHBAR,pig_barrier_x-9,114,ITEM_INK,2);
-        art(PUSHBAR,pig_barrier_x+7,114,ITEM_INK,2);
+        uint8_t height=pig_enemies[1].y+6;
+        art(PUSHBAR,pig_barrier_x-9,height,ITEM_INK,2);
+        art(PUSHBAR,pig_barrier_x+7,height,ITEM_INK,2);
     }
 }
 
