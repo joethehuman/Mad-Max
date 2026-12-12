@@ -86,18 +86,26 @@ static void commit_map(void) NAKED {
 /* Gameplay alone owns the input latch. Waiting for a fresh action after a
    menu or a failure never replays an earlier thumb press. */
 static volatile uint8_t sampling,pad_held,pad_edges;
-uint8_t action_hit;
+uint8_t action_hit,action_fields;
+static uint8_t last_sample;
 void action_start(void){
     __critical {
         pad_held=joypad();
         pad_edges=0;
         sampling=1;
+        last_sample=(uint8_t)sys_time;
     }
 }
 void action_end(void){sampling=0;}
 uint8_t action_read(void){
     uint8_t keys;
     __critical {
+        /* Count displayed fields, with no catch-up across pause or retry.
+           Some entries consume the first sample in this very VBlank. */
+        uint8_t now=(uint8_t)sys_time;
+        action_fields=now-last_sample;
+        if(!action_fields)action_fields=1;
+        last_sample=now;
         keys=pad_held;
         action_hit=pad_edges;
         pad_edges=0;

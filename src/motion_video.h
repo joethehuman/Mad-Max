@@ -4,7 +4,7 @@
 
 /* One rising edge per physical press, including taps completed while a
    scenery transfer or a cartridge journal commit was in progress. */
-extern uint8_t action_hit;
+extern uint8_t action_hit,action_fields;
 void action_start(void);
 void action_end(void);
 uint8_t action_read(void);

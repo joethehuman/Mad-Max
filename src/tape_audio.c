@@ -1,6 +1,7 @@
 #pragma bank 126
 #include "story_apu.h"
 #include "tape.h"
+#include "motion_video.h"
 
 void silence(void);
 
@@ -88,7 +89,10 @@ static void beat(uint8_t root, uint8_t env) {
 }
 
 uint8_t tape_music_tick(uint8_t voice) BANKED {
-    ++tape_score_frame;
+    uint8_t running=(voice>=TAPE_FIRST && voice<=TAPE_FIRST_REACH) ||
+                    (voice>=TAPE_FINAL && voice<=TAPE_FINAL_LIFT);
+    uint8_t elapsed=running?action_fields:1;
+    tape_score_frame+=elapsed;
     if (place != voice) {
         /* Run sections change at bar lines. The two landings and reunion
            instead cue to picture. Entering the cave or Final Run leaves the
@@ -97,18 +101,25 @@ uint8_t tape_music_tick(uint8_t voice) BANKED {
             cell = bar = wait = resolved = 0;
         place = voice;
     }
-    if (bent_ticks && !--bent_ticks) {
+    if (bent_ticks>elapsed) bent_ticks-=elapsed;
+    else if (bent_ticks) {
+        bent_ticks=0;
         APU_WRITE(NR13_REG, destination);
         APU_WRITE(NR14_REG, destination >> 8);
     }
-    if (wait) { --wait; return 0; }
+    if (wait>=elapsed) { wait-=elapsed; return 0; }
     uint8_t step = cell;
-    wait = step & 1 ? 7 : 6;
+    /* Both runs keep the same pulse. The earlier renderer stretched
+       30 updates into 40.4/42.2 fields. Keep the uneven subdivision,
+       cue the orchestration at bar lines and the exits to picture. */
+    uint8_t length=running ? (step&1 ? 11:9) : (step&1 ? 8:7);
+    uint8_t used=elapsed-wait;
+    wait=length-(used<=length?used:1);
     if (!step) phrase = bars[voice][bar];
     if (voice == TAPE_HOSPITAL_FADE || resolved) phrase = EMPTY;
     uint8_t n = line[phrase][step];
     if (n == OFF) APU_WRITE(NR12_REG, 0);
-    else if (n) lead(n, voice);
+    else if (n) {lead(n, voice);if(running)bent_ticks=3;}
 
     if (voice == TAPE_FALSE_LIGHT || voice == TAPE_FINAL_GATE) {
         if (!bar && !step) beat(voice == TAPE_FALSE_LIGHT ? Ab2 : G3, 0x33);
