@@ -470,9 +470,9 @@ static void finish(void){
 }
 static uint8_t overlaps(const Rock *r){
     uint16_t l=rock_x(r,run_phase);
-    /* The descending leading shoe begins three pixels ahead of the
-       foot anchor. Keep the outgoing right edge and its grace unchanged. */
-    return run_x+3>=l && run_x<l+r->width+2;
+    /* The leading shoe begins three pixels ahead of the foot anchor.
+       When Max faces left, the rear sole ends exactly at the anchor. */
+    return run_x+(mind_face?0:3)>=l && run_x<l+r->width+2;
 }
 static void try_landing(uint8_t i,int16_t old,int16_t *hit,uint8_t *found){
     const Rock *r=rock(i);
