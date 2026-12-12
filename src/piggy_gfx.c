@@ -228,16 +228,11 @@ static void vine_cell(uint8_t axis,uint8_t position,uint8_t active) {
     }
 }
 
-static uint8_t tip_y(void) {
-    if(pig_boss_action==FALL_TELL)return 12+((40-pig_boss_ticks)>>2);
-    return pig_drop_y;
-}
-
 static void vine_tiles(void) {
     uint8_t axis=255,first=0,end=0;
     if(!pig_outro && (pig_boss_action==FALL_TELL || pig_boss_action==CEILING_FALL)){
         axis=(pig_drop_x-20)/24;
-        end=(tip_y()-4)>>3;
+        end=(pig_drop_y-4)>>3;
     }else if(!pig_outro && pig_boss_action==WALL_PUNCH){
         axis=6;
         if(pig_boss_left){
@@ -471,7 +466,7 @@ static void ballroom_cast(void) {
     uint8_t action=pig_boss_action;
     uint8_t pose=VECNA_STAND,extended=0;
     if(action==FALL_TELL || action==CEILING_FALL){
-        motion(VINE_TIP,pig_drop_x,tip_y(),HAZARD_INK);
+        motion(VINE_TIP,pig_drop_x,pig_drop_y,HAZARD_INK);
     }else if(action==WALL_PUNCH && pig_vine_tip!=PUNCH_ROOT){
         motion(WHIP_TIP,(int16_t)pig_vine_tip+(pig_boss_left?4:-3),99,prop);
     }else if(action==SWEEP){
@@ -500,6 +495,8 @@ static void ballroom_cast(void) {
         if(vine_axis==6)motion((i&1)?WHIP_BEND:WHIP,8*i+4,99,VECNA_INK);
         else motion((i&1)?SHAFT_BEND:SHAFT,pig_drop_x,(i+1)*8,HAZARD_INK);
     }
+    if(action==BOSS_OPEN && !pig_phase_time)
+        art(STAR,x,feet-28-((pig_boss_ticks>>3)&1),PSYCHIC_INK,1);
     if(pig_phase_time && pig_guard_contact)
         art(AURA,x+(pig_pulse_left?7:-7),pig_pulse_y+4,PSYCHIC_INK,1);
     else if(pig_phase_time>5)

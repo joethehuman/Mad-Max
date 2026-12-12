@@ -13,21 +13,23 @@ static void bass(uint8_t n, uint8_t env) {
     NR21_REG=0x80;NR22_REG=env;NR23_REG=f;NR24_REG=0x80|(f>>8);
 }
 void pig_cue(uint8_t cue) BANKED {
+    /* Repeated waves must leave the opening, tell and impact audible. */
+    if(cue==CUE_SHOVE && sound_hold)return;
     sound_hold=9;
     switch(cue) {
-    case 0:lead(11,0x32);break;
-    case 1:grit(0x32,0x84);lead(7,0x63);break;
-    case 2:lead(9,0x32);break;
-    case 3:lead(13,0x83);break;
-    case 4:grit(0x22,0x84);lead(10,0x72);break;
-    case 5:grit(0x43,0x93);bass(4,0x72);break;
-    case 6:grit(0x64,0xa4);lead(2,0x83);break;
-    case 7:lead(3,0x54);break;
-    case 8:chime(6);grit(0x54,0x83);break;
-    case 9:chime(3);break;
-    case 11:grit(0x54,0x95);bass(3,0x83);break;
-    case 12:chime(7);lead(14,0x63);break;
-    case 13:grit(0x62,0xb3);bass(1,0x92);break;
+    case CUE_JUMP:lead(11,0x32);break;
+    case CUE_SHOVE:grit(0x32,0x84);lead(7,0x63);break;
+    case CUE_FOCUS:lead(12,0x73);break;
+    case CUE_CATCH:lead(13,0x83);break;
+    case CUE_THROW:grit(0x22,0x84);lead(10,0x72);break;
+    case CUE_HIT:grit(0x43,0x93);bass(4,0x72);break;
+    case CUE_DAMAGE:grit(0x64,0xa4);lead(2,0x83);break;
+    case CUE_TELL:lead(3,0x54);break;
+    case CUE_BREAK:chime(6);grit(0x54,0x83);break;
+    case CUE_DOOR:chime(3);break;
+    case CUE_DEFEAT:grit(0x54,0x95);bass(3,0x83);break;
+    case CUE_WAFFLE:chime(7);lead(14,0x63);break;
+    case CUE_VINE_PUNCH:grit(0x62,0xb3);bass(1,0x92);break;
     default:grit(0x17,0x83);lead(5,0x53);break;
     }
 }

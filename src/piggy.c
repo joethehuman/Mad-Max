@@ -7,10 +7,8 @@
 #include <string.h>
 
 enum { HEARTS=3, FULL_HEALTH=3*HEARTS, PULSE_TICKS=10, PULSE_SPEED=5 };
-enum { CUE_JUMP, CUE_SHOVE, CUE_FOCUS, CUE_CATCH, CUE_THROW, CUE_HIT,
-       CUE_DAMAGE, CUE_TELL, CUE_BREAK, CUE_DOOR, CUE_CLANG, CUE_DEFEAT, CUE_WAFFLE, CUE_VINE_PUNCH };
 enum { LUNGE_HIT=1, SWEEP_HIT, FALL_HIT, BAR_CLEAR, WAFFLE_HEAL, PUNCH_HIT, LANDING_HIT };
-enum { BOSS_LEFT_MARK=27, BOSS_RIGHT_MARK=132, BOSS_FEET=118, ARENA_RIGHT=149,
+enum { BOSS_LEFT_MARK=17, BOSS_RIGHT_MARK=143, BOSS_FEET=118, ARENA_RIGHT=149,
        LEAP_FRAMES=42, BOLT_TELL_FRAMES=42, FALL_TELL_FRAMES=40, PUNCH_TELL_FRAMES=46 };
 enum { BOLT_ATTACK, CEILING_ATTACK, PUNCH_ATTACK };
 enum { VINE_EXTEND, VINE_HOLD, VINE_RETRACT, VINE_HOLD_FRAMES=50 };
@@ -27,7 +25,7 @@ uint8_t pig_pulse_y, pig_pulse_left, pig_pulse_live, pig_boss_hp, pig_drop_x, pi
 uint16_t pig_waffle_x;
 uint8_t pig_waffle_y;
 static uint8_t rafter, drops_left, next_attack;
-static uint8_t punch_connected, vine_motion, leap_start;
+static uint8_t punch_connected, vine_motion, leap_start, attack_landed;
 static int8_t wall_push;
 PigEnemy pig_enemies[ENEMY_LIMIT];
 char pig_lines[2][21];
@@ -81,7 +79,7 @@ static void enter(uint8_t room) {
     pig_boss_phase=pig_phase_time=pig_guard_contact=0; pig_boss_action=BOSS_WAIT; pig_boss_ticks=32;
     pig_boss_x=BOSS_RIGHT_MARK;pig_boss_y=BOSS_FEET;pig_boss_left=1;
     pig_sweep_x=pig_boss_x;pig_crouch=0;rafter=255;drops_left=0;pig_boss_hp=9;
-    next_attack=BOLT_ATTACK;wall_push=0;punch_connected=0;
+    next_attack=BOLT_ATTACK;wall_push=0;punch_connected=attack_landed=0;
     leap_start=pig_vine_tip=pig_boss_x;vine_motion=VINE_EXTEND;
     if(room==HALL || room==BALLROOM)pig_beat=0;
     if(room==BALLROOM){
@@ -113,6 +111,7 @@ static void collect_waffle(void) {
 static void damage(uint8_t cause, uint8_t from_left) {
     if(pig_invincible || !pig_health)return;
     --pig_health;
+    if(pig_room==BALLROOM)attack_landed=1;
     pig_freeze=3; pig_invincible=60;
     knock=from_left?1:-1; damage_face=pig_left;
     cooldown=8; pig_cause=cause;
@@ -148,6 +147,19 @@ static void move(uint8_t j,uint8_t e) {
             int16_t stop=(a->x+(a->left?-22:22))*16;
             if(a->left && dir>0 && (int16_t)pig_x<=a->x-21 && fx>stop)fx=stop;
             if(!a->left && dir<0 && (int16_t)pig_x>=a->x+21 && fx<stop)fx=stop;
+        }
+    }
+    /* Keep the two silhouettes on opposite sides. If he lands on Eleven,
+       slide her out over several fields rather than trapping her behind
+       the casting hand. Moving away and ducking are always available. */
+    if(pig_room==BALLROOM && pig_boss_action!=BOSS_LEAP){
+        int16_t edge=(pig_boss_left?pig_boss_x-22:pig_boss_x+22)*16;
+        if(pig_boss_left && fx>edge){
+            int16_t slide=(pig_x-4)*16;
+            fx=slide>edge?slide:edge;
+        }else if(!pig_boss_left && fx<edge){
+            int16_t slide=(pig_x+4)*16;
+            fx=slide<edge?slide:edge;
         }
     }
     if(fx<10*16)fx=10*16;
@@ -388,9 +400,27 @@ static void pulse_tick(void) {
     }
 }
 
+static void prepare_leap(void) {
+    pig_boss_left=pig_boss_x>80;
+    leap_start=pig_boss_x;
+    pig_boss_action=LEAP_TELL;
+    pig_boss_ticks=course_assist==MODE_HARD?25:30;
+    pig_cue(CUE_TELL);
+}
+
 static void boss_opening(void) {
-    pig_boss_action=BOSS_OPEN;pig_boss_ticks=94;
+    /* Only a missed attack leaves him winded. A hit chains straight into
+       the next leap, so there is no kneeling pose that rejects a counter. */
+    pig_guard_contact=pig_phase_time=0;
+    if(attack_landed && course_assist!=MODE_EASY){prepare_leap();return;}
+    pig_boss_action=BOSS_OPEN;
+    pig_boss_ticks=course_assist==MODE_EASY?94:course_assist==MODE_MEDIUM?78:58;
     pig_cue(CUE_FOCUS);
+}
+
+static uint8_t tell_length(uint8_t normal){
+    if(course_assist==MODE_HARD)return normal-7;
+    return course_assist==MODE_EASY?normal+8:normal;
 }
 
 static void drop_tell(void) {
@@ -403,36 +433,39 @@ static void drop_tell(void) {
         else --lane;
     }
     rafter=lane;pig_drop_target=20+24*lane;
-    pig_drop_x=pig_drop_target;pig_drop_y=20;
-    pig_boss_action=FALL_TELL;pig_boss_ticks=FALL_TELL_FRAMES;pig_cue(CUE_TELL);
+    pig_drop_x=pig_drop_target;pig_drop_y=12;
+    pig_boss_action=FALL_TELL;pig_boss_ticks=tell_length(FALL_TELL_FRAMES);pig_cue(CUE_TELL);
 }
 
 static void begin_attack(void) {
+    attack_landed=0;
     pig_boss_left=pig_boss_x>80;
     switch(next_attack){
     case BOLT_ATTACK:
-        pig_boss_action=SWEEP_TELL;pig_boss_ticks=BOLT_TELL_FRAMES;
+        pig_boss_action=SWEEP_TELL;pig_boss_ticks=tell_length(BOLT_TELL_FRAMES);
         pig_cue(CUE_TELL);next_attack=CEILING_ATTACK;
         break;
     case CEILING_ATTACK:
-        drops_left=pig_boss_hp<=3?2:1;drop_tell();next_attack=PUNCH_ATTACK;
+        drops_left=(pig_boss_hp<=3 || (course_assist==MODE_HARD && pig_boss_hp<=6))?2:1;
+        drop_tell();next_attack=PUNCH_ATTACK;
         break;
     case PUNCH_ATTACK:
-        pig_boss_action=PUNCH_TELL;pig_boss_ticks=PUNCH_TELL_FRAMES;
+        pig_boss_action=PUNCH_TELL;pig_boss_ticks=tell_length(PUNCH_TELL_FRAMES);
         pig_cue(CUE_TELL);next_attack=BOLT_ATTACK;
         break;
     }
 }
 
 static void cross_floor(void) {
-    /* A leap from the punch anchor also covers the short distance back to
-       the normal takeoff mark. The first 17 ticks absorb that extra run. */
+    /* Land close enough to the corners that a stationary player cannot
+       camp behind him. Blend the short extra run from a punch into takeoff. */
     static const uint8_t rise[]={
         0,5,10,15,19,23,27,31,34,37,40,43,45,47,49,50,52,53,53,54,54,54
     };
     uint8_t elapsed=LEAP_FRAMES-pig_boss_ticks;
-    uint8_t advance=2*elapsed+(elapsed>>1);
-    if(leap_start==10 || leap_start==ARENA_RIGHT)advance+=elapsed<17?elapsed:17;
+    uint8_t advance=3*elapsed;
+    uint8_t extra=pig_boss_left?leap_start-BOSS_RIGHT_MARK:BOSS_LEFT_MARK-leap_start;
+    advance+=elapsed<extra?elapsed:extra;
     pig_boss_x=pig_boss_left?leap_start-advance:leap_start+advance;
     pig_boss_y=BOSS_FEET-rise[elapsed<=LEAP_FRAMES/2?elapsed:pig_boss_ticks];
     /* The first six ticks let a close counterattacker slip under the leap.
@@ -504,6 +537,7 @@ static void boss_tick(void) {
         if(pig_sweep_x < -8 || pig_sweep_x>168)boss_opening();
         break;
     case FALL_TELL:
+        if(pig_boss_ticks<32)pig_drop_y=20-(pig_boss_ticks>>2);
         if(!pig_boss_ticks){pig_boss_action=CEILING_FALL;pig_cue(CUE_THROW);}
         break;
     case CEILING_FALL:
@@ -527,11 +561,7 @@ static void boss_tick(void) {
         punch();break;
     case BOSS_OPEN:
     case BOSS_REEL:
-        if(!pig_boss_ticks){
-            pig_boss_left=pig_boss_x>80;
-            leap_start=pig_boss_x;
-            pig_boss_action=LEAP_TELL;pig_boss_ticks=30;pig_cue(CUE_TELL);
-        }
+        if(!pig_boss_ticks)prepare_leap();
         break;
     case LEAP_TELL:
         if(!pig_boss_ticks){pig_boss_action=BOSS_LEAP;pig_boss_ticks=LEAP_FRAMES;pig_cue(CUE_JUMP);}
