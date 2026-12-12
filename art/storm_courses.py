@@ -30,7 +30,7 @@ FIRST = [
 ('S',32,136,96),('S',32,200,104),('M',32,48,104),('C',24,56,96),('S',40,144,104),('S',24,176,104),('T',40,128,104)]
 FINAL = [
 # The familiar climb. A short hop onto a lower slab leaves time to push off.
-('S',24,176,104),('S',32,160,104),('S',40,192,88),('M',40,48,88),('S',40,160,96),('S',32,176,88),('C',24,48,104),
+('S',24,176,104),('S',32,160,104),('S',40,192,88),('M',40,48,88),('S',40,160,96),('S',32,168,88),('C',24,56,104),
 # See a rising rock from a long, safe terrace before the high shuttle.
 ('S',40,224,96),('V',40,48,96),('S',32,152,96),('S',40,192,88),('M',40,48,80),('S',40,200,96),('C',40,56,104),('S',32,224,104),
 # A short second step between fractures. A long view from the midpoint,
@@ -63,7 +63,10 @@ def geometry(final):
     for x,w,y,kind,_ in main+extra:
         if kind in ('M','V'):
             assert w==48 and y>=80 and main[-1][0]-x-w>=448
-        if kind=='V':assert final and 88<=y<=112
+        if kind=='V':
+            assert final and y==96
+            # Six contiguous map cells per row, including on a camera reversal.
+            assert x%8==0 and x%256+w<=256
     for i in ((8,15,23,33,19) if final else (6,14,21,29,17)):
         assert main[i][3]=='S' and main[i][1]>=128
     return main,extra
@@ -160,9 +163,14 @@ def surfaces():
         canvas=Image.new('L',(24,32))
         canvas.paste(half,(0,down))
         for y in range(0,32,8):
+            line=[]
             for x in range(0,24,8):
                 bits=pack_tile(canvas.crop((x,y,x+8,y+8)))
-                lifts.append(vertical.setdefault(bits,len(vertical)))
+                line.append(vertical.setdefault(bits,len(vertical)))
+            line+=line[::-1]
+            lifts.extend(line)
+            lifts.extend(4 | (8 if tile>=128 else 0) | (32 if j>=3 else 0)
+                         for j,tile in enumerate(line))
     assert shared<128<len(vertical)<=161
     tide=[round(-8*math.cos(i*math.pi/64)) for i in range(128)]
     assert max(abs(n-tide[i-1]) for i,n in enumerate(tide))==1

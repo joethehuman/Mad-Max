@@ -267,12 +267,15 @@ def moving_platforms():
     assert all(not (p&1) for _,_,_,kind,p in geometry(True)[0] if kind=='M')
     im = np.asarray(master("runner/Drifting shards")[0])
     half = (im[:,:24,0]//85)*(im[:,:24,3]>127)
-    for down, ids in enumerate(maps["lift_cells"].reshape(17,4,3)):
-        got = final[ids].transpose(0,2,1,3).reshape(32,24)
+    for down, rows in enumerate(maps["lift_cells"].reshape(17,4,12)):
+        ids, attrs = rows[:,:6], rows[:,6:]
+        assert np.all((attrs & ~np.uint8(32)) == 4 + (ids>=128)*8)
+        got = np.where((attrs & 32)[:,:,None,None], final[ids][:,:,:,::-1], final[ids])
+        got = got.transpose(0,2,1,3).reshape(32,48)
         want = np.zeros((32,48), dtype=np.uint8)
         want[down:down+16] = np.concatenate((half,half[:,::-1]),axis=1)
         assert np.all(want[down]) and not np.any(want[:down])
-        compare(f"lift/{down}",np.concatenate((got,got[:,::-1]),axis=1),want)
+        compare(f"lift/{down}",got,want)
 
 
 def storms():

@@ -270,23 +270,28 @@ static void lift_strip(const Rock *r){
     uint16_t start=r->x>>3;
     if(start+6<=left_col || start>left_col+20)return;
     int8_t shift=rise(r,run_phase);
-    if(first_row>last_row && run_elapsed && shift==rise(r,run_phase-1))return;
-    const uint8_t *cells=lift_cells+(uint8_t)(8+shift)*12u;
-    uint8_t top=(r->y>>3)-1;
-    uint16_t row=(uint16_t)top<<5;
-    for(uint8_t y=top;y<top+4;++y,row+=32){
-        for(uint8_t j=0;j<3;++j){
-            uint8_t tile=*cells++;
-            uint16_t l=row+((start+j)&31),h=row+((start+5-j)&31);
-            uint8_t ink=4|((tile>>4)&8);
-            tiles[l]=tiles[h]=tile;attrs[l]=ink;attrs[h]=ink|0x20;
-            if(!tile && y<CLOUD_ROWS && (int16_t)start<=edge_col){
-                enqueue(start+j,y,VOID_TILE,3);enqueue(start+5-j,y,VOID_TILE,3);
-            }
+    /* Only a new column or a moving cloud can repaint this rectangle.
+       A neighbouring shuttle alone need not refresh a stationary lift. */
+    if(first_row && run_elapsed && shift==rise(r,run_phase-1))return;
+    const uint8_t *cells=lift_cells+(uint8_t)(8+shift)*48u;
+    /* The generator keeps all six cells on one map row. Copy the
+       precomputed bank and flip bits with each half of the rock. */
+    uint16_t pos=11*32+(start&31);
+    for(uint8_t y=0;y<4;++y,pos+=32,cells+=12){
+        memcpy(tiles+pos,cells,6);
+        memcpy(attrs+pos,cells+6,6);
+    }
+    /* Only restore the wisps that actually reach the platform. */
+    int8_t head=edge_col-start;
+    if(head>=0)for(uint8_t y=11;y<CLOUD_ROWS;++y){
+        if(head>=(int8_t)row_inset[y]){
+            uint8_t last=head-row_inset[y];
+            for(uint8_t j=0;j<6 && j<=last;++j)
+                if(!tiles[y*32u+(start&31)+j])enqueue(start+j,y,VOID_TILE,3);
         }
     }
-    if(top<first_row)first_row=top;
-    if(top+3>last_row)last_row=top+3;
+    if(first_row>11)first_row=11;
+    if(last_row<14)last_row=14;
 }
 static void animated(uint8_t i){
     const Rock *r=rock(i);
