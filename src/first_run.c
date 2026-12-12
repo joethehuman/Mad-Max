@@ -224,7 +224,6 @@ static void column(uint16_t col){
     }
     first_row=0;last_row=17;
 }
-static uint8_t visible(uint16_t col){return col>=left_col && col<=left_col+21;}
 static void moving_strip(const Rock *r){
     uint16_t x=r->x+drift(r,run_phase);
     uint16_t start=x>>3;
@@ -268,7 +267,9 @@ static void animated(uint8_t i){
     if(t!=15 && t!=30 && (t<BREAK || t>=SPENT))return;
     for(uint8_t j=0;j<(r->width>>3);++j){
         uint16_t col=(r->x>>3)+j;
-        if(!visible(col))continue;
+        /* A reversal can reveal the spare left column without calling
+           column() again. Age fragments in the entire resident strip. */
+        if((uint16_t)(col-resident)>=SKY_WIDTH)continue;
         uint8_t base=r->y>>3;
         uint8_t old=base+fall_rows(t-1,j),row=base+fall_rows(t,j);
         if(t>=BREAK && row==old)continue;
