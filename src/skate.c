@@ -169,8 +169,11 @@ void ride(uint8_t j,uint8_t hit) BANKED {
             crash(HIT_RUBBLE);return;
         }
         /* The board needs ground under its trucks on landing. A clipped far
-           rim is survivable only after the front truck has found pavement. */
-        if(m->kind==GAP && world_x+3>=m->x && world_x<far+3 && z<3 && !granted){
+           rim is survivable only after the front truck has found pavement.
+           Accept the first two pixels of a rising ollie while the board
+           centre is still above the near plank. */
+        if(m->kind==GAP && world_x+3>=m->x && world_x<far+3 && z<3 && !granted
+           && !(air && lift>0 && world_x<m->x)){
             if(air && lift<0 && world_x+3>=far){
                 granted=1;clean_boost=0;speed=(speed*3u)>>2;rough_time=18;grit(0x47,0x63);
             }else{crash(world_x<m->x+4?HIT_LIP:SHORT_LANDING);return;}
