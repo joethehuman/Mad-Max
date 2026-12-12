@@ -402,8 +402,9 @@ static void render(void){
 static uint8_t coyote;
 static void restart(uint8_t coda){
     tape_dim_display();
-    DISPLAY_OFF;
-    blanks();flags();SPRITES_8x8;
+    /* Rebuild into a dark screen with the LCD still on. This avoids
+       a white flash during the title handoff and every retry. */
+    SPRITES_8x8;
     mind_face=mind_map_count=0;
     front=coda?course->count-1:checkpoint;
     run_step=front;sector=0;
@@ -420,17 +421,19 @@ static void restart(uint8_t coda){
     attrs=tiles+MAP_CELLS;mixed=attrs+MAP_CELLS;
     first_row=18;last_row=edge_ready=0;
     body_frame=NONE;
-    storm_roll();storm_commit();
-    font_load();set_sprite_palette(0,8,pal);set_bkg_palette(0,8,storm_inks+(finale?32:0));
+    storm_roll();mind_still_frame();
+    font_load();set_sprite_palette(0,8,pal);
     resident=left_col?left_col-1:0;
     for(uint8_t i=0;i<SKY_WIDTH;i++)column(resident+i);
     int16_t head=edge_col;edge_col=-1;drift_cloud(head);
-    storm_roll();storm_commit();
-    SCX_REG=view_x;run_state=coda?CLEAR:CHASING;
+    storm_roll();mind_still_frame();
+    run_state=coda?CLEAR:SNOW_BALL;
     if(coda)field_prompt(finale?FIELD_LUCAS:FIELD_MAX,finale?"MAX?":"THE LIGHT IS HERE.","");else {HIDE_WIN;}
-    SHOW_BKG;DISPLAY_ON;
-    render();SHOW_SPRITES;
-    if(!coda)action_start();
+    SHOW_BKG;
+    render();
+    set_bkg_palette(0,8,storm_inks+(finale?32:0));
+    SHOW_SPRITES;
+    if(!coda){run_state=CHASING;action_start();}
 }
 /* The noise voice is shared. Reserve the six fields of the first
    warning even when a landing or a takeoff occurs on the same beat. */

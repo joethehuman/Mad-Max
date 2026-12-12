@@ -1,5 +1,6 @@
 #pragma bank 149
 #include "skate.h"
+#include "tape.h"
 #include "campaign.h"
 #include "course.h"
 #include "motion_video.h"
@@ -46,7 +47,9 @@ static uint16_t checkpoint_x(uint8_t cleared){
 static uint8_t ride_tutorial;
 static uint16_t ride_tutorial_start;
 void begin_ride(uint8_t show_tutorial) BANKED {
-    DISPLAY_OFF;blanks();flags();SPRITES_8x8;
+    /* Keep the LCD scanning black while the hidden cache is refilled.
+       The first camera commit reveals the road and rider together. */
+    tape_dim_display();SPRITES_8x8;
     if(!course_assist) ride_anchor=0;
     mark=ride_anchor;
     world_x=pending_tracks[active_slot]==1 ? FINISH : checkpoint_x(mark);
@@ -63,8 +66,9 @@ void begin_ride(uint8_t show_tutorial) BANKED {
     font_load();VBK_REG=1;fill_bkg_rect(0,17,32,1,8);VBK_REG=0;fill_bkg_rect(0,17,32,1,208);
     ride_tutorial=show_tutorial && world_x<72;
     if(ride_tutorial)road_caption(0);
-    SHOW_BKG;SHOW_SPRITES;
-    SCX_REG=(uint8_t)camera;chapter_state=RIDE;DISPLAY_ON;draw_max(COAST,world_x-camera,pavement(),(uint8_t)camera);
+    SHOW_BKG;
+    draw_max(COAST,world_x-camera,pavement(),(uint8_t)camera);
+    SHOW_SPRITES;chapter_state=RIDE;
     if(pending_tracks[active_slot]==1){chapter_state=TRANCE;timer=0;silence();road_caption(15);}
     else chime(8);
     ride_tutorial_start=sys_time;
