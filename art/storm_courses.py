@@ -17,35 +17,53 @@ SRC = ROOT / 'src'
 # Each landing is (surface, gap from preceding platform, width, height measured
 # from top of LCD). Gaps, including moving rock travel, are in world pixels.
 FIRST = [
-('S',16,160,104),('S',24,168,104),('S',24,184,96),('S',48,160,96),('M',32,32,96),('S',40,224,104),
-('C',24,48,104),('S',24,240,104),('C',32,48,96),('C',24,40,96),('S',32,240,104),('M',32,32,104),('S',40,240,104),
-('S',24,200,96),('S',32,192,88),('C',32,48,88),('S',32,224,96),('M',32,32,96),('M',32,32,96),('S',32,240,104),
-('S',32,208,96),('C',24,48,96),('M',24,32,96),('S',32,240,104),('S',24,208,104),('C',24,40,104),('M',24,32,96),('S',32,232,104),
-('S',32,200,96),('S',24,216,104),('M',32,32,104),('C',24,48,96),('S',32,192,104),('S',40,184,104),('T',40,128,104)]
+# Learn the length of a jump. A lower shelf catches a short fourth attempt.
+('S',16,152,104),('S',24,136,104),('S',24,184,96),('S',40,168,96),('M',32,48,96),('S',32,200,104),
+# One fracture, a pair, then a moving landing between broad terraces.
+('C',24,56,104),('S',24,152,104),('C',32,56,96),('C',32,48,96),('S',40,216,104),('M',32,48,104),('S',32,144,104),
+# A rising staircase with a second chance below. A long look at the two shuttles.
+('S',32,160,96),('S',24,192,88),('C',32,48,88),('S',24,192,96),('M',32,48,96),('M',32,48,96),('S',32,216,104),
+# Repeat the fracture-to-shuttle transition once, with a small climb.
+('S',40,152,96),('C',24,56,96),('M',32,48,96),('S',32,184,104),('S',24,152,104),('C',32,48,104),('M',32,48,96),('S',24,192,104),
+# Reverse the order. Leave the last two leaps free of surprises.
+('S',40,136,96),('S',32,200,104),('M',32,48,104),('C',24,56,96),('S',40,144,104),('S',24,176,104),('T',40,128,104)]
 FINAL = [
-('S',24,200,104),('S',32,216,104),('S',40,192,88),('M',32,32,88),('S',40,184,96),('S',32,192,88),('C',32,48,88),
-('S',32,240,88),('M',40,32,80),('S',32,240,96),('S',32,224,88),('M',40,32,80),('S',40,240,96),('C',24,40,104),('S',40,248,104),
-('C',32,40,104),('C',32,40,96),('S',32,240,96),('S',40,224,104),('S',40,240,96),('C',32,48,104),('C',24,48,104),('S',40,216,88),('S',40,240,96),
-('S',32,224,88),('M',40,32,96),('C',32,40,96),('S',40,224,96),('S',32,48,80),('C',32,48,88),('S',32,240,96),('M',40,32,96),('S',40,232,88),
-('M',32,32,88),('S',40,232,96),('C',32,48,104),('C',32,40,104),('S',40,224,96),('S',48,232,104),('T',40,160,104)]
+# A quicker reprise of the opening, with a climb to the first shuttle.
+('S',24,176,104),('S',32,160,104),('S',40,192,88),('M',40,48,88),('S',40,160,96),('S',32,176,88),('C',32,56,88),
+# Two high crossings. Both have a lower way through.
+('S',40,208,88),('M',40,48,80),('S',32,152,96),('S',40,192,88),('M',40,48,80),('S',40,200,96),('C',40,56,104),('S',32,224,104),
+# Short runs between pairs of fractures. The second ends in a climb.
+('C',32,56,104),('C',40,48,96),('S',40,160,96),('S',48,136,104),('S',40,224,96),('C',40,56,104),('C',32,56,104),('S',40,192,88),
+# A descending shuttle and fracture, then the high or low crossing.
+('S',32,152,96),('S',40,216,88),('M',48,48,96),('C',40,56,96),('S',32,200,96),('S',40,48,80),('C',40,48,88),('S',40,192,96),
+# Two moving launches, a last fracture pair and the long view of the opening.
+('M',40,48,96),('S',40,152,88),('M',40,48,88),('S',32,200,96),('C',40,56,104),('C',32,56,104),('S',40,184,96),('S',48,192,104),('T',40,160,104)]
 
 def geometry(final):
     defs = FINAL if final else FIRST
     main = [(0,192,104,'S',0)]
     for i,(kind,gap,width,y) in enumerate(defs,1):
         x = main[-1][0]+main[-1][1]+gap
-        main.append((x,width,y,kind,[0,38,72,113,20,87,51][i%7]))
+        phase=[0,38,72,113,20,87,51][i%7]
+        if not final and i==19:phase=27  # The second follows the first one jump later.
+        main.append((x,width,y,kind,phase))
     extra=[]
     if final:
         for i in (9,12):
             launch=main[i-1][0]+main[i-1][1]
-            extra += [(launch,48,112,'S',0),(launch+72,48,120,'S',0)]
+            extra += [(launch,64,112,'S',0),(launch+88,64,120,'S',0)]
         launch=main[28][0]+main[28][1]
-        extra += [(launch+16,32,120,'M',46),(launch+72,56,128,'S',0),(launch+152,56,112,'S',0)]
+        extra += [(launch+16,48,120,'M',46),(launch+96,64,128,'S',0),(launch+192,56,112,'S',0)]
     else:
         for i in (4,16):
             launch=main[i-1][0]+main[i-1][1]
-            extra += [(launch-8,96 if i==16 else 64,120,'S',0)]
+            extra += [(launch-8,104 if i==16 else 72,120,'S',0)]
+    # Overspill from the surface atlas shares the opening's hardware
+    # slots. Even after prefetch and the entire storm lead there must be
+    # no moving platform close enough to see the swap.
+    for x,w,y,kind,_ in main+extra:
+        if kind=='M':
+            assert w==48 and y>=80 and main[-1][0]-x-w>=448
     return main,extra
 
 def course_headers():
@@ -110,17 +128,23 @@ def surfaces():
         starts.append(offsets)
     motion=[];reverse=[]
     for original in master('Drifting shards'):
-        mover=indexed(original)
+        # Assemble the landing from the original four native columns,
+        # reusing the two central columns. Shift after assembly so both
+        # teeth move together at every sub-tile offset, including mirrors.
+        shard=indexed(original)
+        assert shard.size==(32,16)
         for shift in range(8):
-            im=Image.new('L',(40,16));im.paste(mover,(shift,0))
-            motion.extend(add(im,x,y) for y in (0,8) for x in range(0,40,8))
+            im=Image.new('L',(56,16))
+            for j,col in enumerate((0,1,2,1,2,3)):
+                im.paste(shard.crop((col*8,0,col*8+8,16)),(j*8+shift,0))
+            motion.extend(add(im,x,y) for y in (0,8) for x in range(0,56,8))
         for shift in range(8):
-            first=len(motion)-80+((8-shift)&7)*10
-            for row in (0,5):
-                line=motion[first+row:first+row+5]
-                reverse.extend(line[::-1] if shift else line[3::-1]+[0])
+            first=len(motion)-112+((8-shift)&7)*14
+            for row in (0,7):
+                line=motion[first+row:first+row+7]
+                reverse.extend(line[::-1] if shift else line[5::-1]+[0])
     motion+=reverse
-    assert len(cells)<=128, len(cells)
+    assert 128<len(cells)<=161,len(cells)
     # Store the first obstructing shelf row for every fragment so a
     # simultaneous jump and break never needs a per-tile shelf search.
     limits=[]
@@ -129,7 +153,7 @@ def surfaces():
         offsets=[]
         for i,(x,w,y,kind,_) in enumerate(main):
             if kind!='C':continue
-            assert w<=48
+            assert w<=56
             starts[int(final)][i]=len(limits)
             for pos in range(x,x+w,8):
                 levels=[sy//8 for sx,sw,sy,sk,_ in shelves if sk=='S' and sy>y and sx<=pos<sx+sw]

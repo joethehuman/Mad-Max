@@ -85,9 +85,9 @@ static uint8_t warning_clock,warning_hold;
 static int16_t cloud_position(void){
     uint8_t gap=run_gap>>4,head=run_x-view_x;
     uint8_t nose=16;
-    if(gap<=WARN_AT){
-        nose=gap>CLOSE_AT ? 20+((WARN_AT-gap)>>2)
-                          : 28+((uint16_t)(CLOSE_AT-gap)*(head+16))/CLOSE_AT;
+    if(run_gap<=WARN_AT*16u){
+        nose=gap>CLOSE_AT ? 24+((WARN_AT-gap)>>2)
+                          : 32+((uint16_t)(CLOSE_AT-gap)*(head+12))/CLOSE_AT;
     }
     return (view_x+nose)>>3;
 }
@@ -158,7 +158,7 @@ static uint8_t fracture_flip(const Rock *r,uint8_t column){
 }
 static uint8_t fall_rows(uint8_t clock,uint8_t column){
     if(clock<BREAK)return 0;
-    static const uint8_t delay[]={0,3,1,4,2,0};
+    static const uint8_t delay[]={0,3,1,4,2,0,3};
     uint8_t elapsed=clock-BREAK+delay[column];
     if(elapsed<4)return 0;
     if(elapsed<9)return 1;
@@ -228,29 +228,30 @@ static uint8_t visible(uint16_t col){return col>=left_col && col<=left_col+21;}
 static void moving_strip(const Rock *r){
     uint16_t x=r->x+drift(r,run_phase);
     uint16_t start=x>>3;
-    if(start+5<left_col || start>left_col+21)return;
+    if(start+7<left_col || start>left_col+21)return;
     uint16_t was=(r->x+drift(r,run_phase-1))>>3;
     uint8_t y=r->y>>3;
     uint8_t mirror=r->phase&2;
-    const uint8_t *cells=moving_cells+((r->phase&3)*8+(x&7))*10u;
+    const uint8_t *cells=moving_cells+((r->phase&3)*8+(x&7))*14u;
     uint8_t ink=mirror?0x24:4;
     if(was!=start){
-        uint16_t stale=was<start?was:was+4;
+        uint16_t stale=was<start?was:was+6;
         enqueue(stale,y,VOID_TILE,3);enqueue(stale,y+1,VOID_TILE,3);
     }
-    /* The clipped strip is at most five columns wide. Even at either
+    /* The clipped strip is at most seven columns wide. Even at either
        extreme its cells cannot wrap back onto the visible 21 columns. */
     uint16_t row=(uint16_t)y<<5;
     uint8_t pos=start&31;
-    for(uint8_t j=0;j<5;++j){
+    for(uint8_t j=0;j<7;++j){
         uint16_t where=row+((pos+j)&31);
-        tiles[where]=cells[j];tiles[where+32]=cells[5+j];
-        attrs[where]=attrs[where+32]=ink;
+        tiles[where]=cells[j];tiles[where+32]=cells[7+j];
+        attrs[where]=ink|((cells[j]>>4)&8);
+        attrs[where+32]=ink|((cells[7+j]>>4)&8);
     }
     if(y<CLOUD_ROWS && (int16_t)start<=edge_col){
-        for(uint8_t j=0;j<5;++j){
+        for(uint8_t j=0;j<7;++j){
             if(cells[j]==VOID_TILE)enqueue(start+j,y,VOID_TILE,3);
-            if(cells[5+j]==VOID_TILE)enqueue(start+j,y+1,VOID_TILE,3);
+            if(cells[7+j]==VOID_TILE)enqueue(start+j,y+1,VOID_TILE,3);
         }
     }
     if(y<first_row)first_row=y;
@@ -259,7 +260,7 @@ static void moving_strip(const Rock *r){
 static void animated(uint8_t i){
     const Rock *r=rock(i);
     if(r->kind==MOVER){
-        if(r->x+64>=view_x && r->x<=view_x+192)moving_strip(r);
+        if(r->x+72>=view_x && r->x<=view_x+192)moving_strip(r);
         return;
     }
     if(r->kind!=CRUMBLE || !crack_time[i])return;
@@ -481,6 +482,7 @@ static void motion(uint8_t keys,uint8_t newly){
     for(uint8_t i=lo;i<hi;++i)if(crack_time[i] && crack_time[i]<SPENT)++crack_time[i];
     if(run_support!=NONE){
         const Rock *r=rock(run_support);
+        if(r->kind==CRUMBLE && crack_time[run_support]==30)run_noise(0x48,0x74);
         if(r->kind==MOVER)run_x+=drift(r,run_phase)-drift(r,run_phase-1);
         if(gone(run_support)){run_support=NONE;coyote=4;air=0;}
     }
