@@ -227,16 +227,20 @@ static void column(uint16_t col){
 static void moving_strip(const Rock *r){
     uint16_t x=r->x+drift(r,run_phase);
     uint16_t start=x>>3;
-    if(start+7<left_col || start>left_col+21)return;
     uint16_t was=(r->x+drift(r,run_phase-1))>>3;
     uint8_t y=r->y>>3;
+    /* A drifting rock can move wholly out of the cached region.
+       Clear the old fringe before deciding whether to paint the new one. */
+    if(was!=start){
+        uint16_t stale=was<start?was:was+6;
+        if((uint16_t)(stale-resident)<SKY_WIDTH){
+            enqueue(stale,y,VOID_TILE,3);enqueue(stale,y+1,VOID_TILE,3);
+        }
+    }
+    if(start+7<left_col || start>left_col+21)return;
     uint8_t mirror=r->phase&2;
     const uint8_t *cells=moving_cells+((r->phase&3)*8+(x&7))*14u;
     uint8_t ink=mirror?0x24:4;
-    if(was!=start){
-        uint16_t stale=was<start?was:was+6;
-        enqueue(stale,y,VOID_TILE,3);enqueue(stale,y+1,VOID_TILE,3);
-    }
     /* The clipped strip is at most seven columns wide. Even at either
        extreme its cells cannot wrap back onto the visible 21 columns. */
     uint16_t row=(uint16_t)y<<5;
