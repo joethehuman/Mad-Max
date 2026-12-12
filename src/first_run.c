@@ -470,7 +470,9 @@ static void finish(void){
 }
 static uint8_t overlaps(const Rock *r){
     uint16_t l=rock_x(r,run_phase);
-    return run_x+2>=l && run_x<l+r->width+2;
+    /* The descending leading shoe begins three pixels ahead of the
+       foot anchor. Keep the outgoing right edge and its grace unchanged. */
+    return run_x+3>=l && run_x<l+r->width+2;
 }
 static void try_landing(uint8_t i,int16_t old,int16_t *hit,uint8_t *found){
     const Rock *r=rock(i);
