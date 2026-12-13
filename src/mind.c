@@ -8,6 +8,9 @@
 uint8_t mind_room,mind_face,mind_y,mind_step;
 uint16_t mind_flags,mind_x,mind_mask;
 uint16_t maze_room_colors[28];
+/* Session-only. Opposite faces of one door share a hinge. The journal
+   continues to store exactly the room, landing and story flags it did before. */
+uint8_t maze_ajar[MAZE_HINGES];
 static uint8_t last_keys,walk_phase,room_view,prompt_id;
 enum { OUT_OF_TRANCE=1, REMEMBER_DANCE=2, THOUGHT_GRAVE=1, THOUGHT_DANCE };
 
@@ -111,6 +114,7 @@ static uint8_t use_exit(uint8_t index,uint8_t edge){
         grit(0x54,0x53);
         return 1;
     }
+    if(d->hinge)maze_ajar[d->hinge]=1;
     uint8_t same_hall=0;
     if(d->kind==MZ_DROP){
         uint8_t landing=mind_room==MAZE_RAFTERS?rooms[d->destination].floor:mind_y+9;
@@ -149,6 +153,7 @@ void mind_play(uint8_t resume) BANKED {
     uint8_t room=resume?s->room:MAZE_GRAVE,x=resume?(uint8_t)s->x:24;
     if(room>=MAZE_ROOM_COUNT || room==CONTACT){room=MAZE_GRAVE;x=24;}
     if(resume)mind_flags=s->flags&(OUT_OF_TRANCE|REMEMBER_DANCE);
+    for(uint8_t i=0;i<MAZE_HINGES;++i)maze_ajar[i]=0;
     enter(room,x,1);
     for(;;){
         uint8_t k=joypad(),e=k&~last_keys;last_keys=k;

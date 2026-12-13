@@ -54,7 +54,9 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
         take(18,0);take(224,1)
         take(65,9);take(225,12);walk(24);capture('library-stairwell')
         take(24,4,'down');take(61,11);walk(112);capture('parlor-window')
-        take(218,2,'down');take(16,1)
+        take(218,3,'down');assert run.word('mind_x')==193
+        capture('parlor-return')
+        take(16,2);take(16,1)
     take(141,2);take(219,3);walk(136);capture('kitchen-stairs')
     take(224,4);capture('creel-west-balcony')
     for x,label in ((22,'BACK STAIRS'),(23,'NURSERY'),(47,'NURSERY'),(48,'PARLOR'),(61,'PARLOR'),
@@ -69,7 +71,8 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
         run.step(80,'right');assert run.word('mind_x')==62
     take(36,5);take(21,6)
     if detours:
-        take(133,13);take(202,5,'down');take(21,6)
+        take(133,13);take(202,6,'down');assert run.word('mind_x')==58
+        walk(98);capture('chute-return')
     take(225,7);capture('creel-rafters')
     if detours:
         hint_at(48,'WEST OPENING');take(63,4,'down')

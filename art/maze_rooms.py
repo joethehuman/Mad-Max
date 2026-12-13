@@ -77,29 +77,120 @@ def wayfinding(cells, room):
                       '02000200'
                       '00000000')
 
+# The same physical door can be seen from either side. In particular, taking
+# the stairwell down from the library never opens the nursery door at x=36.
+HINGES = {}
+def hinge(room, door):
+    return HINGES.get(tuple(sorted((room, door.destination))), 0)
+
+for i,room in enumerate(m.rooms):
+    if room:
+        for d in room.doors:
+            if d.style == 'door':
+                HINGES.setdefault(tuple(sorted((i,d.destination))), len(HINGES)+1)
+
+
+def ajar(im, room, door, pal):
+    """Swing the leaf inward. Keep the outside jamb, lintel and sill unchanged."""
+    if room == m.GRAVE or door.style != "door":
+        return
+    x,foot = door.x,m.rooms[room].feet(door.x)
+    school = room >= m.LOBBY
+    if room in (m.FOYER,m.WEST,m.EAST,m.RAFTERS):
+        # The four elevations share a single painting. Each leaf is fitted to
+        # its actual jamb, not the (sometimes offset) interactive position.
+        left,right,top = {
+            (m.FOYER,18):(8,29,80), (m.FOYER,141):(131,152,80),
+            (m.WEST,12):(6,19,53), (m.WEST,36):(29,44,50),
+            (m.WEST,61):(54,67,53), (m.RAFTERS,17):(11,25,22),
+            (m.EAST,142):(135,150,50),
+        }[room,x]
+        bottom=foot-1
+    else:
+        left,right,top,bottom=x-12,x+13,foot-43,foot-(4 if school else 1)
+    if room == m.YARD:  # raised threshold under the music-wing star
+        top-=12
+        bottom-=12
+    if school:
+        right-=1
+    elif top%8==7:
+        top+=1
+    narrow=right-left<18
+    gap=5 if narrow else 8
+    shadow,panel,trim,knob=[tuple(c)+(255,) for c in pal[3 if school else 1]]
+    if school: panel,trim=trim,panel
+    # The far edge recedes. A thin strip of metal/wood picks up the jamb
+    # light, then a deep recess. A compressed inset follows the moving face.
+    edge=right-gap
+    high=top+2
+    low=bottom-3
+    middle=(top+bottom)//2
+    for y in range(top,bottom):
+        if room==m.YARD and y<56:continue
+        for u in range(left,right):
+            inset=(u-left)*3//(edge-left)
+            color=shadow
+            if school and u<left+6:
+                continue  # retain the hinge and the wired-glass reflection
+            if u<edge and top+inset<=y<bottom-inset:
+                color=panel
+                if u==edge-1:
+                    color=trim
+                if school:
+                    if u<=edge-3 and high+1<=y<=top+16:
+                        color=knob if u==edge-3 or y in (high+1,top+16) else trim
+                        if y in range(top+6,top+12) and u==left+13-(y-top)//2:color=panel
+                else:
+                    for a,b in ((high+1,middle-2),(middle+1,low-1)):
+                        if left+1<=u<=edge-3 and a<=y<=b:
+                            if u in (left+1,edge-3) or y in (a,b):color=trim
+                            if not narrow and u==(left+edge)//2-1:color=trim
+                if u in (edge-3,edge-2) and y in (middle+2,middle+3):color=knob
+            im.putpixel((u,y),color)
+    return left//8,max(7 if room==m.YARD else 0,top//8),(right+7)//8,(bottom+7)//8
+
+
 def pack_room(im,r):
     from gameplay_inks import exact_cells, swatches
     width=m.rooms[r].width
     pal=np.array(swatches(f'maze-{r}'),dtype=np.int32)
     cells=exact_cells(im.crop((0,0,width,128)),pal,m.rooms[r].title)
     wayfinding(cells, r)
-    lut={};ids=[];attrs=[]
-    for tile,ink in cells:
-        n=lut.setdefault(bytes(tile),len(lut))
-        ids.append((128+n)&255 if n<256 else n-256)
-        attrs.append(int(ink)|(8 if n>=256 else 0))
+    lut={}
+    def encode(block):
+        ids=[];attrs=[]
+        for tile,ink in block:
+            n=lut.setdefault(bytes(tile),len(lut))
+            ids.append((128+n)&255 if n<256 else n-256)
+            attrs.append(int(ink)|(8 if n>=256 else 0))
+        return ids,attrs
+    ids,attrs=encode(cells)
+    overlays=[];occupied=set()
+    levels=(r,m.WEST,m.EAST,m.RAFTERS) if r==m.FOYER else (r,)
+    for room in levels:
+        for door in m.rooms[room].doors:
+            draft=im.copy()
+            bounds=ajar(draft,room,door,pal)
+            if not bounds:continue
+            x,y,x1,y1=bounds
+            patch=exact_cells(draft.crop((8*x,8*y,8*x1,8*y1)),pal,f'{room} door {door.x}')
+            slots={(i,j) for j in range(y,y1) for i in range(x,x1)}
+            assert not occupied & slots,(room,door.x)
+            occupied.update(slots)
+            tiles,inks=encode(patch)
+            overlays.append((hinge(room,door),x,y,x1-x,y1-y,tiles+inks))
     if len(lut)>464:raise ValueError((m.rooms[r].title,len(lut),'patterns; maximum 464'))
     pal=pal//8
     words=(pal[:,:,0]+(pal[:,:,1]<<5)+(pal[:,:,2]<<10)).ravel().tolist()
-    return b''.join(lut),ids,attrs,words
+    return b''.join(lut),ids,attrs,words,overlays
 def make_layout(assign):
     ds=[];rs=[]
     for index,room in enumerate(m.rooms):
         if room is None:rs.append('{0}');continue
         first=len(ds)
         for door in room.doors:
-            ds.append('{%d,%d,%d,%d,%d,MZ_%s,"%s"}' %
-                      (door.x,door.left,door.right,door.destination,door.arrival,door.style.upper(),door.label))
+            ds.append('{%d,%d,%d,%d,%d,MZ_%s,%d,"%s"}' %
+                      (door.x,door.left,door.right,door.destination,door.arrival,door.style.upper(),hinge(index,door),door.label))
         g,p=assign[m.FOYER if index in (m.WEST,m.EAST,m.RAFTERS) else index]
         rs.append('{"%s",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d}'%(room.title,room.width,room.left,room.right,room.floor,room.stair_start,room.rise,first,len(room.doors),g,p))
     return 'static const MazeDoor doors[]={\n'+',\n'.join(ds)+'\n};\nstatic const MazeRoom rooms[]={\n'+',\n'.join(rs)+'\n};\n'
@@ -128,19 +219,27 @@ def main(author=False):
     if len(cels)!=len(ROOM_IDS):raise ValueError('Room master is incomplete')
     entries={r:pack_room(cell[0],r) for r,cell in zip(ROOM_IDS,cels)}
     groups=[[] for _ in BANKS];used=[0]*len(BANKS);assign={}
-    size=lambda r:len(entries[r][0])+2*len(entries[r][1])+128
+    def size(r):
+        pix,ids,attrs,_,patches=entries[r]
+        return len(pix)+2*len(ids)+128+sum(7+len(p[-1]) for p in patches)
     for r in sorted(ROOM_IDS,key=size,reverse=True):
         g=used.index(min(used));assign[r]=(g,len(groups[g]));groups[g].append(r);used[g]+=size(r)
     GEN.mkdir(exist_ok=True,parents=True)
     if max(used)>15600:raise ValueError(('map banks full',used))
-    header=''
+    header=f'enum {{ MAZE_HINGES={len(HINGES)+1} }};\n'
     for g,group in enumerate(groups):
         source=f'#pragma bank {BANKS[g]}\n#include "mind_plates.h"\n';rows=[]
         for r in group:
-            pats,ids,attrs,pal=entries[r]
+            pats,ids,attrs,pal,patches=entries[r]
+            doors=[]
+            for h,x,y,w,t,data in patches:
+                name=f'leaf{r}_{h}'
+                source+='static const uint8_t '+name+'[]={'+','.join(map(str,data))+'};\n'
+                doors.append(f'{{{h},{x},{y},{w},{t},{name}}}')
+            if doors:source+=f'static const Ajar patches{r}[]={{'+','.join(doors)+'};\n'
             for name,typ,data in [('pix','uint8_t',pats),('ids','uint8_t',ids),('attr','uint8_t',attrs),('pal','uint16_t',pal)]:
                 source+='static const %s %s%d[]={%s};\n'%(typ,name,r,','.join(map(str,data)))
-            rows.append('{pix%d,ids%d,attr%d,pal%d,%d,%d}'%(r,r,r,r,len(pats)//16,m.rooms[r].width//8))
+            rows.append('{pix%d,ids%d,attr%d,pal%d,%d,%d,%d,%s}'%(r,r,r,r,len(pats)//16,m.rooms[r].width//8,len(doors),f"patches{r}" if doors else "0"))
         source+='static const MazePlate plates[]={'+','.join(rows)+'};\n'
         fn=f'void maze_plate_{g}(uint8_t index) BANKED'
         source+=fn+' {load_maze_plate(plates+index);}\n';header+=fn+';\n'

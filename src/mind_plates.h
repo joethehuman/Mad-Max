@@ -4,11 +4,17 @@
 #include <string.h>
 extern uint16_t maze_room_colors[28];
 /* These routines execute in the plate's own ROM bank, under the dark transition palette. */
+extern uint8_t maze_ajar[];
+typedef struct {
+    uint8_t hinge,x,y,w,h;
+    const uint8_t *tiles;
+} Ajar;
 typedef struct {
     const uint8_t *patterns,*map,*attrs;
     const uint16_t *palette;
     uint16_t tiles;
-    uint8_t cols;
+    uint8_t cols, count;
+    const Ajar *doors;
 } MazePlate;
 static inline void load_maze_plate(const MazePlate *p){
     uint16_t n=p->tiles;
@@ -22,6 +28,14 @@ static inline void load_maze_plate(const MazePlate *p){
     }
     VBK_REG=1;set_bkg_tiles(0,0,p->cols,16,p->attrs);
     VBK_REG=0;set_bkg_tiles(0,0,p->cols,16,p->map);
+    /* A few map cells under the same dark transition as the plate.
+       Changes to the shared hall are visible on all four floors. */
+    const Ajar *door=p->doors;
+    for(uint8_t i=0;i<p->count;++i,++door){
+        if(!maze_ajar[door->hinge])continue;
+        VBK_REG=1;set_bkg_tiles(door->x,door->y,door->w,door->h,door->tiles+door->w*door->h);
+        VBK_REG=0;set_bkg_tiles(door->x,door->y,door->w,door->h,door->tiles);
+    }
     VBK_REG=1;fill_bkg_rect(0,16,32,2,8);VBK_REG=0;fill_bkg_rect(0,16,32,2,208);
     memcpy(maze_room_colors,p->palette,sizeof(maze_room_colors));
 }
