@@ -4,7 +4,9 @@ import numpy as np
 from export_ase import frames
 from palette import BUILD, ROOT, array, file, rgb555, tilebytes
 from snowball_palettes import LIGHTING, TITLE, gym_palette
-from piggyart import SPRITE_INKS
+# These two cels belong to the existing film master. Live combat uses its
+# own skin tones and must never change the film's indexed pixels.
+CAST_INKS = ("241926", "a64f63", "ffac9e")
 
 
 def background(image, stage, patterns):
@@ -32,12 +34,11 @@ def background(image, stage, patterns):
 
 
 def gym_cast(patterns):
-    # Both chapters use the same editable fighter atlas. During the pin,
-    # Max's recoil needs nine OBJs on one scanline. The held cast fills the
-    # twelve background cells of the dark doorway instead.
+    # During the pin, Max's recoil needs nine OBJs on one scanline.
+    # The held cast fills the twelve background cells of the dark doorway.
     atlas = bytearray(12*16)
     patch_tiles, patch_attrs = [], []
-    inks = [(0,0,0,0), *[(*bytes.fromhex(c[1:]),255) for c in SPRITE_INKS[3]]]
+    inks = [(0,0,0,0), *[(*bytes.fromhex(c),255) for c in CAST_INKS]]
     for pose,(image,_) in zip((22,25),frames(ROOT/'art/piggy/Gym film cast.aseprite'), strict=True):
         grid=[]
         for y in range(0,32,8):

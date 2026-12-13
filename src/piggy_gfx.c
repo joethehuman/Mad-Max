@@ -22,7 +22,7 @@ static const PigScene *scene;
 static uint8_t vine_axis, vine_first, vine_end, vine_variant, vine_accent[20];
 /* The lower wall's original two inks, followed by two glowing bark inks. */
 static const uint16_t active_vine_inks[]={RGB(4,5,8),RGB(9,10,13),RGB(22,8,12),RGB(31,18,17)};
-static const uint16_t punch_inks[]={RGB(4,5,8),RGB(9,10,13),RGB(20,8,9),RGB(30,19,16)};
+static const uint16_t punch_inks[]={RGB(4,5,8),RGB(9,10,13),RGB(22,9,10),RGB(31,21,16)};
 static uint8_t left_column, object_slot, last_variant, last_health, last_boss_hp, variant_count, room_covered;
 static uint8_t usage[134]; /* Scanlines -7..126 (partially clipped 8px OBJs). */
 static uint8_t column_buffer[36];
@@ -457,13 +457,16 @@ static void ballroom_cast(void) {
         uint8_t t=DEFEAT_END-pig_boss_ticks;
         int8_t recoil=t<8?t/2:4;
         int16_t x=(int16_t)pig_boss_x+(pig_pulse_left?-recoil:recoil);
+        /* Keep the split face in frame even after the retreat to the wall. */
+        if(x>147)x=147;
+        if(x<13)x=13;
         if(t==0){
             /* The last hit ends all attacks. Reuse their VRAM for the breakup. */
             VBK_REG=1;set_sprite_data(pig_cameo_count,pig_defeat_count,pig_defeat_tiles);VBK_REG=0;
         }
         if(t<DEFEAT_RECOIL){
-            art(VECNA_HURT,x,pig_boss_y,prop,0);
             if(t<4)art(CRACK,x,pig_boss_y-13,PSYCHIC_INK,1);
+            art(VECNA_HURT,x,pig_boss_y,prop,0);
         }else if(t<DEFEAT_END-DEFEAT_HOLD){
             motion(FRACTURE+(t-DEFEAT_RECOIL)/DEFEAT_CEL_TICKS,x,pig_boss_y,prop);
         }
@@ -480,8 +483,16 @@ static void ballroom_cast(void) {
     uint8_t feet=pig_boss_y;
     uint8_t action=pig_boss_action;
     uint8_t pose=VECNA_STAND,extended=0;
+    /* The fist lines up with the vine root at either wall. For the broad
+       shoulders and the planted hand, leave two pixels for recoil. */
+    if(action!=PUNCH_TELL && action!=WALL_PUNCH){
+        if(x>146)x=146;
+        if(x<14)x=14;
+    }
     if(pig_phase_time>4 || action==BOSS_REEL || action==BOSS_DOWN){
-        pose=VECNA_HURT;
+        /* A normal hit stays on the same knee. Reserve the standing
+           recoil for a broken binding and the final disintegration. */
+        pose=action==BOSS_OPEN?VECNA_KNEEL:VECNA_HURT;
         x+=pig_boss_left?2:-2;
     }else switch(action){
     case LEAP_TELL:
@@ -494,6 +505,11 @@ static void ballroom_cast(void) {
     case FALL_TELL:case CEILING_FALL:pose=VECNA_HIGH;break;
     case BOSS_OPEN:extended=1;pose=WINDED;feet-=(pig_boss_ticks>>4)&1;break;
     }
+    /* Guard and contact glints sit in front of the shoulder, never behind it. */
+    if(pig_phase_time && pig_guard_contact)
+        art(AURA,x+(pig_pulse_left?8:-8),pig_pulse_y+4,PSYCHIC_INK,1);
+    else if(pig_phase_time>5)
+        art(CRACK,x+(pig_boss_left?-8:8),feet-12,PSYCHIC_INK,1);
     if(extended)motion(pose,x,feet,prop);
     else art(pose,x,feet,prop,0);
     if(action==FALL_TELL || action==CEILING_FALL){
@@ -505,10 +521,6 @@ static void ballroom_cast(void) {
     }
     if(action==BOSS_OPEN && !pig_phase_time)
         art(STAR,x,feet-28-((pig_boss_ticks>>3)&1),PSYCHIC_INK,1);
-    if(pig_phase_time && pig_guard_contact)
-        art(AURA,x+(pig_pulse_left?7:-7),pig_pulse_y+4,PSYCHIC_INK,1);
-    else if(pig_phase_time>5)
-        art(CRACK,x+(pig_boss_left?-6:6),feet-14,PSYCHIC_INK,1);
     if(action==SWEEP_TELL && pig_boss_ticks<20){
         int8_t offset=pig_boss_left?-8:8;
         motion(RUNNER,x+offset,120+(pig_boss_ticks>>3),HAZARD_INK|(prop&S_FLIPX));

@@ -463,7 +463,7 @@ def room_art():
 
 SPRITE_INKS=[
     ('#211722','#e88c94','#ffe6bc'),('#27192b','#aa5b68','#ffd09b'),
-    ('#281829','#9e587f','#ffd09b'),('#241926','#a64f63','#ffac9e'),
+    ('#281829','#9e587f','#ffd09b'),('#21142c','#b34950','#ffae81'),
     ('#2b1930','#c67144','#ffd9b0'),('#335574','#66b5dc','#e4f8ff'),
     ('#581e43','#ff516a','#ffcf9a'),('#332836','#67a9a3','#f8e4b0'),
 ]
@@ -598,8 +598,7 @@ def sprite_art():
     save(HERE/'Characters and powers.aseprite',[('Native animation cels',[art])],art.size)
 
 if __name__ == '__main__':
-    room_art()
-    sprite_art()
+    # Hand-inked effects and the unused prototype rooms stay in their masters.
     from school_course import rooms, sheet
     rooms()
     sheet()

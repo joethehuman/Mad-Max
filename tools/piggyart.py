@@ -162,13 +162,16 @@ def sprites():
         for y in range(0,32,8):
             palette=ink
             colors=[(0,0,0,0)]+[tuple(bytes.fromhex(v[1:]))+(255,) for v in SPRITE_INKS[palette]]
-            # Pack the tapered lower arc as one offset tile. The shaft
-            # and the wider crest still occupy two adjacent objects.
+            # Fit each strip. A ripple needs one object per line, the
+            # crouched boss two at his feet while casting the low vine.
             starts = range(0,24,8)
-            if i==34:
+            if 22<=i<28 or i==34:
                 bounds=sheet.crop((ox,oy+y,ox+24,oy+y+8)).getbbox()
-                if bounds and bounds[2]-bounds[0]<=8:
-                    starts=(min(bounds[0],8),)
+                if not bounds:
+                    continue
+                span=(bounds[2]-bounds[0]+7)//8*8
+                start=min(bounds[0],(16 if i==34 else 24)-span)
+                starts=range(start,start+span,8)
             for x in starts:
                 pixels = [colors.index(v) for v in sheet.crop((ox+x,oy+y,ox+x+8,oy+y+8)).getdata()]
                 if not any(pixels):
@@ -192,8 +195,8 @@ def sprites():
         for j in range(3,len(part),3):
             part[j] = OBJ_BASE + layout.index(part[j])
     inks=list(SPRITE_INKS)
-    inks[:4]=[('#262035','#bd806b','#ffe5c8'),('#231e2a','#ae717f','#ffd4c6'),
-              ('#241d30','#a27e87','#f9d6c6'),('#281a32','#a34349','#f49b80')]
+    inks[:3]=[('#262035','#bd806b','#ffe5c8'),('#231e2a','#ae717f','#ffd4c6'),
+              ('#241d30','#a27e87','#f9d6c6')]
     inks[0]=tuple('#'+c for c in ELEVEN_SKIN)
     inks[7]=tuple('#'+c for c in ELEVEN_CLOTH)
     return pools,parts,[bgr(c) for p in inks for c in

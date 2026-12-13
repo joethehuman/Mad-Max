@@ -389,6 +389,26 @@ def school_objects():
         expected = palettes[ink][actual]
         compare(name, np.all(expected == data, axis=2), np.ones(actual.shape, dtype=bool))
 
+    # Leave room on the same scanline for a cast and a fully extended
+    # hazard. The two low sweep strips have a tighter budget at the feet.
+    def row_budget(key, limits):
+        pieces = atlas[key]
+        y = pieces[2::3]
+        counts = np.bincount(y // 8, minlength=4)
+        assert pieces.size == 1 + 3 * int(pieces[0])
+        assert not np.any(y % 8) and np.all(counts <= limits), (key, counts)
+
+    for i in range(8):
+        row_budget(f"pig_pose_{i}", (4, 4, 4, 5 if i == 6 else 4))
+    for i in range(22, 28):
+        row_budget(f"pig_pose_{i}", (3, 3, 2, 2) if i in (23, 25) else 3)
+    for i in range(5):
+        row_budget(f"pig_motion_{i}", 3)
+    row_budget("pig_pose_34", 1)  # Eleven's ripple
+    row_budget("pig_motion_5", 2)  # Floor sweep
+    row_budget("pig_motion_6", 1)  # Falling tip
+    row_budget("pig_motion_13", 1)  # Sliding tip
+
     f = master("piggy/School fighters")[0]
     fx = master("piggy/Characters and powers")[0]
     inks = (
