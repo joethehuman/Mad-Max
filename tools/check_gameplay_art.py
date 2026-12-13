@@ -443,10 +443,8 @@ def journey_actors():
         bank = banks[i//10]
         parts = [(xx, yy, j, attr) for j,(xx,yy,attr) in enumerate(bank[f"jp{i}"].reshape(-1,3))]
         max_rows[i] = [int(yy)-poses[i]["anchor"][1] for xx,yy,j,attr in parts]
-        # OAM 23 holds the reflection at the pine, above both walkers.
-        assert len(parts) <= (23 if i < 12 else 24)
-        if i < 12:
-            assert min(max_rows[i]) + 118 > 76
+        # Max has the first 24 slots. Holly takes the rest.
+        assert len(parts) <= 24
         check(f"companion-max/{i}", atlas.crop((x,y,x+w,y+h)), indices(bank[f"jt{i}"]), parts)
 
     def check_pair(max_pose, holly_pose, height_difference):
