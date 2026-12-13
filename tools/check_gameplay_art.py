@@ -14,7 +14,7 @@ from piggy_cameo import BOUND_WORLD, load
 
 sys.path.insert(0, str(ROOT / "art"))
 import maze_map
-from storm_courses import geometry
+from storm_courses import geometry, boundaries, OVERLAP, SKY_PAGES
 
 GEN = ROOT / "build/gen"
 rom = b""
@@ -193,7 +193,10 @@ def journey():
             span = 16 * cols
             part = slice(i * span, (i + 1) * span)
             got = raster(d["patterns"], ids[part], attrs[part], d["colors"], cols)
-            compare(f"journey/{r}/{i}", got, cgb(im)[:128])
+            expected = cgb(im)[:128]
+            compare(f"journey/{r}/{i}", got, expected)
+            dim = raster(d["patterns"], ids[part], attrs[part], d["dimmed"], cols)
+            compare(f"room fade/{r}/{i}", dim, (expected >> 1) & 0x3def)
 
 
 def pinned(image, actor, atlas, expected):
@@ -285,37 +288,72 @@ def moving_platforms():
     atlas = unit("storm_solid.inc", 182)
     maps = unit("storm_mover.inc", 111)
     tiles = indices(atlas["surface_tiles"])
-    table = maps["moving_cells"].reshape(2, 2, 8, 2, 7)
+    pairs = maps["moving_cells"].reshape(2, 8, 2, 7, 2)[:, :, :, ::-1, :]
+    table = pairs[..., 0]
+    assert np.all(pairs[0, ..., 1] == 4) and np.all(pairs[1, ..., 1] == 36)
     assert len(tiles) <= 161 and table.max() < len(tiles)
-    for shape, img in enumerate(master("runner/Drifting shards")):
-        data = np.asarray(img)
-        src = (data[:, :, 0] // 85) * (data[:, :, 3] > 127)
-        wide = np.concatenate((src[:, :24], src[:, 8:]), axis=1)
-        for flip in (0, 1):
-            for shift in range(8):
-                cells = tiles[table[flip, shape, shift]]
-                if flip:
-                    cells = cells[:, :, :, ::-1]
-                got = cells.transpose(0, 2, 1, 3).reshape(16, 56)
-                want = np.zeros_like(got)
-                want[:, shift:shift+48] = wide[:, ::-1] if flip else wide
-                compare(f"moving platform/{shape}/{flip}/{shift}", got, want)
-
-    shared = int(re.search(r"#define SHARED_COUNT (\d+)", (GEN/"storm_solid.inc").read_text())[1])
-    final = np.concatenate((tiles[:shared], indices(atlas["lift_tiles"])))
-    assert table[:,0].max()<shared and len(final)<=161
-    assert all(not (p&1) for _,_,_,kind,p in geometry(True)[0] if kind=='M')
-    im = np.asarray(master("runner/Drifting shards")[0])
+    shard, lift = master("runner/Drifting shards")
+    assert table.max() < 128  # Opening overwrites only lift slots in bank 1.
+    data = np.asarray(shard)
+    src = (data[:, :, 0] // 85) * (data[:, :, 3] > 127)
+    wide = np.concatenate((src[:, :24], src[:, 8:]), axis=1)
+    for flip in (0, 1):
+        for shift in range(8):
+            cells = tiles[table[flip, shift]]
+            if flip:
+                cells = cells[:, :, :, ::-1]
+            got = cells.transpose(0, 2, 1, 3).reshape(16, 56)
+            want = np.zeros_like(got)
+            want[:, shift:shift+48] = wide[:, ::-1] if flip else wide
+            compare(f"moving platform/{flip}/{shift}", got, want)
+    im = np.asarray(lift)
     half = (im[:,:24,0]//85)*(im[:,:24,3]>127)
     for down, rows in enumerate(maps["lift_cells"].reshape(17,4,12)):
         ids, attrs = rows[:,:6], rows[:,6:]
         assert np.all((attrs & ~np.uint8(32)) == 4 + (ids>=128)*8)
-        got = np.where((attrs & 32)[:,:,None,None], final[ids][:,:,:,::-1], final[ids])
+        got = np.where((attrs & 32)[:,:,None,None], tiles[ids][:,:,:,::-1], tiles[ids])
         got = got.transpose(0,2,1,3).reshape(32,48)
         want = np.zeros((32,48), dtype=np.uint8)
         want[down:down+16] = np.concatenate((half,half[:,::-1]),axis=1)
         assert np.all(want[down]) and not np.any(want[:down])
         compare(f"lift/{down}",got,want)
+
+
+def storm_reference(final):
+    """Composite the registered doorway onto the editable panorama in RGB555."""
+    pal = words(swatches("storm-" + ("return" if final else "outbound")))
+    sky, = master("runner/" + ("Return" if final else "Outbound") + " skies")
+    door, = master("runner/" + ("Ward opening" if final else "Empty opening"))
+    expected = cgb(sky)
+    x = geometry(final)[0][-1][0] - 16
+    src = np.full((104,88), pal[3,0], dtype=np.uint16)
+    src[:80] = expected[:,x:x+88]
+    src = np.where(np.asarray(door)[:,:,3] != 0, cgb(door), src)
+    expected[:,x:x+88] = src[:80]
+    return expected, src[80:]
+
+
+def skyline(final):
+    """Read the linked tagged pointers, including the three rows below the horizon."""
+    pal = words(swatches("storm-" + ("return" if final else "outbound")))
+    atlas = np.zeros((SKY_PAGES, 1024, 16), dtype=np.uint8)
+    for page in range(SKY_PAGES):
+        name = f"storm_tiles_{page}"
+        bank = unit(name + ".c")[name].reshape(-1, 16)
+        atlas[page,:len(bank)] = bank
+    def unpack(data, table, height):
+        cells = data[table].reshape(-1, height).T.ravel()
+        bank = (cells >> 14) | ((cells & 8) >> 1)
+        ids = 1024 * bank + ((cells >> 4) & 1023)
+        return raster(atlas, ids, cells & 7, pal, len(cells)//height)
+    bounds = boundaries(final)
+    strips = []
+    for s, (start, end) in enumerate(zip(bounds, bounds[1:])):
+        data = unit(f"storm_sector_{int(final)*2+s}.c")
+        sky = unpack(data, "sky_cells", 10)
+        assert sky.shape == (80, (end-start+OVERLAP)*8)
+        strips.append(sky)
+    return strips, unpack(data, "door_cells", 3)
 
 
 def storms():
@@ -332,43 +370,42 @@ def storms():
         native=np.asarray(cel)[:,:,0]//85
         for tile,(x,y) in zip(bank,full,strict=True):
             compare("pursuit/body",tile,native[y:y+8,x:x+8])
+    # Verify the actual AND/OR pairs against both possible source bits.
+    brush = unit("storm_brush.inc", 0)["storm_brush"]
+    assert brush[-1] == 255
+    edge = unit("pursuit_shape.inc", 111)
+    upper = brush[:-1].reshape(-1,34)
+    lower = indices(edge["edge_lower"])
+    assert len(upper) + len(lower) == len(mixed)
+    for i,(x,y) in enumerate(mixed):
+        visible = alpha[y:y+8,x:x+8] != 0
+        cel = np.asarray(frames[0])[y:y+8,x:x+8,0]//85
+        if y < 80:
+            entry = upper[i]
+            assert entry[0] == ((OVERLAP+x//8-7)*10+y//8)*2 and entry[1] == i
+            for value in [0,255]:
+                bits = (entry[2::2] & value) | entry[3::2]
+                compare("pursuit/edge", indices(bits)[0], np.where(visible, cel, value//85))
+        else:
+            compare("pursuit/wisp", lower[i-len(upper)], np.where(visible, cel, 0))
+
     for final in (False, True):
         name = "Return" if final else "Outbound"
-        pal = words(swatches("storm-" + ("return" if final else "outbound")))
-        skies = master("runner/" + name + " skies")
-        for s, im in enumerate(skies):
-            d = unit(f"storm_sector_{int(final)*5+s}.c")
-            expected = cgb(im)
-            edge=unit(f"storm_edge_{int(final)*5+s}.c")
-            attrs=edge["edge_inks"]
-            native=indices(edge["edge_bits"])
-            assert (edge["edge_offset"]%16==0).all()
-            native=native[edge["edge_offset"]//16]
-            starts=([0,8,16,25,34] if final else [0,7,14,21,29])
-            start=(geometry(final)[0][starts[s]][0]+7)//8
-            heads=[*range(32),*(range(start,start+7) if s else ())]
-            previous=cgb(skies[s-1]) if s else expected
-            for j,head in enumerate(heads):
-                for i,(x,y) in enumerate(mixed):
-                    world=head+x//8-7
-                    sky=previous if j>=32 and world<start else expected
-                    tile=pal[attrs[j*len(mixed)+i]&7][native[j*len(mixed)+i]]
-                    bx=(world&31)*8
-                    back=sky[y:y+8,bx:bx+8] if y<80 else np.full((8,8),pal[3,0])
-                    compare("pursuit/exposed scenery",tile,back,alpha[y:y+8,x:x+8]==0)
-            for mode in ("sky", "door") if s==4 else ("sky",):
-                h,w=(13,11) if mode=="door" else (10,32)
-                idx=np.arange(w*h).reshape(w,h).T.ravel()
-                attrs = d[mode + "_inks"][idx]
-                got = raster(d[mode + "_bits"], idx, attrs, pal, w)
-                if mode == "sky":
-                    compare(f"sky/{name}/{s}", got, expected)
-                else:
-                    src = np.full(got.shape, pal[3, 0], dtype=np.uint16)
-                    x = geometry(final)[0][-1][0] - 16
-                    src[:80] = expected[:, (np.arange(88) + x) % 256]
-                    model = master("runner/" + ("Ward opening" if final else "Empty opening"))[0]
-                    compare(f"opening/{name}", got, src, np.asarray(model)[:, :, 3] == 0)
+        strips, lower = skyline(final)
+        got = np.hstack([s[:, OVERLAP*8:] for s in strips])
+        expected, base = storm_reference(final)
+        compare("sky/" + name, got, expected)
+        compare("opening/" + name, lower, base)
+        # Verify the portion of the preceding map page sampled through each
+        # mixed cel, including the six heads immediately after the crossing.
+        for start, strip in zip(boundaries(final)[1:], strips[1:]):
+            for dx, y in mixed:
+                if y >= 80:
+                    continue
+                for col in range(dx//8 - 7, 0):
+                    sx = (start+col)*8
+                    ix = (OVERLAP+col)*8
+                    compare("pursuit/previous", strip[y:y+8,ix:ix+8], got[y:y+8,sx:sx+8])
 
 
 def school_objects():

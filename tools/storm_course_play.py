@@ -24,6 +24,12 @@ def get_rocks(final=False):
                 re.findall(r'\{(\d+),(\d+),(\d+),(\w+),(\d+)\}',rows)]
     return parse('steps'),[] if final else parse('shelves')
 
+def checkpoints(final):
+    label='LAST' if final else 'FIRST'
+    text=(ROOT/'src/storm_courses.h').read_text()
+    sites=re.search(r'#define '+label+r'_CHECKPOINTS \{([0-9,]+)\}',text)[1]
+    return tuple(map(int,sites.split(',')))
+
 def travel(t):
     return round(-8*math.cos((t&63)*math.pi/32))
 
@@ -61,15 +67,15 @@ def drive(run,final,*,capture=None,alternate=False,stop_on=None):
     target=None
     if alternate and final:
         raise ValueError('Only First Run has a recovery route')
-    lower_for={3:64,15:65} if alternate else {}
+    lower_for={3:64,20:65} if alternate else {}
     def geom(i,t):
         return surface(extra[i-64] if i>=64 else main[i],t)
     def dest(i):
         if i in lower_for:return lower_for[i]
         if i>=64:
-            return {64:4,65:17}[i]
+            return {64:4,65:22}[i]
         return i+1
-    held=0
+    held=contact=0
     for _ in range(18000):
         state=run.byte('run_state')
         x=run.word('run_x')
@@ -86,53 +92,27 @@ def drive(run,final,*,capture=None,alternate=False,stop_on=None):
         buttons={'right'}
         if support!=NONE:
             if stop_on is not None and support==stop_on:return
-            if last!=support:landings.append(support)
+            if last!=support:
+                landings.append(support)
+                contact=t
             last=support
             if support==len(main)-1:run.step(1);continue
             target=dest(support)
             l,w,y=geom(support,t)
-            _,dw,dy=geom(target,t)
-            approach=l+w-x
-            # Step off the upper edge to reach the shelves below it.
-            drop=(support in lower_for)
-            if drop:
+            # React only to what is on screen. Use the same running jump
+            # throughout, taking off about one shoe-length before the lip.
+            # Push off a fracture after a short step even if there is room.
+            is_crack=support<64 and main[support][3]=='CRUMBLE'
+            step=is_crack and ((t-contact)&255)>=(10 if final else 12)
+            if support in lower_for:
                 held=0
-            elif approach<=11 and 'a' not in run.held:
-                # Select an arc by looking 20..70 movement updates ahead, and
-                # aim for the centre of short platforms. This is an input policy,
-                # never a write to emulator RAM.
-                speed=(41 if final else 36)/32
-                best=None
-                for hold in range(3,25):
-                    yy,v=geom(support,t+1)[2]*32,-84
-                    previous=dy
-                    for step in range(1,75):
-                        prev=yy
-                        if step>hold and step>3 and v<-24:v=-24
-                        yy+=v
-                        top=geom(target,t+step)[2]
-                        if prev<previous*32 and yy>=top*32:break
-                        previous=top
-                        v+=3
-                    else:
-                        continue
-                    tx,tw,_=geom(target,t+step)
-                    end=x+speed*step+geom(support,t+1)[0]-l
-                    inside=(end>=tx+2 and end<=tx+tw-3)
-                    if inside:
-                        cost=abs(end-(tx+min(14,tw/2)))
-                        if best is None or cost<best[0]:best=(cost,hold)
-                if best:
-                    held=30 if dw>=80 else best[1]
-                elif approach<=1:
-                    held=42
-
+            elif (step or l+w-x <= (9 if final else 11)) and 'a' not in run.held:
+                held=26
         if held>0:buttons.add('a')
         if capture and support!=NONE and x>44 and support not in snap and (support in (0,5,9,17,26,34) or support>=64):
             run.g.screen.image.save(capture/f'{6 if final else 4}-{support}.png');snap.add(support)
         run.step(1,*buttons)
-        # The arc solver counts physics updates. A tile upload can span a
-        # display refresh, during which Max has not yet advanced the jump.
+        # Count movement updates, including when the display is held.
         if held:
             held=max(0,held-((run.byte('run_phase')-t)&255))
     raise AssertionError('course timeout')
@@ -174,9 +154,50 @@ def storm_touches_rider(run):
                 if offset and mask[offset[1]+y%8,offset[0]+wx%8]:return True
     return False
 
+def departure_band(src,dst,phase,speed):
+    """Distances before the present lip that reach dst with a held running jump.
+
+    Use integer 1/32 pixels as in motion(). Include the carrier's first
+    step and both extreme subpixels of the runner. A lift catches a shoe
+    when it crosses the moving top between fields.
+    """
+    left,width,y=surface(src,phase+1)
+    previous=y*32
+    top=surface(dst,phase)[2]*32
+    for n in range(1,68):
+        feet=y*32-84*n+3*n*(n-1)//2
+        x,w,height=surface(dst,phase+n)
+        if -84+3*(n-1)>-32 and previous<top and feet>=height*32:
+            # Front toe can reach 3px in. The last contact is 1px past the lip.
+            latest=left+width+(speed*n+31)//32-(x+w+1)
+            earliest=left+width+speed*n//32-(x-3)
+            return latest,earliest
+        previous,top=feet,height*32
+    raise AssertionError(('no crossing',src,dst,phase))
+
+def check_approaches(main,track):
+    """Catch phase-dependent traps that a single good playthrough can miss."""
+    speed,hold=(41,17) if track==6 else (36,21)
+    for i,(src,dst) in enumerate(zip(main,main[1:])):
+        bands=[departure_band(src,dst,p,speed) for p in range(128)]
+        late=max(b[0] for b in bands)
+        early=min(b[1] for b in bands)
+        assert late<=0 and early>=15,('narrow takeoff',track,i,late,early)
+        # At full speed the shoe is 42px into the view. See a substantial
+        # part of the target even on the earliest toe catch on a fracture.
+        split=src[3]=='CRUMBLE'
+        offset=-3 if split else src[1]-15
+        visible=min(160-42+surface(src,p)[0]+offset-surface(dst,p)[0] for p in range(128))
+        assert visible>=24,('blind jump',track,i,visible)
+        if split:
+            steps=max(0,math.ceil((src[1]+3-early)*32/speed))
+            assert hold-steps>=5,('late launch from a fracture',track,i,steps)
+    print('Checked',len(main)-1,'jumps across all 128 movement phases on track',track)
+
 def check_mechanics(run,track,out):
     from holly_boards_play import caption
     main,_=get_rocks(track==6)
+    check_approaches(main,track)
     # Stand on the first shuttle and allow all personal velocity to decay.
     mover=next(i for i,r in enumerate(main) if r[3]=='MOVER')
     drive(run,track==6,stop_on=mover)
@@ -203,12 +224,24 @@ def check_mechanics(run,track,out):
         if run.byte('run_state')==CHASING:break
     crack=next(i for i,r in enumerate(main) if r[3]=='CRUMBLE')
     drive(run,track==6,stop_on=crack)
-    first=run.byte('run_phase')
-    while run.byte('run_support')==crack and (run.byte('run_phase')-first)&255<48:
-        run.step(1)
-    fuse=(run.byte('run_phase')-first)&255
-    assert 44<=fuse<=48,('crumble fuse',track,fuse)
+    # PyBoy can yield between the next physics update and its VBlank.
+    # Count the actual displayed split and open patterns up to the first
+    # falling chunk. The collision release must agree within one refresh.
     x,width,y,_,_=main[crack]
+    def top():
+        return [run.g.memory[0,0x9800+32*(y//8)+(c&31)] for c in range(x//8,(x+width)//8)]
+    expected=17 if track==6 else 21
+    release=None
+    stages=[]
+    for n in range(expected+4):
+        if run.byte('run_support')!=crack and release is None:release=n
+        row=top()
+        if 0 in row:break
+        stages.append(row)
+        run.step(1)
+    fuse=len(stages)
+    assert fuse==expected and release in (fuse-1,fuse),('crumble fuse',track,fuse,release)
+    assert stages[0]!=stages[-1] and stages[(expected-1)//2]==stages[-1], 'missing split'
     depths=set()
     staggered=False
     for _ in range(90):
@@ -232,33 +265,32 @@ def check_mechanics(run,track,out):
     run.step(8)
     assert run.byte("run_state")==RETRY and caption(run,1)=="MISSED THE LEDGE"
     assert {0,1,2}<=depths and staggered,('no falling fragments on LCD',track,depths)
-    if track==6:
-        run.press("a")
-        for _ in range(140):
-            if run.byte('run_state')==CHASING:break
+    run.press("a")
+    for _ in range(140):
+        if run.byte('run_state')==CHASING:break
+        run.step(1)
+    carriers=[i for i,r in enumerate(main) if r[3]=='LIFT']
+    assert len(carriers)==(7 if track==6 else 3)
+    for carrier in carriers:
+        drive(run,track==6,stop_on=carrier)
+        heights=[]
+        for _ in range(88):
+            assert run.byte('run_support')==carrier
+            feet=surface(main[carrier],run.byte('run_phase'))[2]
+            # draw_max records shown_y on return from its VBlank wait.
             run.step(1)
-        carriers=[i for i,r in enumerate(main) if r[3]=='LIFT']
-        assert len(carriers)==3
-        for carrier in carriers:
-            drive(run,True,stop_on=carrier)
-            heights=[]
-            for _ in range(88):
-                assert run.byte('run_support')==carrier
-                feet=surface(main[carrier],run.byte('run_phase'))[2]
-                # draw_max records shown_y on return from its VBlank wait.
-                run.step(1)
-                assert run.byte('shown_y')==feet,('lift separated from Max',carrier,feet,run.byte('shown_y'))
-                heights.append(feet)
-            assert max(heights)-min(heights)>=10
-            assert max(abs(b-a) for a,b in zip(heights,heights[1:]))==1
-        # Each stop brought the storm close. Also verify the last departure.
-        drive(run,True)
-        print('Lift motion, support and feet matched for',len(carriers)*len(heights),'refreshes')
+            assert run.byte('shown_y')==feet,('lift separated from Max',carrier,feet,run.byte('shown_y'))
+            heights.append(feet)
+        assert max(heights)-min(heights)>=10
+        assert max(abs(b-a) for a,b in zip(heights,heights[1:]))==1
+    # Each stop brought the storm close. Also verify the last departure.
+    drive(run,track==6)
+    print('Lift motion, support and feet matched for',len(carriers)*len(heights),'refreshes')
     print(json.dumps({'track':track,'rider_offsets':[min(offsets),max(offsets)],
                       'crumble_updates':fuse}),flush=True)
 
 def easy_retry(run,track):
-    stop=23 if track==6 else 21
+    stop=checkpoints(track==6)[2]
     main,_=get_rocks(track==6)
     drive(run,track==6,stop_on=stop)
     for _ in range(270):

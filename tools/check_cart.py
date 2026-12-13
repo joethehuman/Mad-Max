@@ -3,6 +3,7 @@
 import hashlib
 import re
 import sys
+import struct
 from pathlib import Path
 
 rom_path = Path(sys.argv[1])
@@ -34,13 +35,28 @@ def linked(bank, name):
     return (addr & 0xffff)
 require(linked(150,"rolling") % 16 == 0,"unaligned storm animation")
 require(symbols["_shadow_OAM"] % 256 == 0,"OAM page alignment")
-for n in range(10):
-    bank=184+n
-    sector=linked(bank,f"storm_sector_{n}")-0x4000+bank*0x4000
-    for offset,count in [(0,32*160)]+([(4,11*208)] if n%5==4 else []):
-        address=int.from_bytes(rom[sector+offset:sector+offset+2],"little")
-        require(0x4000<=address<=0x8000-count and address%16==0,
-                f"sky {n}, pointer +{offset} at {address:#x}")
+# The two skies share a pattern catalog. Tiles start at the beginning
+# of each bank so DMA can use the 10-bit page offsets without relocation.
+for n in range(7):
+    bank = 184+n
+    require(linked(bank, f"storm_tiles_{n}") == 0x4000, f"sky atlas {n} misaligned")
+    require(used[bank] % 16 == 0, f"sky atlas {n} partial tile")
+for n in range(4):
+    bank=176+n
+    addr = linked(bank, f"storm_sector_{n}")
+    base = (bank-1)*0x4000
+    cells, door, start = struct.unpack_from("<3H", rom, base+addr)
+    require(cells == 0x4000 + 6*10*2 and cells < addr <= 0x7ffa,
+            f"sky {n} invalid map")
+    require(door == (addr-11*3*2 if n & 1 else 0), f"sky {n} opening address")
+    length, extra = divmod((door or addr)-cells, 10*2)
+    require(0 < length and not extra, f"sky {n} partial column")
+    require(start == (512 if n & 1 else 0), f"sky {n} world position")
+    require(n & 1 or length == 512, f"sky {n} wrong page break")
+    for value, in struct.iter_unpack("<H", rom[base+0x4000:base+addr]):
+        page = (value >> 14) | ((value & 8) >> 1)
+        require(page < 7 and (value & 0x3ff0) < used[184+page] and (value & 7) < 7,
+                f"sky {n} invalid tile {value:#x}")
 free=0xe000-symbols["s__HEAP_END"]
 require(free>=1024, f"less than 1 KiB stack budget ({free} bytes between static work RAM and stack top)")
 print(f"Verified CGB MBC5 cartridge: {len(rom)} bytes, {len(used)} data/code banks, {free} bytes WRAM headroom. SHA-256 {hashlib.sha256(rom).hexdigest()}")

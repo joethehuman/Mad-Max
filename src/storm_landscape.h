@@ -2,19 +2,15 @@
 #define STORM_LANDSCAPE_H
 #include "game.h"
 
-/* Sector files hold data only. Keep the ROM windows open just long
-   enough to stream a hidden sky column or gather a storm silhouette. */
+/* Each storm map is independently addressable, including the six
+   preceding columns sampled when the pursuit straddles the page break. */
 typedef struct {
-    const uint8_t *sky,*inks,*opening,*door_inks;
-} StormSky;
-typedef struct {
-    const uint8_t *bits,*inks;
-    const uint16_t *offsets;
+    const uint16_t *cells, *opening;
     uint16_t start;
-} StormEdge;
-enum { STORM_BODY_BANK=150, SKY_BANK=184, EDGE_BANK=168, SKY_WIDTH=23 };
+} StormSky;
+enum { STORM_BODY_BANK=150, SKY_BANK=176, STORM_ART=184, SKY_WIDTH=23 };
 extern const uint8_t rolling[];
 void storm_sky(uint8_t key,uint16_t world,uint8_t door,uint8_t *pairs);
-void storm_edge(uint8_t key,uint16_t world,uint8_t *mix,uint8_t *inks);
+void storm_edge(uint8_t key,uint16_t world,uint8_t *mix);
 void storm_surfaces(void) BANKED;
 #endif

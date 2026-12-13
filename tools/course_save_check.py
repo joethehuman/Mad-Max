@@ -7,7 +7,7 @@ import tempfile
 from openingplay import MAIN, NEW, LIST, Run
 from prepare import ROUTE
 from course_puzzles import old_tape, wait
-from storm_course_play import CHASING, drive
+from storm_course_play import CHASING, checkpoints, drive
 
 def difficulty(r, key):
     page=r.byte('opening_page')
@@ -149,8 +149,8 @@ def check(rom):
             assert r.byte('campaign_track')==5
             print('v9 tape retained four clears; independent Easy tape cold-resumed at its first checkpoint; switching to Hard restored school after power cycle.')
         finally:r.g.stop(save=False)
-    for track,anchors in ((4,(6,14,21,29)),(6,(8,15,23,33))):
-        for anchor in anchors:storm_cold_start(rom,symbols,track,anchor)
+    for track in (4,6):
+        for anchor in checkpoints(track==6)[:4]:storm_cold_start(rom,symbols,track,anchor)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('rom',type=Path);check(p.parse_args().rom)

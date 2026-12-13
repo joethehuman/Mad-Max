@@ -98,16 +98,16 @@ static void load_plate(void){
     default:journey_load_7(0);break;
     }
 }
-static void light_plate(void){
+static void light_plate(uint8_t fade){
     switch(vecna_room){
-    case JOURNEY_SHELTER:journey_light_0();break;
-    case JOURNEY_WOODS:journey_light_1();break;
-    case JOURNEY_CREEK:journey_light_2();break;
-    case JOURNEY_HOUSE:journey_light_3();break;
-    case JOURNEY_SHELF:journey_light_4();break;
-    case JOURNEY_BARRENS:journey_light_5();break;
-    case JOURNEY_CAVE:journey_light_6();break;
-    default:journey_light_7();break;
+    case JOURNEY_SHELTER:journey_light_0(fade);break;
+    case JOURNEY_WOODS:journey_light_1(fade);break;
+    case JOURNEY_CREEK:journey_light_2(fade);break;
+    case JOURNEY_HOUSE:journey_light_3(fade);break;
+    case JOURNEY_SHELF:journey_light_4(fade);break;
+    case JOURNEY_BARRENS:journey_light_5(fade);break;
+    case JOURNEY_CAVE:journey_light_6(fade);break;
+    default:journey_light_7(fade);break;
     }
 }
 enum { NO_HINT, HOLLY, WAIT_HOLLY, SHELTER_DOOR, PINE, FRONT_DOOR, DRAWER,
@@ -192,7 +192,7 @@ static void repaint(void){
     current_view=scenery_view();load_plate();
     font_load();vecna_load_holly();
     move_win(7,128);last_hint=NO_HINT;
-    frame(0);vsync();light_plate();SHOW_BKG;SHOW_SPRITES;
+    frame(0);vsync();light_plate(0);SHOW_BKG;SHOW_SPRITES;
     last_keys=joypad();journey_ready=1;
 }
 static void checkpoint(uint8_t port){
@@ -200,7 +200,11 @@ static void checkpoint(uint8_t port){
 }
 static const uint8_t feature_x[]={130,101,187,154,119,206,153,120};
 static void enter(uint8_t room,uint8_t port){
-    if(journey_ready)field_fade();
+    if(journey_ready){
+        /* Use the outgoing plate's half-light inks. Reading an active LCD
+           palette byte can return FF if mode 3 starts during the read. */
+        vsync();light_plate(1);vsync();
+    }
     vecna_room=room;vecna_y=floors[room];walk=idle_frame=0;
     vecna_x=port==JOURNEY_FEATURE?feature_x[room]:(port==JOURNEY_RIGHT?widths[room]-19:21);
     if(room==JOURNEY_SHELTER&&port==JOURNEY_LEFT)vecna_x=32;
