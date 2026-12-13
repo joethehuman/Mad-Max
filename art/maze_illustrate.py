@@ -234,7 +234,6 @@ def hall(p,used):
 
 
 def paint(r,used=False):
-    if r>=m.LOBBY:raise ValueError("School plates are edited in the master")
     p=Plate((256,128),pens(f'maze-{r}'))
     if r==m.FOYER:hall(p,used)
     elif r==m.GRAVE:cemetery(p,used)
@@ -250,6 +249,9 @@ def paint(r,used=False):
         for d in m.rooms[r].doors:
             if d.style=='door':door(p,d.x,m.rooms[r].feet(d.x),used)
             else:opening(p,r,d.x,used)
+    else:
+        from school import school
+        school(p,r,used)
     return p
 
 
@@ -788,16 +790,7 @@ def author_masters(room_ids,master,overlays):
     from piggy.paint import save
     scenes=[]
     patches=[]
-    # The school retains its edited cels when re-authoring the house.
-    from export_ase import frames
-    for r,(base,_),(previous,_) in zip(room_ids,frames(master),frames(overlays),strict=True):
-        if r>=m.LOBBY:
-            scene=Plate(base.size,pens(f'maze-{r}'))
-            lookup={c:i for i,c in enumerate(scene.colors)}
-            scene.im.putdata([lookup[v[:3]] if v[3] else 255 for v in base.get_flattened_data()])
-            scenes.append(scene)
-            patches.append(previous)
-            continue
+    for r in room_ids:
         scene=paint(r)
         used=paint(r,True).composite()
         original=scene.composite()
