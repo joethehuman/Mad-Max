@@ -10,7 +10,7 @@ import tempfile
 from pyboy import PyBoy
 
 
-CLING, EMERGE, DORMANT, PERCH, DIVE = range(6, 11)
+EMERGE, DORMANT, PERCH, DIVE = range(6, 10)
 FULL_HEALTH = 9
 WAIT, BOLT_TELL, BOLT, FALL_TELL, OPEN, REEL, DOWN, FALL, LEAP_TELL, LEAP, PUNCH_TELL, PUNCH = range(12)
 AMBUSH_DOORS = {1: 256, 5: 712, 6: 124}
@@ -142,9 +142,6 @@ class Run:
             if action==DIVE or gap<=74:
                 return {'down'}
             return {'right','b'}
-        if action==CLING:
-            # Jump into range of the dog hanging from the fire bar.
-            return {'right','b','a'} if gap<52 else {'right','b'}
         if kind==2 and action in (1,2):
             if action==2 or timer<=10:
                 return {'a','b','left' if ax<x else 'right'}
@@ -242,7 +239,7 @@ class Run:
                 self.snap('rescue')
                 assert seen==set(range(10)),seen
                 assert centered == {0, 1, 2}
-                print('PASS grounded Eleven presented at the Fire Exit, Gym and Snow Ball door centers.', flush=True)
+                print('PASS grounded Eleven presented at the Classroom, Gym and Snow Ball door centers.', flush=True)
                 # The last hit and the start of the outro can straddle a scanout.
                 assert self.val('boss_hp')==0
                 if boss_hits[-1]!=0:boss_hits.append(0)
@@ -548,6 +545,38 @@ class Run:
                         self.snap('vecna-wall-' + response)
         print('PASS jump clears the low bolt, duck clears the high punch, and the punch drives both standing and descending Eleven to the wall once.')
 
+    def classroom_check(self,entrance):
+        """The last door must open from the near side without a jump."""
+        self.restore(entrance)
+        door=EXIT_CENTERS[0]
+        for _ in range(1600):
+            if self.word('x')>=door-84:break
+            self.step(self.buttons())
+        assert self.val('room')==0 and self.val('wave')==2
+        self.step([],24)
+        x,hp,kind,action,*_=list(self.actors())[1]
+        assert (x,hp,kind,action)==(door,1,0,DORMANT)
+        for _ in range(20):
+            self.step({'right'})
+            if list(self.actors())[1][3]==EMERGE:break
+        assert self.word('x')<door
+        for tick in range(12,0,-1):
+            x,hp,_,action,timer,left,_=list(self.actors())[1]
+            assert (hp,action,timer,left)==(1,EMERGE,tick,1) and door-6<=x<=door
+            self.step()
+        assert self.mem('pig_enemies',9+2)==120
+        self.snap('classroom-door')
+        hearts=self.val('health')
+        for _ in range(60):
+            self.step({'b'})
+            if not list(self.actors())[1][1]:break
+        assert not list(self.actors())[1][1] and self.val('health')==hearts
+        for _ in range(160):
+            self.step({'right'})
+            if self.val('room')==1:break
+        assert self.val('room')==1 and self.val('wave')==3
+        print('PASS classroom dog emerged facing left, fell to a standing shot and allowed entry.')
+
     def wrong_inputs(self,entrances):
         self.restore(entrances[0])
         while next(self.actors())[0]-self.word('x')>57 or not self.val('encounter_live'):
@@ -560,20 +589,6 @@ class Run:
             self.step({'right'})
         self.step({'a','b','right'},12)
         assert self.val('y')<120 and next(self.actors())[1]==0,'A rising push should cross a nearby Demodog.'
-        self.restore(entrances[0])
-        for _ in range(2500):
-            if self.val('barrier') and self.word('x')>=646:break
-            keys=self.buttons() if self.word('x')<532 else {'right'}
-            self.step(keys)
-        assert self.val('barrier') and self.word('x')==646 and self.val('health')
-        self.step({'right'},12);self.step({'right','a'},44);self.step({'right'},8)
-        assert self.val('barrier') and self.word('x')==646
-        self.snap('fire-door-wedged')
-        self.step({'b'},22)
-        if self.mem('course_assist')!=1:
-            assert self.val('barrier'), 'the raised bar needs a jumping push'
-            self.step({'a','b'},34)
-        assert not self.val('barrier')
         self.restore(entrances[1])
         values=[];hearts=self.val('health')
         for _ in range(600):
@@ -583,7 +598,7 @@ class Run:
                 if not values or values[-1]!=hp:values.append(hp)
             if values and hp==0:break
         assert values==[3,2,1,0] and self.val('health')==hearts,values
-        print('PASS ranged tap defeats the Demodog, a clean counter defeats the Demogorgon in three hits, fire door clears.')
+        print('PASS ranged tap defeats the Demodog, a clean counter defeats the Demogorgon in three hits.')
 
     def failed(self,entrance,easy):
         self.restore(entrance)
@@ -645,7 +660,7 @@ if __name__=='__main__':
         run.boot(args.easy);entrances=run.play(args.crouch)
         run.waffle_checks(entrances);run.ambush_checks(entrances)
         run.recoil_checks(entrances);run.boss_attack_checks(entrances[6])
-        run.pursuit_checks(entrances);run.wrong_inputs(entrances);run.failed(entrances[6],args.easy)
+        run.pursuit_checks(entrances);run.classroom_check(entrances[0]);run.wrong_inputs(entrances);run.failed(entrances[6],args.easy)
         if args.easy:run.cold_continue(entrances)
         print('ROM SHA-256',hashlib.sha256(args.rom.read_bytes()).hexdigest())
     finally:run.close()

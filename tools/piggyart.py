@@ -146,7 +146,7 @@ def sprites():
     patterns = {}
     parts = []
     # Cel order matches Piggy Back's pose enum. Transparent OAM pieces are omitted.
-    inks = [0]*8+[1]*9+[2]*5+[3]*6+[4]*2+[7,7,5,5,5,6,5,6,6,6,6,6,4,7,1]
+    inks = [0]*8+[1]*9+[2]*5+[3]*6+[4]*2+[7,7,5,5,5,6,5,6,6,6,6,6,4,1]
     for i,ink in enumerate(inks):
         ox,oy = 24*(i%8),32*(i//8)
         pose = []

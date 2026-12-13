@@ -375,7 +375,7 @@ def objects():
         + [2] * 5
         + [3] * 6
         + [4] * 2
-        + [7, 7, 5, 5, 5, 6, 5, 6, 6, 6, 6, 6, 4, 7, 1]
+        + [7, 7, 5, 5, 5, 6, 5, 6, 6, 6, 6, 6, 4, 1]
     )
     for i, ink in enumerate(inks):
         parts = atlas[f"pig_pose_{i}"]

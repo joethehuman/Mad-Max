@@ -383,31 +383,6 @@ static void cameo(uint8_t pose,uint8_t world,uint8_t feet) {
         object((int16_t)world+part[0]-32, (int16_t)feet+part[1]-40, part[2],part[3]);
 }
 
-static void blocked_pulse(const PigEnemy *perch){
-    /* Choose once, as Eleven can still walk during the deflection. Against
-       the rail there is no space for a wave to return past her face. */
-    static uint8_t close_hit;
-    uint8_t age=13-perch->flash;
-    int16_t x=perch->x;
-    if(age<=1)close_hit=x-(int16_t)pig_x<42;
-    if(close_hit){
-        /* The pulse crumples against the crosspiece and falls in two sparks. */
-        x-=10;
-        if(x<(int16_t)pig_x+13)x=pig_x+13;
-        if(age<5)art(SWISH,x-3,112,PSYCHIC_INK,2);
-        if(age<7)art(CRACK,x+4,106,PSYCHIC_INK,1);
-        if(age>=5){
-            uint8_t fall=age-4;
-            art(STAR,x+2+fall,108+fall,PSYCHIC_INK,1);
-            art(STAR,x+2-(fall>>1),106+2*fall,PSYCHIC_INK,1);
-        }
-    }else{
-        if(age<5)art(CRACK,x-6,108,ITEM_INK,1);
-        if(age<8)art(SWISH,x-8-2*age,112-age,PSYCHIC_INK|S_FLIPX,2);
-        else art(AURA,x-16-age,112-2*age,PSYCHIC_INK,1);
-    }
-}
-
 static void actors(void) {
     uint8_t face=pig_left?S_FLIPX:0;
     uint8_t blink=pig_invincible>12 && (pig_invincible&4);
@@ -425,49 +400,38 @@ static void actors(void) {
     for(uint8_t i=0;i<ENEMY_LIMIT;++i) {
         const PigEnemy *a=pig_enemies+i;
         if(!a->hp && !a->timer)continue;
-        if(a->action==DORMANT){art(DOOR_EYES,a->x+5,103,DEMO_INK,1);continue;}
+        uint8_t flip=a->left?S_FLIPX:0;
+        if(a->action==DORMANT){art(DOOR_EYES,a->x+(a->left?-5:5),103,DEMO_INK|flip,1);continue;}
         if(a->action==EMERGE && a->timer>=7){
             /* The muzzle appears first inside the dark doorway. */
             const uint8_t *part=pig_parts[SMALL_STEP];
             uint8_t count=*part++;
             for(uint8_t j=0;j<count;++j,part+=3){
-                if(part[0]==16)object(a->x-pig_camera+4,a->y-32+part[1],part[2],DEMO_INK);
+                if(part[0]==16)object(a->x-pig_camera+(a->left?-12:4),
+                                      a->y-32+part[1],part[2],DEMO_INK|flip);
             }
             continue;
         }
         uint8_t pose,ink=a->kind==GUARD?GUARD_INK:DEMO_INK;
-        uint8_t flip=a->left?S_FLIPX:0;
         if(a->action==STAGGER){
             pose=a->kind==GUARD?GUARD_AIR:DOG_AIR;
             if(a->timer<=5)++pose;
             motion(pose,a->x,a->y,ink|flip);
             continue;
         }
-        pose=a->action==WINDUP || a->action==CLING ||
+        pose=a->action==WINDUP ||
              (a->action==PERCH && a->timer) ||
              (a->kind==GUARD && a->flash && a->action!=ATTACK)?2:(a->action==ATTACK || a->action==DIVE)?3:
              a->action==RECOVER?4:(pig_beat>>3)&1;
         pose+=a->kind==GUARD?GUARD_STAND:SMALL_STAND;
         art(pose,a->x,a->y,ink|flip,0);
-        if(a->flash){
-            if(a->action==CLING)blocked_pulse(a);
-            else art(AURA,a->x+(a->left?-11:11),a->y-12,PSYCHIC_INK,1);
-        }
+        if(a->flash)art(AURA,a->x+(a->left?-11:11),a->y-12,PSYCHIC_INK,1);
         if(a->action==RECOVER)art(STAR,a->x,a->y-26,PSYCHIC_INK,1);
     }
     if(pig_waffle_x){
         int16_t x=(int16_t)pig_waffle_x-pig_camera-8;
         for(uint8_t i=0;i<4;++i)
             object(x+8*(i&1),pig_waffle_y-8+4*(i&2),i,VECNA_INK|S_BANK);
-    }
-    if(pig_barrier){
-        const PigEnemy *perch=pig_enemies+1;
-        uint8_t height=perch->y+16;
-        /* Only the metal recoils and catches the light on a deflection. */
-        uint8_t ink=perch->flash>=9?ITEM_INK:MAX_INK;
-        int16_t x=pig_barrier_x+(perch->flash>=11);
-        art(PUSHBAR,x-8,height,ink,2);
-        art(PUSHBAR,x+8,height,ink|S_FLIPX,2);
     }
 }
 

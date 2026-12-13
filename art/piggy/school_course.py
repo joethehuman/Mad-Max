@@ -87,7 +87,7 @@ def rooms():
         if kind=='hall':
             entrance(s,352,'AV')
             bench(s,432)
-            entrance(s,947,'FIRE EXIT')
+            entrance(s,947,'CLASSROOM')
         elif kind=='class':
             for x in (576,720): school_window(s,x,32,72,roof=x==576)
             entrance(s,1096,'ART')
@@ -295,13 +295,7 @@ def sheet():
         d.line([(5,9),(9,8),(12,6)],2)
         d.line([(8,10),(10,12),(13,13)],1)
     put(31,7,ceiling_chunk)
-    def bar(d):
-        d.rectangle((0,3,15,8),1)
-        d.line([(1,3),(14,3)],3)
-        d.line([(2,4),(13,4)],2)
-        d.rectangle((1,7,3,10),1);d.rectangle((12,7,14,10),1)
-    put(43,7,bar)
-    put(44,1,lambda d:(d.line([(1,3),(2,4)],3),d.line([(5,4),(6,3)],3)))
+    put(43,1,lambda d:(d.line([(1,3),(2,4)],3),d.line([(5,4),(6,3)],3)))
     save(HERE/'School fighters.aseprite',[('Eleven, Demodogs, Demogorgons and Vecna',[image])],image.size)
 
 if __name__=='__main__':

@@ -18,7 +18,7 @@ def columns(name, width):
 def landmarks():
     # The gameplay anchors travel with their painted doors and furniture.
     for name, marks in [
-        ('Main Hall', dict(AV_DOOR=352, BENCH=460, FIRE_BAR=947)),
+        ('Main Hall', dict(AV_DOOR=352, BENCH=460, CLASS_DOOR=947)),
         ('Classrooms', dict(DESK=684, ART_DOOR=1096, GYM_DOOR=1304)),
         ('West Wing', dict(CLUB_DOOR=124, TROPHIES=792, DANCE_DOOR=1496)),
     ]:

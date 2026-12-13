@@ -7,19 +7,19 @@
 #include <string.h>
 
 enum { HEARTS=3, FULL_HEALTH=3*HEARTS, PULSE_TICKS=10, PULSE_SPEED=5 };
-enum { LUNGE_HIT=1, SWEEP_HIT, FALL_HIT, BAR_CLEAR, WAFFLE_HEAL, PUNCH_HIT, LANDING_HIT };
+enum { LUNGE_HIT=1, SWEEP_HIT, FALL_HIT, WAFFLE_HEAL, PUNCH_HIT, LANDING_HIT };
 enum { BOSS_LEFT_MARK=17, BOSS_RIGHT_MARK=143, BOSS_FEET=118, ARENA_RIGHT=149,
        LEAP_FRAMES=42, BOLT_TELL_FRAMES=42, FALL_TELL_FRAMES=40, PUNCH_TELL_FRAMES=46 };
 enum { BOLT_ATTACK, CEILING_ATTACK, PUNCH_ATTACK };
 enum { VINE_EXTEND, VINE_HOLD, VINE_RETRACT, VINE_HOLD_FRAMES=50 };
-enum { PATROL, REAR, CLINGER, SILL };
+enum { PATROL, REAR, FRONT, SILL };
 
 uint8_t pig_room, pig_health, pig_boss_phase, pig_boss_action, pig_boss_ticks, pig_phase_time;
 uint8_t pig_boss_x, pig_boss_y, pig_boss_left, pig_vine_tip, pig_guard_contact;
 uint8_t pig_y, pig_left, pig_pose, pig_invincible, pig_fx, pig_fx_ticks;
-uint8_t pig_barrier, pig_outro, pig_door_open;
+uint8_t pig_outro, pig_door_open;
 uint8_t pig_beat, pig_wave, pig_cause, pig_freeze, pig_encounter_live;
-uint16_t pig_x, pig_camera, pig_barrier_x;
+uint16_t pig_x, pig_camera;
 int16_t pig_sweep_x, pig_pulse_x;
 uint8_t pig_pulse_y, pig_pulse_left, pig_pulse_live, pig_boss_hp, pig_drop_x, pig_drop_y, pig_drop_target, pig_crouch;
 uint16_t pig_waffle_x;
@@ -50,7 +50,7 @@ typedef struct {
    use the actual AV, Art and Club doorways, even after trimming bays. */
 static const Encounter bouts[]={
     {155,0,SMALL,0,PATROL,PATROL}, {AV_DOOR+69,AV_DOOR,SMALL,SMALL,PATROL,REAR},
-    {529,FIRE_BAR,SMALL,SMALL,PATROL,CLINGER},
+    {529,CLASS_DOOR,SMALL,SMALL,PATROL,FRONT},
     {161,0,GUARD,0,PATROL,PATROL}, {388,544,GUARD,SMALL,PATROL,SILL},
     {ART_DOOR+55,ART_DOOR,SMALL,SMALL,PATROL,REAR},
     {201,CLUB_DOOR,SMALL,SMALL,SILL,REAR},
@@ -66,7 +66,7 @@ static void effect(uint8_t graphic,uint8_t length,uint8_t sound) {
 }
 
 static void enter(uint8_t room) {
-    static const uint16_t exit_center[]={FIRE_BAR,GYM_DOOR,DANCE_DOOR};
+    static const uint16_t exit_center[]={CLASS_DOOR,GYM_DOOR,DANCE_DOOR};
     static const uint16_t snack_x[]={BENCH,DESK,TROPHIES};
     static const uint8_t snack_y[]={87,86,108};
     pig_room=room;
@@ -89,7 +89,7 @@ static void enter(uint8_t room) {
     pig_pulse_x=pig_pulse_y=pig_pulse_left=pulse_hits=0;
     pig_invincible=pig_freeze=pig_fx_ticks=jump_buffer=cooldown=knock=0;
     pig_outro=pig_door_open=pig_cause=failure=strike_gap=pig_pulse_live=0;
-    pig_barrier=0; pig_barrier_x=FIRE_BAR; pig_encounter_live=0;
+    pig_encounter_live=0;
     pig_wave=room<BALLROOM?first_bout[room]:10;
     memset(pig_enemies,0,sizeof(pig_enemies));
     memset(captions,0,sizeof(captions));
@@ -136,7 +136,6 @@ static void move(uint8_t j,uint8_t e) {
     else if(dir)pig_left=dir<0;
     fx+=dir*speed;
     int16_t limit=walk_limit<<4;
-    if(pig_barrier)limit=(FIRE_BAR-13)<<4;
     /* A planted guard fills its visible shoulder width. Eleven can
        retreat, jump its body or pass once it commits and skids. */
     if(pig_room!=BALLROOM && pig_y>106 && !pig_invincible){
@@ -180,16 +179,12 @@ static void move(uint8_t j,uint8_t e) {
 
 static void spawn(uint8_t slot,uint16_t x,uint8_t kind,uint8_t entry) {
     PigEnemy *a=&pig_enemies[slot];
-    a->x=x; a->y=GROUND; a->kind=kind; a->hp=kind==GUARD?3:1; a->left=1; a->flash=0;
-    a->action=entry==CLINGER?CLING:entry==REAR?DORMANT:CHARGE;
+    a->x=x; a->y=GROUND; a->kind=kind; a->hp=kind==GUARD?3:1; a->left=entry!=REAR; a->flash=0;
+    a->action=(entry==REAR || entry==FRONT)?DORMANT:CHARGE;
     a->timer=slot?14:0;
     if(entry==SILL){
         a->action=PERCH;a->timer=0;
         a->y=pig_room==CLASSROOM?80:81;
-    }
-    if(entry==CLINGER){
-        pig_barrier=1;
-        a->y=course_assist==MODE_EASY?108:94;
     }
 }
 
@@ -243,19 +238,20 @@ static void enemy_tick(void) {
         uint16_t dist=distance(a->x,pig_x);
         if(a->timer)--a->timer;
         if(a->action==DORMANT){
-            if(gap>=18){
-                a->action=EMERGE;a->timer=12;a->left=0;a->y=112;
+            /* The classroom ends the hall. Step out as the door comes
+               into view. Rear ambushes still wait for Eleven to pass. */
+            if(gap>=(a->left?-76:18)){
+                a->action=EMERGE;a->timer=12;a->y=112;
                 pig_cue(CUE_TELL);
             }
             continue;
         }
         if(a->action==EMERGE){
-            if(!(a->timer&1))++a->x;
+            if(!(a->timer&1))a->x+=a->left?-1:1;
             a->y=GROUND-(a->timer*2/3);
             if(!a->timer)a->action=CHARGE;
             continue;
         }
-        if(a->action==CLING)continue;
         if(a->action==PERCH){
             /* Give a visible sill dog time to coil before it dives. A long
                chase can leave the window behind Eleven. Pursue on foot
@@ -374,12 +370,7 @@ static void pulse_tick(void) {
         if(distance(pig_pulse_x,a->x)>10 &&
            !(pig_pulse_live==PULSE_TICKS && distance(pig_x,a->x)<=8))continue;
         uint8_t feet=a->y;
-        /* The animal on the raised fire bar is above a standing shot.
-           Let the player see and hear the wave striking the metal. */
-        if(a->action==CLING && pig_pulse_y>feet+2){
-            pig_pulse_live=0;a->flash=13;pig_cue(CUE_CLANG);return;
-        }
-        uint8_t tall=a->kind==GUARD?30:a->action==CLING?23:19;
+        uint8_t tall=a->kind==GUARD?30:19;
         if(pig_pulse_y+7<feet-tall || pig_pulse_y>feet+2)continue;
         /* A first hit makes the big one brace. Clear its rush and turn
            for the exposed back, jump a wave over its arms, or wait for
@@ -391,7 +382,6 @@ static void pulse_tick(void) {
             a->flash=8;pig_pulse_live=0;pig_cue(CUE_CLANG);return;
         }
         pulse_hits|=1u<<i;
-        if(a->action==CLING){pig_barrier=0;pig_cause=BAR_CLEAR;}
         impact_height[i]=GROUND-feet;
         --a->hp;a->action=STAGGER;a->left=!pig_pulse_left;
         a->timer=RECOIL_AIR+RECOIL_PLANT;a->flash=8;

@@ -9,7 +9,7 @@ enum { PIG_FROM_MIND, PIG_FROM_TRACK, PIG_CONTINUE, PIG_FIRST_RUN, PIG_RELEASE }
 enum { HALL, CLASSROOM, DIRECT, LOCKERS, CATWALK, LOBBY, BALLROOM, FIRST_RUN };
 enum { GROUND = 120, SCHOOL_STATE = 10, FIRST_RUN_STATE = 11 };
 enum { SMALL, CASTER, GUARD };
-enum { APPROACH, WINDUP, ATTACK, RECOVER, STAGGER, CHARGE, CLING, EMERGE, DORMANT, PERCH, DIVE };
+enum { APPROACH, WINDUP, ATTACK, RECOVER, STAGGER, CHARGE, EMERGE, DORMANT, PERCH, DIVE };
 enum { BOSS_WAIT, SWEEP_TELL, SWEEP, FALL_TELL, BOSS_OPEN, BOSS_REEL, BOSS_DOWN, CEILING_FALL,
        LEAP_TELL, BOSS_LEAP, PUNCH_TELL, WALL_PUNCH };
 enum {
@@ -19,7 +19,7 @@ enum {
     GUARD_STAND, GUARD_STEP, GUARD_BRACE, GUARD_LUNGE, GUARD_REST,
     VECNA_STAND, VECNA_LOW, VECNA_HIGH, VECNA_CAST, VECNA_KNEEL, VECNA_HURT,
     MAX_BOUND, MAX_FREE, CHAIR, DEBRIS, RUNE, AURA, SWISH, CRACK, STAR, BINDING,
-    CLAW, SPIKES, GLINT, VINE, MAX_STEP, PUSHBAR, DOOR_EYES
+    CLAW, SPIKES, GLINT, VINE, MAX_STEP, DOOR_EYES
 };
 enum { ELEVEN_INK, DEMO_INK, GUARD_INK, VECNA_INK, MAX_INK, PSYCHIC_INK, HAZARD_INK, ITEM_INK };
 enum { ENEMY_LIMIT = 2 };
@@ -31,9 +31,9 @@ typedef struct {
 extern uint8_t pig_room, pig_health, pig_boss_phase, pig_boss_action, pig_boss_ticks, pig_phase_time;
 extern uint8_t pig_boss_x, pig_boss_y, pig_boss_left, pig_vine_tip, pig_guard_contact;
 extern uint8_t pig_y, pig_left, pig_pose, pig_invincible, pig_fx, pig_fx_ticks;
-extern uint8_t pig_barrier, pig_outro, pig_door_open;
+extern uint8_t pig_outro, pig_door_open;
 extern uint8_t pig_beat, pig_wave, pig_cause, pig_freeze, pig_encounter_live;
-extern uint16_t pig_x, pig_camera, pig_barrier_x;
+extern uint16_t pig_x, pig_camera;
 extern int16_t pig_sweep_x, pig_pulse_x;
 extern uint8_t pig_pulse_y, pig_pulse_left, pig_pulse_live, pig_boss_hp, pig_drop_x, pig_drop_y, pig_drop_target, pig_crouch;
 extern uint16_t pig_waffle_x;
