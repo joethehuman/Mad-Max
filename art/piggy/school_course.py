@@ -95,6 +95,16 @@ def eleven_from_max():
             dab(11,25,cream)
             dab(11,26,cream)
             dab(12,26,fold)
+            # Fold both hands across the knee and use denim for the
+            # back leg contour. Leave two slots for the snack on the floor.
+            for x in (4,5):
+                for y in range(24,32):
+                    if cel.getpixel((x,y)) == (*bytes.fromhex(ink),255):
+                        dab(x,y,deep)
+            for y,row in enumerate(('###h##..','hhhmhhh#','mhh#hhm#','....##..')):
+                for x,mark in enumerate(row):
+                    if mark!='.':
+                        dab(14+x,24+y,{'#':ink,'m':shadow,'h':skin}[mark])
         if pose==7:
             dab(7,16,ink)
             dab(7,17,cream)

@@ -399,7 +399,9 @@ def school_objects():
         assert not np.any(y % 8) and np.all(counts <= limits), (key, counts)
 
     for i in range(8):
-        row_budget(f"pig_pose_{i}", (4, 4, 4, 5 if i == 6 else 4))
+        row_budget(f"pig_pose_{i}", 4)
+    for i in (9, 10, 11, 12):
+        row_budget(f"pig_motion_{i}", 3)  # Hallway landings overlap the next enemy
     for i in range(22, 28):
         row_budget(f"pig_pose_{i}", (3, 3, 2, 2) if i in (23, 25) else 3)
     for i in range(5):

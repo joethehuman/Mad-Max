@@ -169,7 +169,7 @@ def sprites():
             # Fit each strip. A ripple needs one object per line, the
             # crouched boss two at his feet while casting the low vine.
             starts = range(0,24,8)
-            if 22<=i<28 or i==34:
+            if i==10 or 22<=i<28 or i==34:
                 bounds=sheet.crop((ox,oy+y,ox+24,oy+y+8)).getbbox()
                 if not bounds:
                     continue
