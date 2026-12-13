@@ -33,6 +33,9 @@ static void open_page(uint8_t page, uint8_t cursor) {
 void opening_dedication(void) BANKED {
     opening_page = DEDICATION;
     dedication_background();
+    /* Let the boot mixer settle before connecting the wave DAC. Doing
+       this next to the routing write leaves a click in one ear. */
+    NR30_REG=0x80;
     for (uint8_t elapsed = 0; elapsed < 150; ++elapsed) {
         vsync();
         if(elapsed<6)NR50_REG=(elapsed+1)*17;

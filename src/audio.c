@@ -33,7 +33,9 @@ void audio_init(void){
     };
     NR52_REG=0x80;NR50_REG=0;NR51_REG=0;NR30_REG=0;
     for(uint8_t i=0;i<16;i++)((volatile uint8_t *)0xff30)[i]=reed[i];
-    NR30_REG=0x80;NR51_REG=0xff;
+    /* Route both channels now. Leave the wave DAC disconnected until
+       opening_dedication has drawn the first frame. */
+    NR51_REG=0xff;
 }
 void round_note(uint16_t hz,uint8_t length,uint8_t level){
     APU_WRITE(NR31_REG,0-length);
