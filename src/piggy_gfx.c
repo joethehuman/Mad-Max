@@ -426,11 +426,12 @@ static void actors(void) {
         art(pose,a->x,a->y,ink|flip,0);
         if(a->flash){
             if(a->action==CLING){
-                /* Even at arm's length the reflected wave can be seen
-                   glancing up off the bar, level with the high target. */
-                uint8_t age=12-a->flash;
-                if(age<5)art(CRACK,a->x,107,PSYCHIC_INK,1);
-                art(age<7?AURA:STAR,a->x-5-age,105-2*age,PSYCHIC_INK,1);
+                /* A low shot folds back off the steel face. Match the
+                   incoming wave, then let it break up above the rail. */
+                uint8_t age=13-a->flash;
+                if(age<5)art(CRACK,a->x-6,108,ITEM_INK,1);
+                if(age<8)art(SWISH,a->x-8-2*age,112-age,PSYCHIC_INK|S_FLIPX,2);
+                else art(AURA,a->x-16-age,112-2*age,PSYCHIC_INK,1);
             }else art(AURA,a->x+(a->left?-11:11),a->y-12,PSYCHIC_INK,1);
         }
         if(a->action==RECOVER)art(STAR,a->x,a->y-26,PSYCHIC_INK,1);
@@ -441,9 +442,13 @@ static void actors(void) {
             object(x+8*(i&1),pig_waffle_y-8+4*(i&2),i,VECNA_INK|S_BANK);
     }
     if(pig_barrier){
-        uint8_t height=pig_enemies[1].y+6;
-        art(PUSHBAR,pig_barrier_x-9,height,ITEM_INK,2);
-        art(PUSHBAR,pig_barrier_x+7,height,ITEM_INK,2);
+        const PigEnemy *perch=pig_enemies+1;
+        uint8_t height=perch->y+16;
+        /* Only the metal recoils and catches the light on a deflection. */
+        uint8_t ink=perch->flash>=9?ITEM_INK:MAX_INK;
+        int16_t x=pig_barrier_x+(perch->flash>=11);
+        art(PUSHBAR,x-8,height,ink,2);
+        art(PUSHBAR,x+8,height,ink|S_FLIPX,2);
     }
 }
 
