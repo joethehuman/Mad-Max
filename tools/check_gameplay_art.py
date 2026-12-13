@@ -7,7 +7,7 @@ import sys
 
 import numpy as np
 from export_ase import frames
-from gameplay_inks import swatches
+from gameplay_inks import swatches, ride_slots, ride_swatches
 from palette import ROOT
 from pack_journey import SOURCES
 from piggy_cameo import BOUND_WORLD, load
@@ -84,6 +84,11 @@ def cgb(im):
     return words(np.asarray(im.convert("RGB")))
 
 
+def ride_rows(stage):
+    rows = ride_swatches()
+    return rows[:6] + [rows[i] for i in ride_slots(stage)]
+
+
 def ride():
     strips = []
     for n in range(22):
@@ -96,8 +101,7 @@ def ride():
         else:
             source = data[key].reshape(-1, 289)
         for j,column in enumerate(source):
-            pals=swatches("ride")
-            if 3760 <= (n*48+j)*8 < 3856:pals[7]=swatches("ride-tank")[0]
+            pals=ride_rows(min(63, (n*48+j)//16))
             strips.append(
                 raster(column[:272], np.arange(17), column[272:], words(pals), 1)
             )
@@ -134,8 +138,7 @@ def ride_materials(actual):
     import json
     lighting=json.loads((ROOT/'art/ride/lighting.json').read_text())
     for stage,table in enumerate(dusk):
-        rows=swatches("ride")
-        if 27<=stage<=33:rows[7]=swatches("ride-tank")[0]
+        rows=ride_rows(stage)
         expected=[]
         for row in rows:
             for rgb in row:
@@ -144,8 +147,11 @@ def ride_materials(actual):
         assert np.array_equal(table,expected),f"lighting at stage {stage}"
     for shift in (0,5,10):
         diffs=np.abs(np.diff((dusk >> shift) & 31, axis=0))
-        # Only the bus/tower slot changes owner while both are offscreen.
-        diffs[[26,33],28:]=0
+        # Only mask the exact accent slot on a change of offscreen users.
+        for i in range(63):
+            for slot,(old,new) in enumerate(zip(ride_slots(i),ride_slots(i+1)),6):
+                if old != new:
+                    diffs[i,4*slot:4*slot+4] = 0
         assert diffs.max()<=1
 
 

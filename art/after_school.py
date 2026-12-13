@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from gameplay_inks import exact_cells, swatches
+from gameplay_inks import exact_cells, ride_swatches
 from lettering import GLYPHS
 from prepare import ROUTE, rise_at
 
@@ -134,9 +134,9 @@ def props():
     # the full silhouette and crown widths when placing street lamps.
     def place(name,x,bottom):
         obj=Image.open(STUDIES/(name+".png")).convert("RGBA")
-        green = name in ("Shelter","Street lamp","Bench","Station wagon",
+        sidewalk = name in ("Shelter","Street lamp","Bench","Station wagon",
                          "Pharmacy","Bicycle shop","Bleachers","Basketball")
-        if green:
+        if sidewalk:
             cool.alpha_composite(obj,(x,bottom-obj.height))
         else:
             warm.alpha_composite(obj,(x//8*8,bottom+3-obj.height))
@@ -275,13 +275,19 @@ def pines():
 def architecture(gate):
     rng=random.Random(104);im=layer();d=ImageDraw.Draw(im)
     # School playing fields: diamond, chain-link backstop, grass stripes and a low dugout.
-    d.polygon([(879,96),(936,86),(1008,91),(948,102)],fill=PINE)
-    d.line([(889,96),(938,88),(994,91)],fill=RIDGE,width=2)
-    for x in range(833,1041,6):
-        d.line((x,86,min(1040,x+14),99),fill=RIDGE)
-        d.line((x,99,min(1040,x+14),86),fill=RIDGE)
-    for x in range(832,1041,26):d.line((x,84,x,100),fill=INK)
+    # Wide diamonds, set against one bank so the wire never vanishes.
+    d.rectangle((832,86,1039,97),fill=PINE)
+    for x in range(832,1040,8):
+        d.line((x,86,x+7,93),fill=RIDGE)
+        d.line((x,93,x+7,86),fill=RIDGE)
+        d.line((x,94,x+3,97),fill=RIDGE)
+        d.line((x+4,97,x+7,94),fill=RIDGE)
+    # At the one tile row shared with the net, keep the mesh in silhouette.
+    d.rectangle((880,80,895,87),fill=RIDGE)
+    for x in range(832,1041,26):
+        if x!=884:d.line((x,84,x,100),fill=INK)
     d.line((831,85,1041,85),fill=INK)
+    d.line((832,98,1040,98),fill=INK)
     # Lower houses on the cross streets keep a second plane behind the shops.
     for x,y,w in [(438,84,36),(1198,79,52),(1334,83,41),(1798,80,47),
                   (3084,81,46),(3451,83,44),(3558,79,50)]:
@@ -348,8 +354,6 @@ def pavement():
                 d.line((x,108-rise,x-3,130-rise),fill=BARK)
                 d.line((x-1,108-rise,x-2,114-rise),fill=INK)
             if x%13==3:d.point((x,111-rise),fill=INK)
-        else:
-            if x%57==0:d.line((x,105-rise,x+2,106-rise),fill=INK)
     for x in range(2,WIDTH-2,9):
         y=rng.randrange(110,131)-rise_at(x)
         if 4056<=x<5928:
@@ -455,7 +459,7 @@ def scene_layers():
         ("Sidewalk trees", trees),
         ("Cemetery masonry and gate", masonry),
         ("School and brick shopfronts", warm),
-        ("Painted metal and green shopfronts", cool),
+        ("Street furniture and small shopfronts", cool),
         ("Skate deck and curb", pavement()),
         ("Rubble, gravel, cones and broken boards", hazards()),
         ("Unbroken near curb", curb),
@@ -468,5 +472,5 @@ if __name__ == "__main__":
     for _, part in layers:
         finished.alpha_composite(part)
     # Reject the specific cell if it cannot encode the artist's exact colors.
-    exact_cells(finished.convert("RGB"), swatches("ride") + swatches("ride-tank"), "After School")
+    exact_cells(finished.convert("RGB"), ride_swatches(), "After School")
     save(layers)

@@ -38,3 +38,15 @@ def exact_cells(image, palettes, name):
         for index, owner in enumerate(owners):
             result.append((tilebytes(options[owner, index]), int(owner)))
     return result
+
+
+def ride_slots(stage):
+    """Map the two off-camera accent slots to inks for this 128px stretch."""
+    timber = 3 <= stage <= 16 or 22 <= stage <= 29
+    tower = 27 <= stage <= 33
+    hoop = 5 <= stage <= 12
+    return (9 if timber else 6, 8 if tower else 10 if hoop else 7)
+
+
+def ride_swatches():
+    return swatches("ride") + [swatches("ride-" + key)[0] for key in ("tank", "slats", "hoop")]
