@@ -3,29 +3,33 @@
 #include "storm_mix.inc"
 
 #define DECLARE(n) extern const StormSky storm_sector_##n
-DECLARE(0); DECLARE(1); DECLARE(2); DECLARE(3); DECLARE(4);
-DECLARE(5); DECLARE(6); DECLARE(7); DECLARE(8); DECLARE(9);
+DECLARE(0); DECLARE(1); DECLARE(2); DECLARE(3);
 static const StormSky *const skies[]={
-    &storm_sector_0,&storm_sector_1,&storm_sector_2,&storm_sector_3,&storm_sector_4,
-    &storm_sector_5,&storm_sector_6,&storm_sector_7,&storm_sector_8,&storm_sector_9};
+    &storm_sector_0,&storm_sector_1,&storm_sector_2,&storm_sector_3};
 
-/* A column contains ten 16-byte-aligned source addresses with the
-   palette in the low nibble. Stream into a spare slot as before. */
+/* A map word packs a tile offset (bits 4..13), a three-bit pattern
+   bank (bits 3,15,14) and palette (bits 0..2). Only the hidden slot
+   receives data. The main map stays live until the next VBlank. */
 static void send_cells(const uint16_t *cells, uint8_t *p,
                        uint8_t bank, uint8_t slot, uint8_t count){
     uint16_t destination = 0x9000u + (int16_t)(int8_t)slot * 16;
+    uint8_t map = CURRENT_BANK;
     VBK_REG = bank;
     do {
         uint16_t cell = *cells++;
-        HDMA1_REG = cell >> 8;
+        uint8_t hi=cell>>8;
+        uint8_t pattern=STORM_ART+(hi>>6)+(((uint8_t)cell&8)>>1);
+        HDMA1_REG = (hi & 0x3f) | 0x40;
         HDMA2_REG = (uint8_t)cell & 0xf0;
         HDMA3_REG = destination >> 8;
         HDMA4_REG = (uint8_t)destination;
         destination += 16;
+        SWITCH_ROM(pattern);
         __critical {
             while(STAT_REG & 2){}
             HDMA5_REG = 0;
         }
+        SWITCH_ROM(map);
         *p++ = slot++;
         *p++ = (uint8_t)(cell & 7) | (bank << 3);
     } while(--count);
@@ -90,6 +94,22 @@ static void paint_edge(const uint16_t *origin, uint8_t *to) NAKED {
         ld (hl),a
         pop hl
         pop de
+        ; The map is in ROMX. Save its bank while fetching the pattern.
+        ldh a,(__current_bank)
+        push af
+        ld a,b
+        rlca
+        rlca
+        and #3
+        bit 3,c
+        jr z,low_page$
+        or #4
+    low_page$:
+        add a,#184
+        ldh (__current_bank),a
+        ld (#_rROMB0),a
+        res 7,b
+        set 6,b
         ld a,c
         and #0xf0
         ld c,a
@@ -104,6 +124,9 @@ static void paint_edge(const uint16_t *origin, uint8_t *to) NAKED {
         ld (de),a
         inc de
         .endm
+        pop af
+        ldh (__current_bank),a
+        ld (#_rROMB0),a
         jp next_mix$
     mix_done$:
         pop de

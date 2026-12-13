@@ -2,12 +2,12 @@
 
 Edit the layered 1× Aseprite files here, then rebuild from the repository root.
 
-* **Outbound skies** and **Return skies** are single, continuous 80-pixel-tall panoramas. Each reaches past the threshold by 24 columns to cover the moving camera and prefetch. The five bank boundaries still follow each course's existing district starts. A landmark appears once at its world position.
+* **Outbound skies** and **Return skies** are single, continuous 80-pixel-tall panoramas. Each reaches past the threshold by 24 columns to cover the moving camera and prefetch. Each course has two map pages. Its five musical districts are independent of the page boundary. A landmark appears once at its world position.
 * **Empty opening** and **Ward opening** are 88×104 RGBA overlays, registered 16 pixels before the last landing. Their top 80 rows share the skyline. The last three rows sit over the void. Every opaque pixel in the assembled image must fit the native palettes.
 * **Fracture faces** has twenty 8×32 sections, A through T. The joins and the sequence for each landing live in `JOINS` and `OUTCROPS` in `art/storm_courses.py`. Spaces separate stone formations. The top row is the contact line. **Drifting shards** supplies the moving sections and the mirrored vertical lift. Cels 3–5 of **Storm surfaces** hold the three fracture stages.
 * **Rolling thunderheads** is the chasing storm. Its 64×104 alpha silhouette defines contact. Preserve it in all twelve cels. Animate the 46 fully covered cells only. Fourteen partial cells slide over the skyline and seven trail over the void. The rolling body, sky and lightning palettes share inks 1–3. Keep those inks identical so the rim can cross the core of a bolt without changing uncovered sky pixels.
 
-The build packs deduplicated tile dictionaries and column maps in banks 184–193. Six columns of overlap cover the transparent contour at a district crossing. Each cell stores the aligned 16-byte source address with its palette in the low nibble. The cartridge check validates those addresses after linking. The renderer streams the next column into a hidden slot and masks the leading edge in work RAM before the usual VBlank transfers.
+The two skies share one atlas in banks 184–190. Each map in banks 176–179 stores ten cells per column. Six columns of overlap precede the page break at column 512 so the storm can sample the previous skyline. Each cell stores a 10-bit tile number, 3-bit source bank and 3-bit palette. The cartridge check validates those addresses after linking. The renderer streams the next column into a hidden slot and masks the leading edge in work RAM before the usual VBlank transfers.
 
 **Pursuit front** and **Descending storm** are earlier studies.
 

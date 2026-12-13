@@ -331,15 +331,39 @@ def storm_brush(animation, mixed, slots):
         out.write(f'#define SKY_LEAD {OVERLAP}\n#define EDGE_UPPER {len(mixed)-len(inks)}\n')
 
 
+# A single seven-bank atlas spans both runs. A native tile address uses
+# bits 4..13. Fold the pattern bank into 15,14,3 and keep 2..0 for ink.
+# Both render paths (hidden-column DMA and the storm cutout) use this word.
+SKY_PAGES = 7
+ATLAS_BANK = 184
+MAP_BANK = 176
+MAP_SPLIT = 512
+
+
 def boundaries(final):
-    course, _ = geometry(final)
-    ids = [0,8,16,25,34] if final else [0,7,14,21,29]
-    # The last camera rail can expose part of the 23-column ring beyond
-    # the threshold. Paint one more column than the ring.
-    return [course[i][0]//8 for i in ids] + [course[-1][0]//8 + 24]
+    # Cache one column beyond the last position of the 23-column ring.
+    return [0, MAP_SPLIT, geometry(final)[0][-1][0]//8 + 24]
 
 
-def landscape(final, rows, mixed):
+def tile_reference(patterns, cell):
+    tile, ink = cell
+    address, page = divmod(patterns.setdefault(tile, len(patterns)), SKY_PAGES)
+    if address >= 1024:
+        raise ValueError('Hawkins sky atlas exceeds seven banks')
+    return ((page & 3) << 14) | (address << 4) | ((page & 4) << 1) | ink
+
+
+def write_atlas(patterns):
+    tiles = list(patterns)
+    for page in range(SKY_PAGES):
+        bits = b''.join(tiles[page::SKY_PAGES])
+        code = f'#pragma bank {ATLAS_BANK+page}\n#include <stdint.h>\n'
+        code += array(f'storm_tiles_{page}', bits)
+        (GEN/f'storm_tiles_{page}.c').write_text(code)
+    print(f'  shared skies: {len(patterns)} distinct patterns, {16 * len(patterns)} bytes')
+
+
+def landscape(final, rows, patterns):
     """Store each skyline once at its full scrolling length, including the gate."""
     sky, = master('Return skies' if final else 'Outbound skies')
     door, = master('Ward opening' if final else 'Empty opening')
@@ -361,39 +385,31 @@ def landscape(final, rows, mixed):
         bg[y*width+last:y*width+last+11] = opening[11*y:11*y+11]
     gate = [opening[11*y+x] for x in range(11) for y in range(10,13)]
 
-    # A leading cloud can straddle districts. Keep just those cells from
-    # the previous district that its transparent edge can ever sample.
-    overlap = {(dx, y) for x,y in mixed if y<10 for dx in range(x-7,0)}
-    lead = OVERLAP
-    assert lead == -min(dx for dx,_ in overlap)
+    # Repeat the six columns immediately before the split. The transparent
+    # contour can read its complete footprint with the map bank unchanged.
     for sector, (start, stop) in enumerate(zip(bounds,bounds[1:])):
-        key = int(final)*5 + sector
-        patterns = {}
-        def ref(tile, ink):
-            # Each graphics bank starts with its aligned pattern table.
-            # check_cart validates the address in the final linked ROM.
-            return 0x4000 + 16 * patterns.setdefault(tile,len(patterns)) + ink
-        cells = []
-        for x in range(start-lead,stop):
-            for y in range(10):
-                if x < 0 or (x<start and (x-start,y) not in overlap):
-                    cells.append(0x4000)
-                else:
-                    cells.append(ref(*bg[y*width+x]))
-        lower = [ref(*cell) for cell in gate] if sector==4 else []
-        size = len(patterns)*16 + (len(cells)+len(lower))*2 + 8
+        key = int(final)*2 + sector
+        cells = [tile_reference(patterns, bg[y*width+max(0, x)])
+                 for x in range(start-OVERLAP, stop) for y in range(10)]
+        lower = [tile_reference(patterns, cell) for cell in gate] if sector else []
+        size = (len(cells)+len(lower))*2 + 6 + (0 if key else 2*SKY_PAGES)
         if size > 16384:
-            raise ValueError(f'Storm sector {key} needs {size} bytes')
-        code = f'#pragma bank {184+key}\n#include "storm_landscape.h"\n'
-        code += 'static ' + array('sky_bits',b''.join(patterns))
+            raise ValueError(f'Storm map {key} needs {size} bytes')
+        code = f'#pragma bank {MAP_BANK+key}\n#include "storm_landscape.h"\n'
         code += 'static ' + array('sky_cells',cells,'uint16_t')
         if lower:
             code += 'static ' + array('door_cells',lower,'uint16_t')
         gate_ptr = 'door_cells' if lower else '0'
-        code += (f'const StormSky storm_sector_{key}={{sky_bits, sky_cells+{lead*10}, '
+        code += (f'const StormSky storm_sector_{key}={{sky_cells+{OVERLAP*10}, '
                  f'{gate_ptr}, {start}}};\n')
+        if not key:
+            # Keep a catalog of the actual objects in the native archive.
+            # check_cart rejects any link that shifts a pattern bank.
+            names = [f'storm_tiles_{n}' for n in range(SKY_PAGES)]
+            code += ''.join(f'extern const uint8_t {n}[];\n' for n in names)
+            code += 'const uint8_t * const storm_pages[]={' + ','.join(names) + '};\n'
         (GEN/f'storm_sector_{key}.c').write_text(code)
-        print(f'  sky {key}: {stop-start} columns, {len(patterns)} patterns, {size} bytes')
+        print(f'  sky map {key}: {stop-start} columns, {size} bytes')
 
 
 def main():
@@ -403,9 +419,11 @@ def main():
     animation=master('Rolling thunderheads')
     mixed,slots=cloud_cells(animation)
     storm_brush(animation, mixed, slots)
+    patterns = {}
     for final in (False,True):
         rows=swatches('storm-'+('return' if final else 'outbound'));colors+=sum(rows,[])
-        landscape(final, rows, mixed)
+        landscape(final, rows, patterns)
+    write_atlas(patterns)
     (GEN/'storm_solid.inc').write_text(f'#define SURFACE_COUNT {len(tiles)//16}\n'
         f'#define SHARED_COUNT {shared}\n#define FINAL_COUNT {shared+len(lifts)//16}\n'
         +'static '+array('surface_tiles',tiles)+'static '+array('lift_tiles',lifts))

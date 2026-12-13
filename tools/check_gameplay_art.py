@@ -14,7 +14,7 @@ from piggy_cameo import BOUND_WORLD, load
 
 sys.path.insert(0, str(ROOT / "art"))
 import maze_map
-from storm_courses import geometry, boundaries, OVERLAP
+from storm_courses import geometry, boundaries, OVERLAP, SKY_PAGES
 
 GEN = ROOT / "build/gen"
 rom = b""
@@ -316,13 +316,20 @@ def storm_reference(final):
 def skyline(final):
     """Read the linked tagged pointers, including the three rows below the horizon."""
     pal = words(swatches("storm-" + ("return" if final else "outbound")))
+    atlas = np.zeros((SKY_PAGES, 1024, 16), dtype=np.uint8)
+    for page in range(SKY_PAGES):
+        name = f"storm_tiles_{page}"
+        bank = unit(name + ".c")[name].reshape(-1, 16)
+        atlas[page,:len(bank)] = bank
     def unpack(data, table, height):
         cells = data[table].reshape(-1, height).T.ravel()
-        return raster(data["sky_bits"], (cells-0x4000) >> 4, cells & 7, pal, len(cells)//height)
+        bank = (cells >> 14) | ((cells & 8) >> 1)
+        ids = 1024 * bank + ((cells >> 4) & 1023)
+        return raster(atlas, ids, cells & 7, pal, len(cells)//height)
     bounds = boundaries(final)
     strips = []
     for s, (start, end) in enumerate(zip(bounds, bounds[1:])):
-        data = unit(f"storm_sector_{int(final)*5+s}.c")
+        data = unit(f"storm_sector_{int(final)*2+s}.c")
         sky = unpack(data, "sky_cells", 10)
         assert sky.shape == (80, (end-start+OVERLAP)*8)
         strips.append(sky)
@@ -369,7 +376,7 @@ def storms():
         expected, base = storm_reference(final)
         compare("sky/" + name, got, expected)
         compare("opening/" + name, lower, base)
-        # Verify the portion of the preceding district sampled through each
+        # Verify the portion of the preceding map page sampled through each
         # mixed cel, including the six heads immediately after the crossing.
         for start, strip in zip(boundaries(final)[1:], strips[1:]):
             for dx, y in mixed:

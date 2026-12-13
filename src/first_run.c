@@ -206,17 +206,15 @@ static void rock_overlay(uint8_t *p,uint16_t col){
         paint_rock(p,course->rocks+i,col,i);
     for(uint8_t j=0;j<course->extras;++j)paint_rock(p,course->shelves+j,col,EXTRA+j);
 }
-static uint8_t district(uint16_t col){
-    uint8_t s=sector;
-    uint16_t x=col<<3;
-    while(s<4 && x>=course->rocks[course->sectors[s+1]].x)++s;
-    while(s && x<course->rocks[course->sectors[s]].x)--s;
-    return s+(finale?5:0);
+/* A map page covers the first 512 columns or the rest of this course.
+   Map paging and the score's five districts are independent. */
+static uint8_t sky_page(uint16_t col){
+    return (finale<<1) + (col >= 512u);
 }
 static void column(uint16_t col){
     uint8_t p[36];
     uint16_t door=col-(course->rocks[course->count-1].x>>3)+2;
-    storm_sky(district(col),col,door<11?(uint8_t)door:NONE,p);
+    storm_sky(sky_page(col),col,door<11?(uint8_t)door:NONE,p);
     rock_overlay(p,col);
     uint16_t off=col&31;
     for(uint8_t y=0;y<18;++y,off+=32){
@@ -391,7 +389,7 @@ static void sky_span(uint8_t *to,const uint8_t *from,uint8_t count) NAKED {
 static void drift_cloud(int16_t next){
     int8_t prior=edge_col-left_col,head=next-left_col;
     if(next!=edge_col && head>=0){
-        storm_edge(district(next),next,mixed);edge_ready=1;
+        storm_edge(sky_page(next),next,mixed);edge_ready=1;
     }
     edge_col=next;
     if(prior<0 && head<0)return;
