@@ -82,17 +82,17 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
     if cold:cold(run,8)
     take(142,14)
     if detours:
-        take(76,22);blocked(145);capture('locker-bay');take(219,15);take(112,14)
+        take(76,23);capture('school-library');take(223,15);take(112,14)
         hint_at(127);hint_at(128,'GYM DOORS JAMMED')
         hint_at(175,'GYM DOORS JAMMED');hint_at(176)
         blocked(152);capture('school-jammed-doors')
     take(228,15);take(22,16);capture('school-art-room')
     if detours:
-        take(20,23);take(23,18);take(20,17);take(20,16)
+        take(20,22);blocked(145);capture('locker-bay');take(219,18);take(20,17);take(20,16)
     take(228,17);walk(131);capture('school-courtyard')
     if detours:
-        take(85,24);take(20,25);take(118,22);take(219,15)
-        take(22,16);take(228,17);take(85,24);take(20,25);take(20,20);take(20,19)
+        take(85,24);take(20,25);take(118,22);blocked(145);take(219,18)
+        take(121,19);take(25,20);take(114,25);take(20,20);take(20,19)
     else:
         take(226,18);walk(121);capture('music-wing');take(121,19)
     take(25,20);take(223,21);walk(65);capture('snow-ball-playable')

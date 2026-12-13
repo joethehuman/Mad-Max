@@ -55,10 +55,10 @@ def wayfinding(cells, room):
                        '03322111')
     # The same little gold paper star as the dance decorations, over the
     # jammed gym and the entrances in the music wing. No new interactions.
-    stars={m.LOBBY: (18,2), m.YARD:(10,6), m.WALK:(15,6), m.BAND:(3,6), m.STORE:(2,6)}
+    stars={m.LOBBY: (18,2), m.YARD:(10,6), m.WALK:(15,6), m.BAND:(3,6), m.STORE:(2,6), m.LOCKER:(27,6)}
     if room in stars:
         x,y=stars[room]
-        if room in (m.BAND, m.WALK, m.STORE):
+        if room in (m.BAND, m.WALK, m.STORE, m.LOCKER):
             tile(x, y, 6, '11101111'
                           '11131111'
                           '11030111'

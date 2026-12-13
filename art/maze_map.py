@@ -75,17 +75,17 @@ drop(RAFTERS,48,WEST,48,'WEST OPENING')
 drop(RAFTERS,116,EAST,116,'EAST OPENING')
 pair(EAST,142,LOBBY,24,'SCHOOL','HOUSE',frame=(132,150))
 
-# The long hall doubles back through the lockers. The library cuts across
-# the yard. Both ways around the fence lead to the music wing.
-pair(LOBBY,76,LOCKER,28,'LOCKER BAY','LOBBY')
+# South Hall doubles back through the library. The push bar in the
+# store comes out by the other route to backstage, across the fence.
+pair(LOBBY,76,BOOKS,23,'SCHOOL LIBRARY','LOBBY')
 door(LOBBY,152,255,0,'blocked','GYM DOORS JAMMED',frame=(131,172))
 pair(LOBBY,228,SOUTH,112,'SOUTH HALL','LOBBY')
-pair(LOCKER,219,SOUTH,223,'SOUTH HALL','LOCKER BAY')
+pair(BOOKS,223,SOUTH,223,'SOUTH HALL','SCHOOL LIBRARY')
 door(LOCKER,145,255,0,'blocked','NO DOOR HANDLE')
 pair(SOUTH,22,ART,124,'ART ROOM','SOUTH HALL')
-pair(ART,20,BOOKS,223,'LIBRARY','ART ROOM')
+pair(ART,20,LOCKER,28,'LOCKER BAY','ART ROOM')
 pair(ART,228,YARD,20,'COURTYARD','ART ROOM','arch','arch',back_frame=(4,33))
-pair(BOOKS,23,WALK,228,'COVERED WALK','LIBRARY')
+pair(LOCKER,219,WALK,228,'COVERED WALK','LOCKER BAY')
 pair(YARD,226,WALK,20,'AROUND THE FENCE','COURTYARD','arch','arch',frame=(211,239),back_frame=(4,33))
 pair(YARD,85,BOOTH,222,'PRACTICE BOOTHS','COURTYARD')
 pair(WALK,121,BAND,219,'BAND ROOM','COVERED WALK')
