@@ -41,6 +41,7 @@ void line(uint8_t y,const char *s){
     VBK_REG=0;set_win_tiles(0,y,20,1,row);
 }
 void font_load(void){
+    field_typeset=0;
     VBK_REG=1;set_bkg_data(208,strlen(glyphs),font);
     fill_win_rect(0,0,20,5,15);VBK_REG=0;
 }

@@ -195,7 +195,18 @@ def check_approaches(main,track):
     print('Checked',len(main)-1,'jumps across all 128 movement phases on track',track)
 
 def check_mechanics(run,track,out):
-    from holly_boards_play import caption
+    from field_cards import retry
+    import numpy as np
+
+    def check_reason(message):
+        # These are now typeset pixels. Check the entire visible LCD strip,
+        # including both controls, instead of decoding the old font IDs.
+        expected = np.asarray(retry(message))
+        actual = run.g.screen.ndarray[120:144, :, :3]
+        assert len(np.unique(actual[expected == 0], axis=0)) == 1
+        assert len(np.unique(actual[expected == 3], axis=0)) == 1
+        assert np.all(actual[expected == 3][0] > actual[expected == 0][0]), message
+
     main,_=get_rocks(track==6)
     check_approaches(main,track)
     # Stand on the first shuttle and allow all personal velocity to decay.
@@ -217,7 +228,7 @@ def check_mechanics(run,track,out):
         run.step(1)
     assert run.byte('run_fail')==2
     run.step(8)
-    assert caption(run,1)=="CAUGHT BY THE STORM"
+    check_reason("CAUGHT BY THE STORM")
     run.step(132);assert run.byte("run_state")==RETRY;run.press("a")
     for _ in range(140):
         run.step(1)
@@ -257,13 +268,14 @@ def check_mechanics(run,track,out):
         staggered |= len(visible)>1
     assert run.byte('run_fail')==1
     run.step(8)
-    assert caption(run,1)=="THE LEDGE CRUMBLED"
+    check_reason("THE LEDGE CRUMBLED")
     run.press("a")
     for _ in range(360):
         if run.byte('run_state')==RETRY:break
         run.step(1,"right")
     run.step(8)
-    assert run.byte("run_state")==RETRY and caption(run,1)=="MISSED THE LEDGE"
+    assert run.byte("run_state")==RETRY
+    check_reason("MISSED THE LEDGE")
     assert {0,1,2}<=depths and staggered,('no falling fragments on LCD',track,depths)
     run.press("a")
     for _ in range(140):

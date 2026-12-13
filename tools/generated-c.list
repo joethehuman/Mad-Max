@@ -17,6 +17,7 @@ cross_col0.c
 cross_col40.c
 cross_patterns.c
 dedication0.c
+field_plates.c
 final_run_art.c
 final_run_map121.c
 final_run_map122.c

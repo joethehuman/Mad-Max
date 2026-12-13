@@ -54,14 +54,14 @@ static void hud(uint8_t at,uint8_t redraw){
     else{
         const MazeDoor *d=doors+at;
         if(d->kind==MZ_BLOCKED)field_card(FIELD_CLUE,d->label,"");
-        else command(d->kind==MZ_DROP?"d ":"u ",d->label);
+        else command(d->kind==MZ_DROP?" d ":" u ",d->label);
     }
     prompt_id=at;
 }
 static void speak(uint8_t kind){
     switch(kind){
-        case THOUGHT_GRAVE:field_prompt(FIELD_MAX,"HE'S STILL HERE.","I NEED A WAY OUT.");break;
-        case THOUGHT_DANCE:field_prompt(FIELD_MAX,"THE SNOW BALL...","LUCAS WAS HERE.");break;
+        case THOUGHT_GRAVE:field_strip(STRIP_SAY_GRAVE);break;
+        case THOUGHT_DANCE:field_strip(STRIP_SAY_DANCE);break;
     }
 }
 static void upload(uint8_t group,uint8_t plate){
@@ -99,7 +99,7 @@ static void enter(uint8_t room,uint8_t x,uint8_t fresh){
     save_room();last_keys=joypad();
 }
 static uint8_t pause_maze(void){
-    field_card(FIELD_PAUSE,"s  RESUME","b  BACK TO TITLE");
+    field_strip(STRIP_PAUSE_2);
     for(;;){
         vsync();uint8_t k=joypad(),edge=k&~last_keys;last_keys=k;
         if(edge&J_B){save_room();return 1;}

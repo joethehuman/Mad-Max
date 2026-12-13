@@ -136,9 +136,9 @@ static uint8_t hint(void){
     }
     return NO_HINT;
 }
-static const char *const prompts[]={"","u  TALK TO HOLLY","","u  WOODLAND PATH",
-    "u  RIDGE PATH","u  ENTER HOUSE","u OPEN DRAWER","",
-    "u USE TELESCOPE","","u  ENTER CAVE","u  INSPECT STONES","d CLIMB DOWN"};
+static const char *const prompts[]={""," u TALK TO HOLLY",""," u WOODLAND PATH",
+    " u RIDGE PATH"," u ENTER HOUSE"," u OPEN DRAWER","",
+    " u USE TELESCOPE",""," u ENTER CAVE"," u INSPECT STONES"," d CLIMB DOWN"};
 static void hud(uint8_t request){
     if(field_pending)return;
     uint8_t h=hint();
@@ -234,9 +234,10 @@ static void interact(void){
     case HOLLY:
         mind_face=vecna_x>vecna_holly_x;
         frame(0);
-        field_prompt(FIELD_HOLLY,"HENRY'S HOUSE IS","PAST THE CREEK.");
+        field_strip(STRIP_SAY_CREEK);
         field_acknowledge();
-        dialogue(FIELD_HOLLY,"I FOUND A LOCKBOX","INSIDE HIS CLOCK.");
+        field_strip(STRIP_SAY_BOX);
+        last_keys=field_wait();last_hint=NO_HINT;
         vecna_progress|=J_TALKED;checkpoint(JOURNEY_LEFT);place_partner(vecna_holly_x);
         partner_left=!mind_face;repaint();break;
     case SHELTER_DOOR:ascend(JOURNEY_WOODS);break;
@@ -363,7 +364,7 @@ uint8_t vecna_play(uint8_t resume) BANKED {
         }
         uint8_t k=joypad(),e=k&~last_keys;last_keys=k;
         if(e&J_START){
-            field_card(FIELD_PAUSE,"s  RESUME","b  BACK TO TITLE");
+            field_strip(STRIP_PAUSE_5);
             do{vsync();k=joypad();e=k&~last_keys;last_keys=k;}while(!(e&(J_START|J_B)));
             if(e&J_B){journey_ready=0;return VECNA_TITLE;}
             HIDE_WIN;last_hint=NO_HINT;continue;

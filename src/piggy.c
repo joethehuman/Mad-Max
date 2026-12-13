@@ -28,8 +28,7 @@ static uint8_t rafter, drops_left, next_attack;
 static uint8_t punch_connected, vine_motion, leap_start, attack_landed;
 static int8_t wall_push;
 PigEnemy pig_enemies[ENEMY_LIMIT];
-char pig_lines[2][21];
-uint8_t pig_role;
+uint8_t pig_strip;
 uint8_t pig_dirty;
 
 static int16_t fx, fy, vy;
@@ -37,7 +36,6 @@ static int8_t knock;
 static uint8_t grounded, jump_buffer, cooldown, strike_gap, pulse_hits;
 static uint8_t failure, paused, assist_room, damage_face;
 static uint16_t walk_limit;
-static const char *captions[2];
 enum { RECOIL_AIR=16, RECOIL_PLANT=5 };
 static uint8_t impact_height[ENEMY_LIMIT];
 
@@ -92,7 +90,7 @@ static void enter(uint8_t room) {
     pig_encounter_live=0;
     pig_wave=room<BALLROOM?first_bout[room]:10;
     memset(pig_enemies,0,sizeof(pig_enemies));
-    memset(captions,0,sizeof(captions));
+    pig_strip=PIG_NO_STRIP;
     chapter_state=SCHOOL_STATE;
     pig_load();
 }
@@ -576,15 +574,6 @@ static void camera_follow(void) {
     pig_camera=desired>max?max:desired;
 }
 
-static void school_text(uint8_t role,const char *first,const char *second) {
-    if(role!=pig_role){pig_role=role;pig_dirty=1;}
-    const char *labels[]={first,second};
-    for(uint8_t i=0;i<2;++i){
-        if(captions[i]==labels[i])continue;
-        captions[i]=labels[i];strcpy(pig_lines[i],labels[i]);pig_dirty=1;
-    }
-}
-
 /* Display the actual open-door gym, native Eleven and approved Max cameo.
    No combat setup, chapter-start, journal, checkpoint, score or boss tick.
    This is called only when Ch4 begins independently, never after a live or
@@ -600,8 +589,7 @@ void piggy_release_recap(void) BANKED {
     pig_health=RECAP_NO_HEARTS;pig_door_open=pig_outro=1;
     pig_boss_phase=4;pig_boss_action=BOSS_DOWN;
     pig_load();
-    memset(captions,0,sizeof(captions));
-    school_text(FIELD_ACTION,"","");
+    pig_strip=PIG_NO_STRIP;
     pig_dirty=7;
     last=joypad();
     /* Faster cold loads buy two visible exit fields without moving the
@@ -703,10 +691,9 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             pig_score();
         }
         if(tutorial && (pig_room!=HALL || (uint16_t)(sys_time-tutorial_start)>=FIELD_TUTORIAL_FRAMES))tutorial=0;
-        if(paused)school_text(FIELD_PAUSE,"s RESUME","b BACK TO TITLE");
-        else if(failure)school_text(FIELD_RETRY,"ELEVEN FELL","a RETRY  b TITLE");
-        else if(tutorial)school_text(FIELD_ACTION,"lr MOVE  a JUMP","b PUSH  d DUCK");
-        else school_text(FIELD_ACTION,"","");
+        uint8_t strip=paused?STRIP_PAUSE_3:failure?STRIP_RETRY_ELEVEN:
+                      tutorial?STRIP_SCHOOL:PIG_NO_STRIP;
+        if(strip!=pig_strip){pig_strip=strip;pig_dirty=1;}
         pig_draw();
     }
 }

@@ -76,7 +76,7 @@ for c in chars:
     rows=bytes.fromhex(GLYPHS[c]);cell=[0]*64
     for y,row in enumerate(rows):
         for x in range(5):
-            if row&(16>>x):cell[y*8+x+1]=3
+            if row&(16>>x):cell[y*8+x+2]=3
     fonts.extend(tilebytes(cell))
 registry+=array('font',fonts)
 
@@ -90,13 +90,13 @@ tab_data=[]
 for label in ("ACTION","CLUE","PAUSED","RETRY","MAX","HOLLY","ELEVEN","VECNA","LUCAS","CASE","GOAL","VOICE"):
     pixels=np.zeros((8,32),dtype=np.uint8)
     width=len(label)*4+4
-    pixels[:7,:width]=3
-    pixels[6,:width]=2
-    pixels[[0,6],0]=pixels[[0,6],width-1]=0
+    pixels[:7,4:4+width]=3
+    pixels[6,4:4+width]=2
+    pixels[[0,6],4]=pixels[[0,6],width+3]=0
     for i,char in enumerate(label):
         for y,row in enumerate(small_caps[char],1):
             for x in range(3):
-                if int(row)&(4>>x):pixels[y,3+4*i+x]=0
+                if int(row)&(4>>x):pixels[y,7+4*i+x]=0
     tab_data.append(b"".join(tilebytes(pixels[:,x:x+8]) for x in range(0,32,8)))
 (GEN/"field_tabs.inc").write_text("static "+array("tabs",b"".join(tab_data)))
 # Dedication inks for the silver player, blue cassette label, orange foam and shared case edges.
@@ -152,6 +152,8 @@ def plate(name, bank, ticks, tiles, palettes):
     registry += 'const Shot '+name+'_shots[]={{'+f'{bank},{ticks},{key}'+'}};\n'
 
 
+from field_cards import build_cards
+build_cards()
 from track_card import build_card
 build_card()
 rise, rise_palettes, rise_accents, rise_objects = encode_levitation()

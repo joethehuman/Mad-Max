@@ -486,7 +486,7 @@ static void restart(uint8_t coda){
     int16_t head=edge_col;edge_col=-1;drift_cloud(head);
     storm_roll();mind_still_frame();
     run_state=coda?CLEAR:SNOW_BALL;
-    if(coda)field_prompt(finale?FIELD_LUCAS:FIELD_MAX,finale?"MAX?":"THE LIGHT IS HERE.","");else {HIDE_WIN;}
+    if(coda)field_strip(finale?STRIP_SAY_LUCAS:STRIP_SAY_LIGHT);else {HIDE_WIN;}
     SHOW_BKG;
     render();
     set_bkg_palette(0,8,storm_inks+(finale?32:0));
@@ -516,9 +516,8 @@ static void miss(uint8_t why){
     action_end();run_warning=warning_hold=0;
     if(why==FALL)HIDE_SPRITES;
     run_state=RETRY;run_fail=why;age=0;
-    const char *reason=why==OVERTAKEN?"CAUGHT BY THE STORM":
-        slab_fell?"THE LEDGE CRUMBLED":"MISSED THE LEDGE";
-    field_card(FIELD_RETRY,reason,"a RETRY  b TITLE");
+    field_strip(why==OVERTAKEN?STRIP_RETRY_STORM:
+                slab_fell?STRIP_RETRY_CRUMBLE:STRIP_RETRY_FALL);
     silence();run_noise(0x67,0x94);
 }
 static void finish(void){
@@ -526,7 +525,7 @@ static void finish(void){
     save_track_clear(finale?FINAL_RUN_TRACK:FIRST_RUN_TRACK);
     run_state=CLEAR;run_fail=0;age=0;clear_walk=0;
     vx=0;run_noise(0x34,0x52);
-    field_prompt(finale?FIELD_LUCAS:FIELD_MAX,finale?"MAX?":"THE LIGHT IS HERE.","");
+    field_strip(finale?STRIP_SAY_LUCAS:STRIP_SAY_LIGHT);
 }
 static uint8_t overlaps(const Rock *r){
     uint16_t l=rock_x(r,run_phase);
@@ -663,13 +662,13 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
                 run_state=OUTSIDE;tape_music_end();
                 return FIRST_RUN_EXIT;
             }
-            if(newly&J_START){run_state=CHASING;HIDE_WIN;warning_hold=warning_clock=0;action_start();}
+            if(newly&J_START){run_state=CHASING;HIDE_WIN;font_load();warning_hold=warning_clock=0;action_start();}
             vsync();continue;
         }
         ++age;
         if(run_state==CHASING){
             if(newly&J_START){
-                action_end();pressed_age=0;run_state=RUN_PAUSE;silence();field_card(FIELD_PAUSE,"r RUN  a JUMP","s RESUME  b TITLE");vsync();continue;
+                action_end();pressed_age=0;run_state=RUN_PAUSE;silence();field_strip(finale?STRIP_PAUSE_6:STRIP_PAUSE_4);vsync();continue;
             }
             motion(keys,newly);
         }else if(run_state==RETRY){
@@ -682,7 +681,7 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
             if(clear_walk<20 && (clear_walk || (newly&J_A))){
                 if(!clear_walk)field_dismiss();
                 ++clear_walk;++run_x;if(++stride==35)stride=0;
-                if(clear_walk==20){age=0;field_prompt(FIELD_MAX,finale?"LUCAS?":"I MADE IT.","");}
+                if(clear_walk==20){age=0;field_strip(finale?STRIP_SAY_FINAL:STRIP_SAY_FIRST);}
             }else if(clear_walk==20 && (newly&J_A)){
                 field_dismiss();
                 run_state=STORY;if(!finale)tape_music_end();return FIRST_RUN_OPENING_REACHED;

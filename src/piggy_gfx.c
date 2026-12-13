@@ -255,10 +255,14 @@ static void vine_tiles(void) {
     vine_axis=axis;vine_first=first;vine_end=end;vine_variant=last_variant;
 }
 
+/* The final hit freezes simulation. Let its flash finish on display
+   time so neither Eleven nor the contact burst stays red on Retry. */
+static uint8_t last_hit;
 static void window_text(void) {
     uint8_t fight=pig_room==BALLROOM && !pig_door_open;
     if(pig_dirty){
-        if(*pig_lines[0])field_card(pig_role,pig_lines[0],pig_lines[1]);
+        last_hit=pig_strip==STRIP_RETRY_ELEVEN?6:0;
+        if(pig_strip!=PIG_NO_STRIP)field_strip(pig_strip);
         else if(pig_health!=RECAP_NO_HEARTS){
             line(0,"");move_win(7,136);SHOW_WIN;
         }else {HIDE_WIN;}
@@ -274,7 +278,7 @@ static void window_text(void) {
         VBK_REG=0;set_win_tiles(17,0,3,1,hearts);
         last_health=pig_health;
     }
-    if(fight && !*pig_lines[0] && pig_health && (pig_dirty || last_boss_hp!=pig_boss_hp)){
+    if(fight && pig_strip==PIG_NO_STRIP && pig_health && (pig_dirty || last_boss_hp!=pig_boss_hp)){
         uint8_t bars[3],remain=pig_boss_hp;
         for(uint8_t i=0;i<3;++i){
             uint8_t count=remain>3?3:remain;
@@ -387,7 +391,9 @@ static void ballroom_cast(void);
 
 static void actors(void) {
     uint8_t face=pig_left?S_FLIPX:0;
-    uint8_t blink=pig_invincible>12 && (pig_invincible&4);
+    uint8_t settled=pig_strip==STRIP_PAUSE_3 || (!pig_health && !last_hit);
+    if(last_hit)--last_hit;
+    uint8_t blink=!settled && pig_invincible>12 && (pig_invincible&4);
     art(pig_pose,pig_x,pig_y,(blink?ITEM_INK:ELEVEN_INK)|face,0);
     /* Reserve complete silhouettes before optional sparks and accents.
        Max's four highlights sit on top of her stationary wall portrait. */
@@ -395,9 +401,9 @@ static void actors(void) {
         cameo(0,124,88);
         ballroom_cast();
     }
-    if(pig_pulse_live)
+    if(pig_pulse_live && (pig_health || !settled))
         art(SWISH,pig_pulse_x,pig_pulse_y+8,PSYCHIC_INK|(pig_pulse_left?S_FLIPX:0),2);
-    if(pig_fx_ticks && pig_fx!=SWISH) {
+    if(pig_fx_ticks && !settled && pig_fx!=SWISH) {
         int16_t x=pig_x+(pig_left?-13:13);
         art(pig_fx,x,pig_y-12,pig_fx==CRACK?HAZARD_INK:PSYCHIC_INK,1);
     }

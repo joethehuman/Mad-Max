@@ -35,6 +35,7 @@ def linked(bank, name):
     return (addr & 0xffff)
 for bank, name in enumerate(("title0", "liner0", "tracks0"), 24):
     require(linked(bank, name) % 16 == 0, f"unaligned cassette atlas {name}")
+require(linked(27,"field_patterns") % 16 == 0, "unaligned field lettering")
 require(linked(150,"rolling") % 16 == 0,"unaligned storm animation")
 require(symbols["_shadow_OAM"] % 256 == 0,"OAM page alignment")
 # The two skies share a pattern catalog. Tiles start at the beginning

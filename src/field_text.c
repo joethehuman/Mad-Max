@@ -1,5 +1,39 @@
 #pragma bank 182
 #include "mind.h"
+#include "motion_video.h"
+#include "field_cards.inc"
+
+extern const uint8_t field_patterns[],field_plates[];
+uint8_t field_typeset;
+
+/* Replace only the reserved 208..255 lettering tiles. The first stays
+   blank, including on the road where it fills the last background row.
+   The live readouts reclaim these tiles through font_load. */
+static void typeset(uint16_t offset, uint8_t wake) NONBANKED {
+    uint8_t caller=CURRENT_BANK;
+    SWITCH_ROM(27);
+    const uint8_t *plate=field_plates+offset;
+    const uint8_t *src=plate+(wake?65:61);
+    uint16_t dest=0x8d10u;
+    VBK_REG=1;
+    for(uint8_t i=*plate;i;i--){
+        uint16_t glyph=src[0]|((uint16_t)src[1]<<8);
+        stream_tiles(field_patterns+glyph,dest,1);
+        src+=2;dest+=16;
+    }
+    fill_win_rect(0,0,20,3,15);
+    if(wake){
+        fill_bkg_rect(1,1,12,2,15);
+        VBK_REG=0;
+        set_bkg_tiles(1,1,12,2,plate+1);
+        set_win_tiles(0,0,20,2,plate+25);
+    }else{
+        VBK_REG=0;
+        set_win_tiles(0,0,20,3,plate+1);
+    }
+    SWITCH_ROM(caller);
+}
+
 
 /* Four adjacent tape-icon glyph slots are available on gameplay cards.
    font_load restores the original icons when entering the tape interface. */
@@ -16,9 +50,22 @@ enum { HINT_LINGER_FRAMES=60 };
 static uint8_t hint_state;
 static uint16_t hint_left_at;
 
+void field_strip(uint8_t card) BANKED {
+    hint_state=HINT_HIDDEN;
+    HIDE_WIN;
+    uint8_t wake=card>=STRIP_WAKE_0;
+    uint8_t road=card==STRIP_WHEELS || card==STRIP_PAUSE_1 ||
+                 (card>=STRIP_RETRY_LIP && card<=STRIP_RETRY_ROCK);
+    typeset(strips[card],wake);
+    field_typeset=1;
+    field_pending=card>=STRIP_SAY_CALL && card<=STRIP_SAY_BOX;
+    move_win(7,wake?128:road?123:120);SHOW_WIN;
+}
+
 /* Text pointers belong to the calling scene's ROM bank. */
 void field_card(uint8_t role,const char *first,const char *second) NONBANKED {
     hint_state=HINT_HIDDEN;
+    if(field_typeset)font_load();
     VBK_REG=0;fill_win_rect(0,0,20,1,208);
     line(1,first);line(2,second);field_tag(role);
     move_win(7,*second?120:128);SHOW_WIN;
