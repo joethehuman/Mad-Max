@@ -156,17 +156,8 @@ def ride_materials(actual):
 
 
 def maze_backdrop(room, im):
-    """The hand-painted plate plus the authored gap, railing and star cells."""
-    from maze_rooms import wayfinding
-    width = maze_map.rooms[room].width
-    raw = cgb(im)[:128, :width].copy()
-    cues = {}
-    wayfinding(cues, room)
-    pal = words(swatches(f"maze-{room}"))
-    for index, (tile, ink) in cues.items():
-        row, col = divmod(index, width//8)
-        raw[row*8:row*8+8, col*8:col*8+8] = pal[ink, indices(np.frombuffer(tile,"u1"))[0]]
-    return raw
+    """Details such as the broken beams live directly on the room master."""
+    return cgb(im)[:128, :maze_map.rooms[room].width].copy()
 
 
 def maze():
@@ -174,13 +165,22 @@ def maze():
     for i in range(12):
         plates.update(unit(f"mazerooms_{i}.c"))
     rooms = [i for i, r in enumerate(maze_map.rooms) if r and i not in (4, 7, 8)]
-    for room, im in zip(rooms, master("Creel House and school"), strict=True):
+    for room, im, used in zip(rooms, master("Creel House and school"), master("Used thresholds"), strict=True):
         width = maze_map.rooms[room].width
         ids = plates[f"ids{room}"].astype(int)
         attrs = plates[f"attr{room}"]
         ids = np.where(attrs & 8, ids + 256, (ids + 128) % 256)
         got = raster(plates[f"pix{room}"], ids, attrs, plates[f"pal{room}"], width // 8)
         compare(f"maze/{room}", got, maze_backdrop(room, im))
+        from maze_rooms import patches
+        after = im.copy()
+        after.alpha_composite(used)
+        for key,x,y,x1,y1 in patches(room, im, after):
+            tile,attr=plates[f"leaf{room}_{key}"].reshape(2,-1)
+            tile=tile.astype(int)
+            tile=np.where(attr & 8, tile+256, (tile+128)%256)
+            got[8*y:8*y1,8*x:8*x1]=raster(plates[f"pix{room}"],tile,attr,plates[f"pal{room}"],x1-x)
+        compare(f"used/{room}",got,maze_backdrop(room,after))
 
 
 def journey():
