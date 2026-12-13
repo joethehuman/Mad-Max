@@ -192,6 +192,10 @@ for stale in GEN.glob('rise*.c'):
     suffix = stale.stem.removeprefix('rise')
     if suffix.isdecimal() and int(suffix) >= len(rise):
         stale.unlink()
+# Keep the earlier performance available as an editable study. Its shot
+# pointers belong with the archived artwork, never in the live fixed-bank
+# registry (which would force the linker to retain both entire films).
+study = ""
 records = []
 # The unlit apex and its three very small lightning / return deltas share
 # bank 47. The complete campaign uses the following banks for other scenes.
@@ -199,12 +203,14 @@ assert len(rise)==26 and sum(len(data) for _,data in rise[22:]) <= 0x4000, 'ceme
 for index, (ticks, data) in enumerate(rise):
     key, bank = f'rise{index}', 25+min(index,22)
     file(bank,key,array(key,data))
-    registry += f'extern const uint8_t {key}[];\n'
+    study += f'extern const uint8_t {key}[];\n'
     records.append(f'{{{bank},{ticks},{key}}}')
-registry += 'const Shot rise_shots[]={' + ','.join(records) + '};\n'
-registry += f'const uint8_t rise_count={len(rise)};\n'
+study += 'const Shot rise_shots[]={' + ','.join(records) + '};\n'
+study += f'const uint8_t rise_count={len(rise)};\n'
 for name, colors in (('rise_pal',rise_palettes), ('rise_accents',rise_accents), ('rise_objects',rise_objects)):
-    registry += array(name,colors,'uint16_t')
+    study += array(name,colors,'uint16_t')
+with (GEN/"rise0.c").open("a") as legacy:
+    legacy.write(study)
 plate('other',55,1,*classify([Image.open(BUILD/'other.png')],reserve_ui=True))
 # Banks 56–60 hold gameplay and menus. Room data starts at 64.
 plate('dedication',61,1,*opening_tiles(Image.open(BUILD/'dedication.png'),DEDICATION_SWATCHES))
