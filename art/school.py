@@ -66,30 +66,63 @@ def window(p,x,y,w,h,evening=False):
     end=x+w-1;bottom=y+h-1
     p.box(x,y,end,bottom,I)
     p.box(x+2,y+2,end-2,bottom-3,G if evening else L)
-    for j,xx in enumerate(range(x+3,end-4,16)):
-        stop=min(end-3,xx+15)
-        horizon=bottom-min(h-15,(19,13,10,15)[j%4])
-        c=T if evening else W
-        p.poly(c,xx-1,horizon+6,xx+2,horizon+2,xx+5,horizon+2,xx+6,horizon,
-               min(stop,xx+10),horizon,stop,horizon+6,stop,bottom-3,xx-1,bottom-3)
+    # One skyline crosses the whole bank of windows. Keep it continuous
+    # behind the mullions and let the treetops clear the short transom.
+    c=T if evening else W
+    high=(12,10,7,6,8,10,14,12,7,5,4,5,8,7,11,13)
+    offset=(x//8)%len(high)
+    if evening and h==56:offset=5 if x in (168,744) else 15
+    ridge=[]
+    for j,u in enumerate(range(x+2,end-2,5)):
+        rise=high[(offset+j)%len(high)]
+        top=bottom-(rise//2+2 if h<32 else rise*2//3+7)
+        ridge.extend((u,top,min(u+2,end-2),top))
+    p.poly(c,x+2,bottom-3,*ridge,end-2,top,end-2,bottom-3)
+    if w==64 and h==56 and x in (312,744):
+        # The water tower from the road, far beyond the playing field.
+        u=x+40
+        p.poly(c,u-6,y+21,u,y+18,u+5,y+21,u+5,y+28,u-6,y+28)
+        p.line(c,u-5,y+28,u-6,y+45)
+        p.line(c,u+4,y+28,u+6,y+45)
+        p.line(c,u,y+29,u,y+45)
+        p.line(c,u-5,y+30,u+5,y+37)
+        p.line(c,u+4,y+30,u-5,y+37)
     if h>=32:
         p.line(S,x+3,bottom-10,end-2,bottom-10,width=2)
         for u in range(x+6,end-7,8):
             p.box(u,bottom-7,u+4,bottom-4,S)
-    for xx in range(x+16,end-3,16):p.line(I,xx,y,xx,bottom,width=2)
+    panes=(w+7)//16
+    for j in range(1,panes):
+        xx=x+w*j//panes
+        p.line(I,xx,y,xx,bottom,width=2)
     p.line(I,x,y+11,end,y+11,width=2)
     if h<32:p.line(I,x,bottom-2,end,bottom-2)
     if h>=32:p.line(I,x,bottom-8,end,bottom-8)
-    for xx in range(x+5,end-6,32):
+    for j in range(0,panes,2):
+        xx=x+w*j//panes+4
         p.line(S if evening else W,xx+5,y+3,xx,y+8)
         p.line(S if evening else W,xx+8,y+3,xx+5,y+6)
     p.line(T if evening else S,x,bottom-1,end,bottom-1)
 
 
-def notices(p,x,t,w=48):
+def notices(p,x,t,w=48,calendar=False):
     p.box(x,t,x+w-1,t+31,O,I)
     p.frame(x+1,t+1,x+w-2,t+30,W)
-    for a,b,c,d in [(4,6,11,13),(17,11,10,16),(w-16,4,11,13),(w-18,20,13,7)]:
+    if calendar:
+        p.box(x+5,t+6,x+25,t+26,I)
+        p.box(x+4,t+5,x+24,t+25,L)
+        p.line(I,x+4,t+10,x+24,t+10)
+        p.dot(x+14,t+6,I)
+        p.line(W,x+9,t+8,x+19,t+8)
+        for u in (9,14,19):
+            p.line(W,x+u,t+12,x+u,t+24)
+        for v in (16,20):
+            p.line(W,x+5,t+v,x+23,t+v)
+        p.box(x+15,t+17,x+17,t+19,O)
+        notes=[(29,6,13,8),(32,16,11,11)]
+    else:
+        notes=[(4,6,11,13),(17,11,10,16),(w-16,4,11,13),(w-18,20,13,7)]
+    for a,b,c,d in notes:
         u,v=x+a,t+b
         p.box(u+1,v+1,u+c,v+d,I)
         p.box(u,v,u+c-1,v+d-1,L)
@@ -307,10 +340,38 @@ def tree(p,x,y,k=1):
     p.line(G,x-3*k,y-41*k,x,y-42*k,x+3*k,y-41*k,width=k)
 
 
+def vestibule(p,a,b,x,vent=False):
+    """Project the brick bay beyond the windows and the fence."""
+    p.box(a,40,b,107,O,I)
+    p.box(a,61,b,107,T,I)
+    p.line(G,a+1,65,b-1,65)
+    p.line(I,a+1,103,b-1,103)
+    # Stepped coping and two cast stone end caps.
+    p.box(a-2,38,b+2,41,I)
+    p.line(W,a,39,b,39)
+    p.box(a,56,b,60,S,I)
+    p.line(W,a+1,57,b-1,57)
+    for side,d in ((a,1),(b,-1)):
+        p.line(I,side+3*d,42,side+3*d,57)
+        p.line(W,side+d,43,side+d,53)
+        p.line(I,side+2*d,66,side+2*d,103)
+        p.line(G,side+d,66,side+d,102)
+        p.line(I,side+5*d,46,side+9*d,46)
+        p.line(I,side+6*d,52,side+11*d,52)
+        p.line(I,side,104,side+5*d,104,width=2)
+    if vent:
+        p.box(x-7,45,x+7,54,I)
+        for y in (46,49,52):p.line(W,x-6,y,x+6,y)
+    else:
+        # The same paper star as the interior decorations hangs from the lintel.
+        p.box(x-7,42,x+7,56,W,I)
+        p.line(I,x,42,x,45)
+
+
 def yard(p,covered=False):
     # Continuous exterior, including the view between the walkway supports.
     p.box(0,0,247,107,W)
-    for x,y in ((15,18),(103,27)):
+    for x,y in (() if covered else ((15,18),(103,27))):
         p.poly(L,x,y,x+7,y-2,x+11,y-5,x+24,y-5,x+30,y-2,x+40,y)
     p.box(0,48,247,95,O)
     p.line(I,0,47,247,47,width=2)
@@ -353,17 +414,11 @@ def yard(p,covered=False):
             p.box(x-2,24,x+1,105,W)
             p.line(I,x+1,24,x+1,105)
         for x in (84,157):tube(p,x)
-        p.box(96,24,143,107,W,I)
-        p.box(96,64,143,103,T,I)
-        p.line(G,97,65,142,65)
-        p.box(208,48,247,107,W,I)
-        p.box(208,64,247,103,T,I)
-        p.line(G,209,65,246,65)
+        vestibule(p,96,143,121)
+        vestibule(p,208,247,228,True)
         arch(p,19)
     else:
-        p.box(64,48,103,107,W,I)
-        p.box(64,64,103,103,T,I)
-        p.line(G,65,65,102,65)
+        vestibule(p,64,103,85)
         arch(p,19);arch(p,225)
 
 
@@ -377,7 +432,7 @@ def stand(p,x,y):
 
 def band(p):
     tube(p,52);tube(p,188)
-    notices(p,96,24,56)
+    notices(p,96,24,56,calendar=True)
     pennant(p,61,33);pennant(p,166,33)
     for x in (125,153,181):
         stand(p,x,106)
@@ -418,11 +473,19 @@ def backstage(p):
         if x<136:star(p,x,y)
         else:p.stamp(x-3,y-3,[W],('...0...','...0...','0000000','.00000.','..000..','.00.00.'))
     flightcase(p,48,108,40);flightcase(p,53,90,30)
-    p.box(210,55,235,107,I)
-    # Two gathered leaves reveal the warm pool of light on the court.
+    # Follow the folds down to the ties. Avoid a rectangular cutout in the fabric.
+    p.poly(I,222,28,224,28,231,63,237,80,232,105,232,107,213,107,208,81,215,63)
     for x,d in ((209,1),(236,-1)):
-        p.poly(R,x,54,x+d*13,54,x+d*8,69,x+d*2,80,x+d*6,106,x,107,edge=I)
-        p.line(W,x,80,x+d*3,80,width=2)
+        p.poly(R,x,37,x+10*d,31,x+7*d,56,x+1*d,80,x+5*d,107,x,107)
+        p.line(S,x+6*d,36,x+5*d,54,x,78,width=2)
+        p.line(I,x+11*d,31,x+8*d,56,x+2*d,80,x+6*d,107)
+        p.line(W,x-3*d,80,x+3*d,80,width=2)
+        p.line(S,x,83,x+2*d,107,width=2)
+    # A scalloped pelmet unifies the curtain along the same rod.
+    for x in (136,165,194,223):
+        p.poly(R,x,19,x+29,19,x+28,26,x+22,33,x+13,36,x+4,32,x,25)
+        p.line(I,x,22,x+4,31,x+11,35,x+18,35,x+25,31,x+29,22,width=2)
+        p.line(S,x+3,23,x+9,30,x+17,31,x+25,26,width=2)
     p.poly(W,220,101,225,101,234,107,211,107)
     p.line(W,216,98,229,98)
     p.line(W,219,96,226,96)
@@ -612,7 +675,7 @@ def wing(kind,width):
     p.layer('Classroom fixtures')
     if kind=='hall':
         for x,n in ((0,4),(152,5),(288,2),(432,5),(568,3)):lockers(p,x,n,120)
-        for x in (88,384,520):notices(p,x,24)
+        for x in (88,384,520):notices(p,x,24,calendar=x==384)
         for x in (8,160,440):pennants(p,x)
         clock(p,304)
         pennant(p,580,31)
@@ -642,7 +705,7 @@ def wing(kind,width):
         for x in (0,288,664,816):lockers(p,x,4,120)
         for x in (8,296,664,816):pennants(p,x)
         for x in (168,376,744,920):ledge(p,x,64,True)
-        for x in (240,544):notices(p,x,24)
+        for x in (240,544):notices(p,x,24,calendar=x==240)
         showcase(p,m['TROPHIES']-48,56,3)
         clock(p,504)
         hall_door(p,622,'EQUIP',True)

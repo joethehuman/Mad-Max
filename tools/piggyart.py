@@ -97,7 +97,11 @@ def scene(i, kind, name, width, masters, pinned_accents):
     if kind=='ballroom':
         patterns=list(patterns)
         vine_cells=motion.vines(patterns,maps,masters[0],motion.cels(ART,SPRITE_INKS),tile,data)
-    assert len(patterns)<=333, (name,len(patterns))
+    # The first 128 tiles live in bank 0. Never place school graphics
+    # over the first partial heart (bank 1, tile 202) or the binding meter.
+    limit = 326 if kind == 'ballroom' else 330 if kind in ('hall','class','west') else 333
+    assert len(patterns) <= limit, (name, len(patterns), 'HUD starts at', limit)
+
     # Palette 7 belongs to dialogue across all rooms.
     colors += [(13,12,25),(250,226,210),(102,66,92),(245,213,185)]
     content = f'#pragma bank {136+i}\n#include "game.h"\n'
