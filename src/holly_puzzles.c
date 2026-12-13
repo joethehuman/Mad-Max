@@ -156,63 +156,50 @@ static uint8_t ring(uint8_t oam, const uint8_t *parts, uint8_t n,
     }
     return oam;
 }
-enum { BRASS, AMBER, LIT, NEAR };
-enum { AIM=1, MAGNIFICATION=2, ROTATION=4, FOCUSED=7 };
-static uint8_t focus(uint8_t pan, uint8_t zoom, uint8_t angle) {
-    return (pan>=5 && pan<=7 ? AIM : 0) |
-           (zoom==1 ? MAGNIFICATION : 0) | (angle==1 ? ROTATION : 0);
+/* One physical sighting cap. Both small rings move rigidly around the
+   central saddle. The three sights always share one finish. */
+static uint8_t focused(uint8_t pan,uint8_t zoom,uint8_t angle) {
+    return pan>=5 && pan<=7 && zoom==1 && angle==1;
 }
-static void turn_cap(uint8_t angle, uint8_t pan, uint8_t match) {
+static void turn_cap(uint8_t angle,uint8_t locked) {
     static const int8_t needle_x[] = {18, 24, -18, -24};
     static const int8_t needle_y[] = {-24, 18, 24, -18};
-    static const int8_t port_x[] = {32, -32, -32, 32};
-    static const int8_t port_y[] = {32, 32, -32, -32};
+    static const int8_t port_x[] = {30, -30, -30, 30};
+    static const int8_t port_y[] = {30, 30, -30, -30};
     uint8_t oam;
-    uint8_t center = match & AIM ? LIT : pan==4 || pan==8 ? NEAR : BRASS;
     DISABLE_OAM_DMA;
-    oam = ring(0, fork_parts, FORK_PARTS, 74 - 16, 48 - 16, center);
-    oam = ring(oam, needle_parts, NEEDLE_PARTS, 74 + needle_x[angle] - 8, 48 + needle_y[angle] - 8, match & MAGNIFICATION ? LIT : BRASS);
-    ring(oam, port_parts, PORT_PARTS, 74 + port_x[angle] - 8, 48 + port_y[angle] - 8, match & ROTATION ? LIT : AMBER);
+    oam=ring(0,fork_parts,FORK_PARTS,80-16,56-16,locked);
+    oam=ring(oam,needle_parts,NEEDLE_PARTS,80+needle_x[angle]-8,56+needle_y[angle]-8,locked);
+    ring(oam,port_parts,PORT_PARTS,80+port_x[angle]-8,56+port_y[angle]-8,locked);
     ENABLE_OAM_DMA;
 }
-static void change_view(uint8_t zoom, uint8_t pan, uint8_t angle, uint8_t match) {
+static void change_view(uint8_t zoom,uint8_t pan,uint8_t angle,uint8_t locked) {
     uint8_t page = SCY_REG ? 0 : 16;
     if (zoom == 0) holly_zoom_one(page, pan);
     else if (zoom == 1) holly_zoom_two(page, pan);
     else holly_zoom_three(page, pan);
     /* Publish all sight sprites with the matching map in the same VBlank.
        Font and reticle tiles stay at the same addresses in either mode. */
-    turn_cap(angle,pan,match);
+    turn_cap(angle,locked);
     vsync();
     if (zoom == 2) LCDC_REG |= LCDCF_BG8000;
     else LCDC_REG &= ~LCDCF_BG8000;
     SCY_REG = page << 3;
 }
-/* Three engraved diamonds give a non-colour cue, one for each dial. */
-static const uint8_t diamonds[]={
-    0,0, 16,16, 40,40, 68,68, 40,40, 16,16, 0,0, 0,0,
-    16,16, 56,56, 124,124, 254,254, 124,124, 56,56, 16,16, 0,0
-};
-static void sight_marks(uint8_t match) {
+static void sight_label(uint8_t locked) {
     uint8_t row[14];
-    const char *label=match==FOCUSED?"IN FOCUS":"   FOCUS";
-    for(uint8_t i=0;i<8;++i)row[i]=font_id(label[i]);
-    for(uint8_t i=0;i<3;++i){
-        row[8+2*i]=208;row[9+2*i]=(match&(1u<<i))?247:246;
-    }
+    const char *label=locked?"      IN FOCUS":"LINE UP SIGHTS";
+    for(uint8_t i=0;i<14;++i)row[i]=font_id(label[i]);
     set_win_tiles(6,0,14,1,row);
 }
 uint8_t holly_scope(uint8_t aligned) BANKED {
     static const uint16_t reticle_colors[] = {
-        RGB(0,0,0), RGB(3,4,6), RGB(21,16,10), RGB(31,28,16),
-        RGB(0,0,0), RGB(3,4,6), RGB(17,12,10), RGB(31,18,10),
-        RGB(0,0,0), RGB(1,9,12), RGB(6,26,26), RGB(25,31,29),
-        RGB(0,0,0), RGB(8,5,4), RGB(30,21,7), RGB(31,31,25)
+        RGB(0,0,0), RGB(4,3,5), RGB(24,16,8), RGB(30,22,13),
+        RGB(0,0,0), RGB(9,5,4), RGB(31,29,20), RGB(31,31,26)
     };
     uint8_t pan = 10, zoom = 0, angle = 0, steady = 0;
     open_board();
-    set_sprite_palette(0, 4, reticle_colors);
-    VBK_REG=1;set_bkg_data(246,2,diamonds);VBK_REG=0;
+    set_sprite_palette(0, 2, reticle_colors);
     set_sprite_data(0, sizeof(sight_patterns)/16u, sight_patterns);
     uint8_t match=0;
     if (aligned) {
@@ -221,12 +208,12 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
         holly_zoom_three(SCOPE_LOAD,0);
         holly_zoom_one(0,pan);
         field_card(FIELD_ACTION,"lr AIM  ud ZOOM 1X","a TURN CAP  b LOWER");
-        sight_marks(0);
+        sight_label(0);
     } else {
         holly_confirm_view(1);
         board_notice(FIELD_CLUE,"BRANCHES BLOCK IT.","TRY THE PINE.",40);
     }
-    turn_cap(angle,pan,0);
+    turn_cap(angle,0);
     vsync();
     set_bkg_palette(0, 8, scope_colors);
     SHOW_SPRITES;
@@ -250,28 +237,30 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
             grit(0x19, 0x42);
         }
         if (old_pan!=pan || old_zoom!=zoom || (edge&J_A)) {
-            uint8_t next=focus(pan,zoom,angle);
+            uint8_t next=focused(pan,zoom,angle);
             if (old_zoom!=zoom) grit(0x32, 0x32);
             if (old_pan!=pan || old_zoom!=zoom) change_view(zoom,pan,angle,next);
-            else { turn_cap(angle,pan,next); vsync(); }
+            else { turn_cap(angle,next); vsync(); }
             if (old_zoom!=zoom) {
                 uint8_t digit=font_id('1'+zoom);
                 set_win_tiles(16,1,1,1,&digit);
             }
-            if (next & ~match) chime(next==FOCUSED?7:4);
-            match=next;
-            sight_marks(match);
+            if(next!=match){
+                if(next)chime(7);
+                sight_label(next);
+                match=next;
+            }
             steady=0;
         }
         /* A turns once on its edge. Holding the cap in place is steady too. */
-        if (match==FOCUSED && !(keys & (J_LEFT|J_RIGHT|J_UP|J_DOWN))) {
+        if (match && !(keys & (J_LEFT|J_RIGHT|J_UP|J_DOWN))) {
             if (++steady == 24) break;
         } else steady = 0;
     }
     mind_sound(3);
     if (pan!=6) change_view(1,6,angle,match);
     field_prompt(FIELD_HOLLY,"A CAVE BELOW","THE WHITE LEDGE!");
-    sight_marks(FOCUSED);
+    sight_label(1);
     board_wait();
     tape_dim_display();
     holly_confirm_view(0);

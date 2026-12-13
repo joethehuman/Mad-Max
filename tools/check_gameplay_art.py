@@ -488,7 +488,7 @@ def boards():
     from PIL import Image, ImageDraw
 
     mask = Image.new("1", (160, 120), 1)
-    ImageDraw.Draw(mask).ellipse((25, 4, 135, 114), fill=0)
+    ImageDraw.Draw(mask).ellipse((25, 5, 134, 114), fill=0)
     bezel = None
     lenses = [unit(f"holly_zoom_{z}.h", 228+z) for z in (1, 2, 3)]
     common, near, far = [d["scope_patterns"].reshape(-1,16) for d in lenses]

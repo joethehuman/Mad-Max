@@ -1,7 +1,6 @@
 """Draw the clock drawer, telescope landscape and rock board directly on Game Boy pixels."""
 import sys
 from pathlib import Path
-from math import pi, sin, cos
 from PIL import Image, ImageDraw
 import numpy as np
 
@@ -271,29 +270,44 @@ assert 1<=len(ROCKS)<=8 and all(0<i%WIDTH<WIDTH-1 and WIDTH<i<len(CELLS)-WIDTH f
 # The sighting cap is drawn on the object plane, fixed in screen space.
 def scope_view(zoom,pan,obscured=False,closeup=False):
     w,h=160,120
-    plate=details('Telescope housing')[0].copy();d=ImageDraw.Draw(plate)
+    plate=details('Telescope housing')[0].copy()
     view=Image.new("L",(w,h),3);p=ImageDraw.Draw(view)
     # Large coherent shapes survive even on the smallest zoom stop.
     shift=(pan-6)*4
-    cx,cy=74+shift,48
+    cx,cy=80+shift,56
     def point(x,y):return (cx+x*zoom,cy+y*zoom)
+    def face(points,ink):
+        p.polygon([point(x,y) for x,y in points],fill=ink)
     def land(points,col):
-        p.polygon([point(x,y) for x,y in points]+[(255,143),(-98,143)],fill=col)
-    land([(-130,23),(-58,6),(-38,10),(-18,-2),(-11,4),(0,2),(20,3),(35,0),(48,6),(78,-3),(110,3)],2)
-    land([(-130,25),(-28,12),(-16,9),(-9,1),(-5,-5),(0,0),(5,-5),(10,5),(18,9),(27,10),(46,3),(120,14)],1)
-    # One lighter face stops below the notch so both peaks keep their dark contour.
-    p.polygon([point(-5,-4),point(-7,3),point(-11,6)],fill=2)
-    p.polygon([point(5,-4),point(8,3),point(12,6),point(9,2)],fill=2)
-    # A pale high-altitude cloud bank and two wind-scoured foothill strata.
-    p.polygon([(25,25),(43,24),(51,21),(64,22),(70,19),(80,20),(90,24),(110,25)],fill=2)
-    p.line([(39,27),(56,25),(69,25)],fill=2)
-    # Narrow stone needle and its footing sit down and right of the fork.
-    p.polygon([point(8,18),point(10,15),point(12,8),point(13,10),point(13,14),point(16,18)],fill=0)
-    p.polygon([point(12,10),point(12,15),point(10,17)],fill=3)
-    land([(-120,37),(-26,21),(-18,14),(-11,15),(-7,20),(3,25),(9,19),(22,14),(30,19),(120,24)],2)
-    # White shelf and cave. At middle zoom it sits in the third port.
-    p.polygon([point(-22,18),point(-19,14),point(-13,13),point(-9,15),point(-12,17)],fill=3)
-    p.polygon([point(-19,18),point(-17,15),point(-15,15),point(-14,18)],fill=0)
+        p.polygon([point(x,y) for x,y in points]+[(300,180),(-180,180)],fill=col)
+    # All three landmarks are attached to the same piece of terrain.
+    # Behind it, more distant hills meet a bank of thin evening cloud.
+    land([(-130,23),(-51,5),(-38,8),(-19,-3),(-13,1),(-6,3),
+          (18,1),(27,-2),(36,4),(54,0),(120,6)],2)
+    land([(-120,11),(-20,11),(-12,5),(-5,-4),(0,0),
+          (5,-4),(10,3),(22,9),(32,9),(120,4)],1)
+    # Two broken slopes on either side of the saddle. Avoid introducing
+    # isolated bright dots that could be mistaken for a separate target.
+    face([(-5,-4),(-7,2),(-10,5),(-9,2)],2)
+    face([(5,-4),(7,1),(11,5),(8,4),(6,2)],2)
+    face([(-5,-4),(-4,-2),(-3,0),(-5,5),(-4,1)],0)
+    face([(5,-4),(4,-1),(2,2),(0,3),(2,3),(0,6),(4,3)],0)
+    p.polygon([(27,26),(42,25),(49,22),(59,22),(64,20),(76,20),
+               (81,22),(85,22),(90,25),(107,26)],fill=2)
+    p.line([(49,28),(60,27),(67,28)],fill=2)
+    p.line([(90,29),(103,29),(109,31)],fill=2)
+    # A thin spire, sun on its western face, stands clear of the scree.
+    face([(7,16),(10,12),(11,8),(12,6),(13,7),(14,12),(17,15)],0)
+    face([(9,15),(11,11),(12,7),(12,12)],3)
+    land([(-120,20),(-32,20),(-22,15),(-15,14),(-8,18),
+          (0,23),(8,20),(19,13),(31,19),(120,19)],2)
+    # The pale shelf wraps the cave mouth. A small dark base keeps it
+    # distinct when the bright edge runs past one of the etched rings.
+    face([(-23,17),(-19,13),(-14,12),(-10,13),(-8,14),(-12,15),(-13,17)],3)
+    face([(-18,17),(-17,14),(-16,13),(-14,13),(-13,14),(-12,17)],0)
+    face([(-19,18),(-16,17),(-12,17),(-14,18)],1)
+    if zoom==1:
+        land([(-120,24),(-33,31),(-20,36),(-9,43),(2,42),(14,36),(27,34),(39,28),(120,25)],1)
     if closeup:
         view=details('Confirmed cave')[0].copy();p=ImageDraw.Draw(view)
     if obscured:
@@ -301,13 +315,14 @@ def scope_view(zoom,pan,obscured=False,closeup=False):
         for x,y in [(60,82),(79,65),(100,40)]:
             p.line([(x,y),(x-22,y-17),(x-27,y-39)],fill=0,width=5)
             p.line([(x+4,y-4),(x+33,y+2),(x+45,y-5)],fill=0,width=4)
-    mask=Image.new("1",(w,h));ImageDraw.Draw(mask).ellipse((25,4,135,114),fill=1)
+    mask=Image.new("1",(w,h));ImageDraw.Draw(mask).ellipse((25,5,134,114),fill=1)
     aperture=np.asarray(mask,dtype=bool)
-    for x in (7,152):
-        for y in (9,109):
-            d.ellipse((x-3,y-3,x+3,y+3),fill=2,outline=1);d.line((x-1,y+1,x+1,y-1),fill=0)
+    # Two cast brass halves. Slotted screws are inset into the mounting lugs.
+    plane=np.array(plate)
+    plane[:,80:]=plane[:,:80][:,::-1]
+    plane[60:]=plane[:60][::-1]
     # Four shared inks at the curved edge keep the metal bezel fixed while panning.
-    art=np.array(plate);landscape=np.asarray(view)
+    art=plane;landscape=np.asarray(view)
     owners=np.empty((15,20),dtype=np.uint8)
     for y in range(0,h,8):
         for x in range(0,w,8):
@@ -316,8 +331,8 @@ def scope_view(zoom,pan,obscured=False,closeup=False):
                 art[box]=landscape[box];owner=3
             elif inside.any():
                 metal=np.take([0,0,1,3],art[box])
-                field=np.take([0,2,2,3],landscape[box])
-                art[box]=np.where(inside,field,metal);owner=2
+                field=landscape[box]
+                art[box]=np.where(inside,field,metal);owner=3
             else:owner=1
             owners[y//8,x//8]=owner
     return Image.fromarray(art),lambda x,y:int(owners[y//8,x//8])
@@ -371,14 +386,9 @@ blocked,inks=atlas.frame(*scope_view(1,6,True))
 atlas.output.extend((arr("scope_maps",m+blocked),arr("scope_attrs",a+inks)))
 atlas.finish("holly_confirm.h")
 
-def reticle(size,radius,needle=False):
-    index=0 if size==32 else 1 if needle else 2
-    im=details('Optical gauges')[index].crop((0,0,size,size))
-    if needle:ImageDraw.Draw(im).line((7,0,8,2),fill=3)
-    return im
 sprites=[];parts=[]
-for name,size,rad in [('fork',32,13),('needle',16,8),('port',16,6)]:
-    im=reticle(size,rad,name=='needle');cells=[]
+for i,(name,size) in enumerate([('fork',32),('needle',16),('port',16)]):
+    im=details('Optical gauges')[i].crop((0,0,size,size));cells=[]
     for y in range(0,size,8):
         for x in range(0,size,8):
             b=pat(im.crop((x,y,x+8,y+8)))
