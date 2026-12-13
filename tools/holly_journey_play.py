@@ -1,6 +1,7 @@
 """Walk Chapter 5 and exercise the three boards with actual controller input."""
 from course_puzzles import check_door_hint, move, wait
-from holly_boards_play import caption, clock, scope, rocks
+from field_cards import reply
+from holly_boards_play import assert_panel, clock, scope, rocks
 
 SHELTER, WOODS, CREEK, HOUSE, SHELF, BARRENS, CAVE, BOTTOM = range(8)
 
@@ -56,7 +57,8 @@ def journey(run, capture=lambda label:None):
     door(SHELF)
     tap('select');assert not run.byte('field_pending')
     tap('up')
-    assert caption(run,2)=='I NEED A TELESCOPE.' and run.byte('field_pending')
+    assert_panel(run, reply("MAX", "TOO BLURRY.", "I NEED A TELESCOPE."))
+    assert run.byte('field_pending')
     tap('a');tap('up');assert not run.byte('field_pending')
     cross(WOODS,'left')
     cross(CREEK,'right')

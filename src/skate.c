@@ -1,4 +1,5 @@
 #pragma bank 149
+#include "score.h"
 #include "skate.h"
 #include "tape.h"
 #include "campaign.h"
@@ -80,7 +81,7 @@ static void crash(uint8_t reason){
     action_end();chapter_state=CRASH;timer=0;speed=jump_buffer=0;height=lift=0;
     impact=reason;
     if(impact!=HIT_OVERHEAD)z=air=0;
-    grit(0x64,0xa2);
+    grit(0x64,0x72);
 }
 void skate_crash_tick(void) BANKED {
     /* Show the actual point of contact before the fall and retry card. */
@@ -133,8 +134,8 @@ static void land(uint8_t j){
         }
         /* The rear wheels answer the first contact four fields later.
            Keep the push, takeoff and landing at distinct pitches. */
-        grit(0x43,0x61);
-    }else grit(0x43,0x42);
+        grit(0x43,0x41);
+    }else grit(0x43,0x32);
     jump_clear=0;
 }
 void ride(uint8_t j,uint8_t hit) BANKED {
@@ -143,7 +144,7 @@ void ride(uint8_t j,uint8_t hit) BANKED {
         ride_tutorial=0;HIDE_WIN;
     }
     if(hit&J_START){
-        action_end();jump_buffer=0;ride_tutorial=0;chapter_state=PAUSED;road_caption(12);silence();return;
+        action_end();jump_buffer=0;ride_tutorial=0;chapter_state=PAUSED;road_caption(12);pause_sound(0);return;
     }
     uint16_t before=world_x;
     ++phase;
@@ -157,7 +158,7 @@ void ride(uint8_t j,uint8_t hit) BANKED {
     if(jump_buffer && !(j&(J_B|J_DOWN)))tuck_time=0;
     accelerate(j);
     if(jump_buffer && !air && !tuck_time){
-        jump_buffer=0;lift=POP;height=0;air=1;grit(0x24,0x63);
+        jump_buffer=0;lift=POP;height=0;air=1;grit(0x24,0x32);
     }
     if(jump_buffer)--jump_buffer;
     if(air){
@@ -185,12 +186,12 @@ void ride(uint8_t j,uint8_t hit) BANKED {
         if(m->kind==GAP && world_x+3>=m->x && world_x<far+3 && z<3 && !granted
            && !(air && lift>0 && world_x<m->x)){
             if(air && lift<0 && world_x+3>=far){
-                granted=1;clean_boost=0;speed=(speed*3u)>>2;rough_time=18;grit(0x47,0x63);
+                granted=1;clean_boost=0;speed=(speed*3u)>>2;rough_time=18;grit(0x47,0x53);
             }else{crash(world_x<m->x+4?HIT_LIP:SHORT_LANDING);return;}
         }
         if(m->kind==ROUGH && world_x>=m->x && world_x<far && z<4){
             if(!granted){
-                grit(0x47,0x63);rough_time=32;granted=1;clean_boost=0;
+                grit(0x47,0x53);rough_time=32;granted=1;clean_boost=0;
                 if(clean_jumps)--clean_jumps;
             }
             if(speed>ROLL_SPEED)speed=(speed-ROLL_SPEED>7)?speed-7:ROLL_SPEED;

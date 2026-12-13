@@ -1,7 +1,9 @@
 #pragma bank 56
+#include "score.h"
 #include "mind_maze.h"
 #include "campaign.h"
-#include "snowball.h"
+#include "story_film.h"
+#include "skate.h"
 #include "maze_layout.h"
 #include "tape.h"
 
@@ -42,26 +44,16 @@ static uint8_t nearby(void){
     }
     return nearest;
 }
-static void command(const char *key,const char *name){
-    char text[21];uint8_t i=0;
-    while(*key && i<20)text[i++]=*key++;
-    while(*name && i<20)text[i++]=*name++;
-    text[i]=0;field_card(FIELD_ACTION,text,"");
-}
 static void hud(uint8_t at,uint8_t redraw){
     if(field_pending || (!redraw && at==prompt_id))return;
     if(at==255)HIDE_WIN;
-    else{
-        const MazeDoor *d=doors+at;
-        if(d->kind==MZ_BLOCKED)field_card(FIELD_CLUE,d->label,"");
-        else command(d->kind==MZ_DROP?"d ":"u ",d->label);
-    }
+    else field_strip(doors[at].card);
     prompt_id=at;
 }
 static void speak(uint8_t kind){
     switch(kind){
-        case THOUGHT_GRAVE:field_prompt(FIELD_MAX,"HE'S STILL HERE.","I NEED A WAY OUT.");break;
-        case THOUGHT_DANCE:field_prompt(FIELD_MAX,"THE SNOW BALL...","LUCAS WAS HERE.");break;
+        case THOUGHT_GRAVE:field_strip(STRIP_SAY_GRAVE);break;
+        case THOUGHT_DANCE:field_strip(STRIP_SAY_DANCE);break;
     }
 }
 static void upload(uint8_t group,uint8_t plate){
@@ -99,11 +91,11 @@ static void enter(uint8_t room,uint8_t x,uint8_t fresh){
     save_room();last_keys=joypad();
 }
 static uint8_t pause_maze(void){
-    field_card(FIELD_PAUSE,"s  RESUME","b  BACK TO TITLE");
+    pause_sound(0);field_strip(STRIP_PAUSE_2);
     for(;;){
         vsync();uint8_t k=joypad(),edge=k&~last_keys;last_keys=k;
         if(edge&J_B){save_room();return 1;}
-        if(edge&J_START){HIDE_WIN;hud(nearby(),1);return 0;}
+        if(edge&J_START){pause_sound(1);HIDE_WIN;hud(nearby(),1);return 0;}
     }
 }
 static uint8_t use_exit(uint8_t index,uint8_t edge){
@@ -148,8 +140,10 @@ static uint8_t use_exit(uint8_t index,uint8_t edge){
 }
 void mind_play(uint8_t resume) BANKED {
     const SaveGame *s=saves+active_slot;
-    chapter_state=9;silence();mind_flags=0;mind_face=0;mind_step=0;
-    if(resume==2){mind_room=CONTACT;snowball_film(dev_mode?2:s->cleared>=2);return;}
+    uint8_t film=dev_mode || s->cleared>=2?STORY_SNOW_REPLAY:STORY_SNOW_BALL;
+    if(chapter_state!=END){silence();mind_score_start();}
+    chapter_state=9;mind_flags=0;mind_face=0;mind_step=0;
+    if(resume==2){mind_room=CONTACT;story_play(film,0,0);return;}
     uint8_t room=resume?s->room:MAZE_GRAVE,x=resume?(uint8_t)s->x:24;
     if(room>=MAZE_ROOM_COUNT || room==CONTACT){room=MAZE_GRAVE;x=24;}
     if(resume)mind_flags=s->flags&(OUT_OF_TRANCE|REMEMBER_DANCE);
@@ -181,7 +175,7 @@ void mind_play(uint8_t resume) BANKED {
             mind_flags|=REMEMBER_DANCE;speak(THOUGHT_DANCE);
         }else if(mind_room==MAZE_DANCE && mind_x>=94){
             mind_face=0;actor(0);mind_flags|=FINISHED;save_room();mind_room=CONTACT;
-            snowball_film(dev_mode?2:s->cleared>=2);break;
+            story_play(film,0,0);break;
         }
         hud(nearby(),0);mind_music();actor(pose);
     }

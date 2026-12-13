@@ -37,6 +37,8 @@ static void film_maps(void) {
 }
 
 uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED {
+    uint8_t replay=scene==STORY_SNOW_REPLAY;
+    if(replay)scene=STORY_SNOW_BALL;
     story_bank = story_catalog[scene];
     if (!story_bank) return 0;
     story_address = story_addresses[scene];
@@ -53,33 +55,21 @@ uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED 
     DISABLE_OAM_DMA;
     const uint16_t length = story_lengths[scene];
     uint16_t score_start = tape_score_frame;
-    uint8_t fade_wait = 0;
-    uint8_t pending=scene==STORY_TAPE?2:scene==STORY_SNOW_BALL;
+    uint8_t pending=scene==STORY_TAPE || replay?2:scene==STORY_SNOW_BALL;
     uint8_t acknowledged=0;
     story_holding=0;
     story_skip_mask = skip_keys | (pending ? J_A : 0);
-    story_sound_enabled = scene != STORY_SCHOOL && scene != STORY_RELEASE;
+    story_sound_enabled = 1;
     story_recording = 1;
     story_audio_overflow = 0;
     story_fade = 0;
     story_rewind_audio();
-    for (uint16_t tick = 0; story_sound_enabled && tick < length; ++tick) {
-        switch (scene) {
-        case STORY_CEMETERY:
-            if (tick == 374) { grit(0x64, 0x93); chime(1); }
-            if (tick == 394) chime(2);
-            break;
-        case STORY_SNOW_BALL: snowball_picture_audio(tick); break;
-        case STORY_CAPTURE: cave_picture_audio(tick); break;
-        case STORY_TAPE: tape_picture_audio(tick); break;
-        case STORY_REUNION:
-            if (tick >= length - 132 && !(fade_wait--)) {
-                ++story_fade; fade_wait = 5;
-            }
-            reunion_picture_audio(); break;
+    if (scene == STORY_TAPE) {
+        for (uint16_t tick=0; tick<length; ++tick) {
+            tape_picture_audio(tick);
+            story_emit(0);
         }
-        story_emit(0);
-    }
+    } else picture_score(scene,length);
     story_emit(0); /* The last visible scanline has no following audio frame. */
     story_recording = 0;
     if (story_audio_overflow) { story_sound_enabled = 0; silence(); }
@@ -101,6 +91,13 @@ uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED 
             last = keys;
         }
         if (!--story_ticks) {
+            /* State 3 is the final unlettered shot of Track 02. Only
+               replays flip to the return bar on the hidden page. A held
+               during the closing shot cannot dismiss the return prompt. */
+            if(story_caption_state==3){
+                if(!replay)break;
+                acknowledged=0;
+            }
             if(story_caption_state==2){
                 story_holding=1;
                 last=story_keys;

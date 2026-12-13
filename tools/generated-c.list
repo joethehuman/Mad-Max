@@ -2,6 +2,7 @@ aisle_col0.c
 aisle_col40.c
 aisle_col80.c
 bedside.c
+board_plates.c
 booth_col0.c
 booth_col40.c
 booth_patterns.c
@@ -17,6 +18,7 @@ cross_col0.c
 cross_col40.c
 cross_patterns.c
 dedication0.c
+field_plates.c
 final_run_art.c
 final_run_map121.c
 final_run_map122.c
@@ -39,6 +41,7 @@ hand_col0.c
 hand_patterns.c
 hatch_col0.c
 hatch_patterns.c
+hint_plates.c
 journey_room_0.c
 journey_room_1.c
 journey_room_2.c
@@ -82,9 +85,6 @@ pose2.c
 pose3.c
 pose4.c
 registry.c
-reunion_cels_119.c
-reunion_cels_127.c
-reunion_cels_95.c
 reunion_common.c
 reunion_registry.c
 rise0.c
@@ -138,8 +138,6 @@ road9.c
 roof_col0.c
 roof_col40.c
 sheet.c
-snowball_art.c
-snowball_tiles.c
 stone_art.c
 storm_sector_0.c
 storm_sector_1.c
@@ -153,6 +151,7 @@ storm_tiles_4.c
 storm_tiles_5.c
 storm_tiles_6.c
 title0.c
+tracks0.c
 vecna_ladder.c
 vecna_live_239.c
 vecna_live_240.c

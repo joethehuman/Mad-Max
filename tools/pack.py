@@ -76,36 +76,10 @@ for c in chars:
     rows=bytes.fromhex(GLYPHS[c]);cell=[0]*64
     for y,row in enumerate(rows):
         for x in range(5):
-            if row&(16>>x):cell[y*8+x+1]=3
+            if row&(16>>x):cell[y*8+x+2]=3
     fonts.extend(tilebytes(cell))
 registry+=array('font',fonts)
 
-# Reversed 3x5 lettering on an eight-pixel tape tab. Four adjacent tile
-# slots are shared by all roles since only one card is visible at a time.
-small_caps=dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (
-    "25755","65656","34443","65556","74647","74644","34553","55755","72227",
-    "11152","55655","44447","57755","57555","25552","65644","25573","65655",
-    "34216","72222","55557","55552","55775","55255","55222","71247")))
-tab_data=[]
-for label in ("ACTION","CLUE","PAUSED","RETRY","MAX","HOLLY","ELEVEN","VECNA","LUCAS","CASE","GOAL","VOICE"):
-    pixels=np.zeros((8,32),dtype=np.uint8)
-    width=len(label)*4+4
-    pixels[:7,:width]=3
-    pixels[6,:width]=2
-    pixels[[0,6],0]=pixels[[0,6],width-1]=0
-    for i,char in enumerate(label):
-        for y,row in enumerate(small_caps[char],1):
-            for x in range(3):
-                if int(row)&(4>>x):pixels[y,3+4*i+x]=0
-    tab_data.append(b"".join(tilebytes(pixels[:,x:x+8]) for x in range(0,32,8)))
-(GEN/"field_tabs.inc").write_text("static "+array("tabs",b"".join(tab_data)))
-# The last four inks are also used for the live lettering on the J-card.
-MENU_SWATCHES = (
-    "202838 303848 485868 80b8b0", "202838 985048 e88058 f8b868",
-    "202838 407078 80b8b0 f8e0b0", "202838 985048 d8b888 f8e0b0",
-    "f8e0b0 d8b888 80b8b0 202838", "f8e0b0 d8b888 407078 786858",
-    "202838 303848 485868 f8e0b0", "202838 303848 407078 80b8b0",
-)
 # Dedication inks for the silver player, blue cassette label, orange foam and shared case edges.
 DEDICATION_SWATCHES = (
     "202838 484850 b8b8b8 f0f0e8", "202838 101018 484850 f8e0b0",
@@ -159,39 +133,20 @@ def plate(name, bank, ticks, tiles, palettes):
     registry += 'const Shot '+name+'_shots[]={{'+f'{bank},{ticks},{key}'+'}};\n'
 
 
-title=Image.open(BUILD/'title.png').convert('RGB')
-plate('title',24,1,*opening_tiles(title,MENU_SWATCHES))
-# The bottom edge of the cassette shares tile row 11 with the top pixel
-# of the first menu highlight. Keep the seven artwork rows in both states.
-strip=title.crop((24,88,136,96))
-rows=[]
-attrs=[]
-for selected in (False,True):
-    if selected:strip.paste((248,224,176),(0,7,112,8))
-    tiles,_=opening_tiles(strip,MENU_SWATCHES)
-    rows.extend(raw for raw,_ in tiles)
-    attrs.extend(8|pal for _,pal in tiles)
-menu="static "+array("sleeve_edge",b"".join(rows))+"static "+array("sleeve_attr",attrs)
-# Six-pixel letter advances leave clear gaps between the three checkboxes.
-from PIL import ImageDraw
-from lettering import lettering
-for mode,name in enumerate(("hard","easy","medium")):
-    band=Image.new("L",(144,8));draw=ImageDraw.Draw(band)
-    for left,label in ((0,"EASY"),(46,"MEDIUM"),(108,"HARD")):
-        draw.rectangle((left,1,left+6,7),outline=3)
-        if label.lower()==name:draw.line([(left+1,4),(left+3,6),(left+6,2)],fill=3)
-        lettering(draw,label,left+9,1,3)
-    tiles=b"".join(tilebytes(np.asarray(band)[:,x:x+8]) for x in range(0,144,8))
-    menu+="static "+array("mode_"+name,tiles)
-(GEN/"menu_details.inc").write_text(menu)
+from field_cards import build_cards
+build_cards()
 from track_card import build_card
-build_card(GEN,array)
+build_card()
 rise, rise_palettes, rise_accents, rise_objects = encode_levitation()
 # An incremental build can still have banks from an earlier, longer timeline.
 for stale in GEN.glob('rise*.c'):
     suffix = stale.stem.removeprefix('rise')
     if suffix.isdecimal() and int(suffix) >= len(rise):
         stale.unlink()
+# Keep the earlier performance available as an editable study. Its shot
+# pointers belong with the archived artwork, never in the live fixed-bank
+# registry (which would force the linker to retain both entire films).
+study = ""
 records = []
 # The unlit apex and its three very small lightning / return deltas share
 # bank 47. The complete campaign uses the following banks for other scenes.
@@ -199,15 +154,16 @@ assert len(rise)==26 and sum(len(data) for _,data in rise[22:]) <= 0x4000, 'ceme
 for index, (ticks, data) in enumerate(rise):
     key, bank = f'rise{index}', 25+min(index,22)
     file(bank,key,array(key,data))
-    registry += f'extern const uint8_t {key}[];\n'
+    study += f'extern const uint8_t {key}[];\n'
     records.append(f'{{{bank},{ticks},{key}}}')
-registry += 'const Shot rise_shots[]={' + ','.join(records) + '};\n'
-registry += f'const uint8_t rise_count={len(rise)};\n'
+study += 'const Shot rise_shots[]={' + ','.join(records) + '};\n'
+study += f'const uint8_t rise_count={len(rise)};\n'
 for name, colors in (('rise_pal',rise_palettes), ('rise_accents',rise_accents), ('rise_objects',rise_objects)):
-    registry += array(name,colors,'uint16_t')
+    study += array(name,colors,'uint16_t')
+with (GEN/"rise0.c").open("a") as legacy:
+    legacy.write(study)
 plate('other',55,1,*classify([Image.open(BUILD/'other.png')],reserve_ui=True))
 # Banks 56–60 hold gameplay and menus. Room data starts at 64.
 plate('dedication',61,1,*opening_tiles(Image.open(BUILD/'dedication.png'),DEDICATION_SWATCHES))
-plate('liner',62,1,*opening_tiles(Image.open(BUILD/'liner.png'),MENU_SWATCHES))
 (GEN/'registry.c').write_text('#include "game.h"\n'+registry)
 print(f'Packed {width} road columns and {len(rise)} exact levitation cels.')

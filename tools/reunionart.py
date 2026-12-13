@@ -1,105 +1,74 @@
-"""Pack the hospital timeline into resident background tiles and alternating cel slots."""
-from pathlib import Path
+"""The two end cards are independent signed CGB pages in one aligned atlas.
 
+The preceding hospital sequence is in the high-color film pack. Keep the
+old Max Wakes Up study and its color ledger out of the linked cartridge.
+"""
+from itertools import combinations
 import numpy as np
-
-from reunion_inks import encode_locked
-from palette import GEN, array, file, rgb555
+from export_ase import frames
+from palette import GEN, array, file, rgb555, tilebytes, tileviews
 from prepare import ROOT
 
-COMMON_BANK = 118
-CEL_BANKS = (119, 127, 95)
-WIDTH, HEIGHT = 20, 18
-MAP_SIZE = WIDTH * HEIGHT
-CREDIT_CELS = 2
-VRAM_SLOT = 128
-FADE_STEPS = 22
+
+def swatches(groups):
+    """Combine subsets of four inks without approximating a single pixel."""
+    groups = sorted(set(groups), key=lambda g: (-len(g), sorted(g)))
+    used = [group for group in groups if not any(group < other for other in groups)]
+    while len(used) > 8:
+        pairs = [(len(a | b), i, j) for (i, a), (j, b) in combinations(enumerate(used), 2)]
+        n, i, j = min(pairs)
+        if n > 4:
+            raise ValueError(f"Too many distinct four-color palettes in end card: {used}")
+        used[i] |= used.pop(j)
+    return [sorted(group) + [0] * (4 - len(group)) for group in used] + [[0]*4] * (8-len(used))
 
 
-def encode(master: Path):
-    # Stable, accepted RGB555 palette plan across every cut/credit. An exact
-    # local earpiece fix must not train a different palette for the whole film.
-    flat, palettes, milliseconds = encode_locked(master, master.with_name("reunion-parent-inks.json"))
-    cels = [flat[i:i + MAP_SIZE] for i in range(0, len(flat), MAP_SIZE)]
-    room = cels[:-CREDIT_CELS]
-    moving = [i for i in range(MAP_SIZE) if any(cel[i] != room[0][i] for cel in room)]
-    rows, cols = zip(*(divmod(i, WIDTH) for i in moving), strict=True)
-    left, right = min(cols), max(cols) + 1
-    top, bottom = min(rows), max(rows) + 1
-    resident = list(dict.fromkeys(
-        shape for i, (shape, _) in enumerate(room[0]) if i not in moving
-    ))
-    ids = {shape: i for i, shape in enumerate(resident)}
-    if len(resident) > 256:
-        raise ValueError("Hospital room exceeds its two resident pattern blocks")
-    for stale in GEN.glob("reunion_cels_*.c"):
-        stale.unlink()
-    colors = [rgb555(color) for row in palettes for color in row]
-    fade = []
-    for step in range(FADE_STEPS + 1):
-        remaining = FADE_STEPS - step
-        fade.extend(sum((((color >> shift) & 31) * remaining // FADE_STEPS) << shift
-                        for shift in (0, 5, 10)) for color in colors)
-    common = array("reunion_resident", b"".join(resident))
-    common += array("reunion_room_map",
-                    [ids.get(shape, 0) for shape, _ in room[0]] + [p for _, p in room[0]])
-    file(COMMON_BANK, "reunion_common", common)
-    registry = '#include "reunion.h"\n'
-    registry += array("reunion_palette", fade, "uint16_t")
-    registry += f"const uint8_t reunion_resident_first = {min(len(resident), 128)};\n"
-    registry += f"const uint8_t reunion_resident_second = {max(0, len(resident) - 128)};\n"
-    # Attribute bit 3 selects the cel slot in VRAM bank 1.
-    records, bank_data, bank_bytes = [], "", 0
-    banks = iter(CEL_BANKS)
-    bank = next(banks)
-    references = []
-    prior_frames = elapsed_ms = 0
-    palettes = np.asarray(palettes, np.uint8)
-    for i, (cel, ms) in enumerate(zip(cels, milliseconds, strict=True)):
-        local = {}
-        tiles, attrs = [], []
-        x1, y1, x2, y2 = (left, top, right, bottom) if i < len(room) else (0, 0, WIDTH, HEIGHT)
-        for shape, p in (cel[y * WIDTH + x]
-                         for y in range(y1, y2) for x in range(x1, x2)):
-            if shape in ids:
-                tiles.append(ids[shape])
-                attrs.append(p)
-            else:
-                tiles.append(local.setdefault(shape, len(local)))
-                attrs.append(p | 8)
-        if len(local) > VRAM_SLOT:
-            raise ValueError(f"Cel {i + 1} needs {len(local)} private tiles (limit {VRAM_SLOT})")
-        data = bytes([x1, y1, x2 - x1, y2 - y1] + tiles + attrs) + b"".join(local)
-        if bank_bytes + len(data) > 0x4000:
-            file(bank, f"reunion_cels_{bank}", bank_data)
-            bank = next(banks, None)
-            if bank is None:
-                raise ValueError("Hospital data exceeded its reserved ROM banks")
-            bank_data, bank_bytes = "", 0
-        key = f"reunion_cel_{i}"
-        bank_data += array(key, data)
-        bank_bytes += len(data)
-        registry += f"extern const uint8_t {key}[];\n"
-        elapsed_ms += ms
-        end = round(elapsed_ms * 262144 / 4389000)
-        ticks = end - prior_frames
-        prior_frames = end
-        if not 8 <= ticks <= 255:
-            raise ValueError(f"Cel {i + 1} has an invalid display time of {ticks} frames")
-        records.append(f"{{{bank}, {ticks}, {len(local)}, {key}}}")
-        reference = []
-        for bits, palette in cel:
-            planes = np.unpackbits(np.frombuffer(bits, np.uint8)).reshape(8, 2, 8)
-            reference.append(palettes[palette][planes[:, 0] + 2*planes[:, 1]] & 248)
-        references.append(np.array(reference).reshape(18,20,8,8,3).transpose(0,2,1,3,4).reshape(144,160,3))
-    file(bank, f"reunion_cels_{bank}", bank_data)
-    registry += "const ReunionCel reunion_cels[] = {\n    " + ",\n    ".join(records) + "\n};\n"
-    registry += f"const uint8_t reunion_credit_index = {len(room)};\n"
-    registry += f"const uint8_t reunion_cel_count = {len(cels)};\n"
-    file(COMMON_BANK, "reunion_registry", registry)
-    np.savez_compressed(GEN.parent / "reunion-lcd.npz", frames=references)
-    print(f"Hospital {len(room)} cels and {CREDIT_CELS} credit cards, banks {COMMON_BANK}, {CEL_BANKS}")
+def encode(master):
+    cards = list(frames(master))
+    if len(cards) != 2:
+        raise ValueError("End of Tape requires the dedication and the closing skyline")
+    data, fades, lengths, references = bytearray(), [], [], []
+    counts = []
+    for page, (image, duration) in enumerate(cards):
+        if image.size != (160,144) or image.getextrema()[3][0] != 255:
+            raise ValueError("Credit pages must be opaque and full-screen")
+        source = np.array([[rgb555(c) for c in t] for t in tileviews(image)], np.uint16)
+        groups = list(map(frozenset, source))
+        for idx, inks in enumerate(groups):
+            if len(inks) > 4:
+                raise ValueError(f"Credit {page+1} cell {idx%20},{idx//20} needs {len(inks)} inks")
+        palettes = swatches(groups)
+        patterns, tiles, attrs = {}, [], []
+        for colors, row in zip(groups, source, strict=True):
+            slot = next(i for i, swatch in enumerate(palettes) if colors.issubset(swatch))
+            pattern = tilebytes([palettes[slot].index(word) for word in row])
+            tile = patterns.setdefault(pattern, len(patterns))
+            if tile >= 256:
+                raise ValueError(f"Credit {page+1} exceeds 256 tiles")
+            tiles.append(tile ^ 128)
+            attrs.append(slot | (page << 3))
+        counts.append(len(patterns))
+        data.extend(b"".join(patterns))
+        for plane in (tiles, attrs):
+            for i in range(0,360,20):
+                data.extend(bytes(plane[i:i+20]).ljust(32, b"\0"))
+        for k in range(9):
+            fades.extend(sum(((int(ink) >> shift & 31) * k // 8) << shift
+                             for shift in (0,5,10)) for row in palettes for ink in row)
+        lengths.append(round(duration * 262144 / 4389000))
+        references.append(np.asarray(image.convert("RGB")) & 248)
+    if not all(60 <= length <= 255 for length in lengths):
+        raise ValueError(f"End card exposure out of bounds: {lengths}")
+    if len(data) >= 16384:
+        raise ValueError("End card atlas overflows bank 119")
+    file(119, "reunion_common", array("end_art", data))
+    file(118, "reunion_registry", array("end_palettes", fades, "uint16_t") +
+         array("end_patterns", counts, "uint16_t") + array("end_duration", lengths))
+    # The final film has already faded out before the first page lights up.
+    black = np.zeros_like(references[0])
+    np.savez_compressed(GEN.parent / "reunion-lcd.npz", frames=[black, *references])
+    print(f"End of Tape: {counts} patterns, {lengths} refreshes, {len(data)} atlas bytes")
 
 
 if __name__ == "__main__":
-    encode(ROOT / "art/Max Wakes Up.aseprite")
+    encode(ROOT / "art/End of Tape.aseprite")

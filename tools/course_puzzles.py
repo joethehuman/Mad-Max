@@ -4,7 +4,8 @@ from binascii import crc_hqx
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
-from holly_boards_play import caption
+from field_cards import directions
+from holly_boards_play import assert_panel
 from openingplay import Run
 
 
@@ -36,8 +37,12 @@ def check_door_hint(run, symbol, x, label=None, *, wide=False):
     assert not run.byte("field_pending")
     assert visible == (label is not None), (symbol, x, label, visible)
     if visible:
-        text = caption(run, 1)
-        assert text.endswith(label), (symbol, x, label, text)
+        direction = "UP"
+        if label in ("GYM DOORS JAMMED", "NO DOOR HANDLE"):
+            direction = "LOCK"
+        if label in ("EAST OPENING", "WEST OPENING", "LAUNDRY CHUTE", "WEST STAIRWELL", "WINDOW SILL", "CLIMB DOWN"):
+            direction = "DOWN"
+        assert_panel(run, directions(direction, label))
 
 
 def old_tape(cleared):

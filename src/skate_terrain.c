@@ -91,31 +91,14 @@ void road_bird_draw(uint16_t camera_x) BANKED {
 
 uint8_t road_height(uint16_t x) BANKED { return deck_height[x-4032]; }
 
-/* Use the space to the right of the four-tile tab. At y=128 the
-   wheels, gravel and the road surface all remain in view. */
-static void road_card(uint8_t role,const char *top,const char *bottom){
-    line(0,top);line(1,bottom);
-    field_tag(role);
-    move_win(7,128);SHOW_WIN;
-}
 void road_caption(uint8_t index) BANKED {
-    static const char *const trouble[]={"     JUMP EARLIER","     HOLD a LONGER","     DUCK UNDER BIRD","     JUMP OVER IT"};
-    if(index==0)road_card(FIELD_ACTION,"     r PUSH  l BRAKE","a JUMP  b/d DUCK");
-    else if(index==12)road_card(FIELD_PAUSE,"     s RESUME","b BACK TO TITLE");
-    else if(index==15)field_prompt(FIELD_VOICE,"MAX?","");
-    else if(index==20)field_prompt(FIELD_VECNA,"MAXINE.","");
-    else if(index>=21)road_card(FIELD_RETRY,trouble[index-21],"a RETRY  b TITLE");
+    if(!index)field_strip(STRIP_WHEELS);
+    else if(index==12)field_strip(STRIP_PAUSE_1);
+    else if(index==15)field_strip(STRIP_SAY_CALL);
+    else if(index==20)field_strip(STRIP_SAY_CURSE);
+    else if(index>=21)field_strip(STRIP_RETRY_LIP+index-21);
 }
 
 void road_end_captions(uint8_t mode) BANKED {
-    // A caption in the left corner leaves the cemetery sky visible on the right.
-    static const char captions[4][13]={" CHAPTER 2  "," MAX'S MIND ","  TRACK 01  ","  COMPLETE  "};
-    uint8_t row[12];
-    VBK_REG=1;fill_bkg_rect(1,1,12,2,15);VBK_REG=0;
-    for(uint8_t y=0;y<2;y++){
-        for(uint8_t x=0;x<sizeof(row);x++)row[x]=font_id(captions[(mode?2:0)+y][x]);
-        set_bkg_tiles(1,1+y,12,1,row);
-    }
-    if(mode)field_card(FIELD_ACTION,mode==2?"a/b BACK TO TITLE":"a/b TRACK LIST","");
-    else field_card(FIELD_ACTION,"a NEXT CHAPTER","b TRACK LIST");
+    field_strip(STRIP_WAKE_0+mode);
 }

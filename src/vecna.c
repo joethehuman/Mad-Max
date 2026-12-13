@@ -1,4 +1,5 @@
 #pragma bank 107
+#include "score.h"
 #include "vecna.h"
 #include "mind.h"
 #include "campaign.h"
@@ -136,35 +137,39 @@ static uint8_t hint(void){
     }
     return NO_HINT;
 }
-static const char *const prompts[]={"","u  TALK TO HOLLY","","u  WOODLAND PATH",
-    "u  RIDGE PATH","u  ENTER HOUSE","u OPEN DRAWER","",
-    "u USE TELESCOPE","","u  ENTER CAVE","u  INSPECT STONES","d CLIMB DOWN"};
+static const uint8_t prompts[]={0,STRIP_UP_TALK_TO_HOLLY,0,STRIP_UP_WOODLAND_PATH,
+    STRIP_UP_RIDGE_PATH,STRIP_UP_ENTER_HOUSE,STRIP_UP_OPEN_DRAWER,0,
+    STRIP_UP_USE_TELESCOPE,0,STRIP_UP_ENTER_CAVE,STRIP_UP_INSPECT_STONES,STRIP_DOWN_CLIMB_DOWN};
 static void hud(uint8_t request){
     if(field_pending)return;
     uint8_t h=hint();
-    if(!*prompts[h]){
+    if(!prompts[h]){
         if(last_hint==SHELTER_DOOR || last_hint==PINE || last_hint==FRONT_DOOR ||
                 last_hint==CAVE_DOOR || last_hint==SHAFT)field_dismiss();
         else field_linger_hint();
-    }else if(request || h!=last_hint)field_hint(FIELD_ACTION,prompts[h]);
+    }else if(request || h!=last_hint)field_hint(prompts[h]);
     last_hint=h;
 }
-/* Holly's four-bar question leaves space around the walking and the objects.
-   A low reply enters beyond the sighting shelf. The boards have their own
-   close mechanical sounds and freeze the walking pulse. */
+/* Holly's question travels with the pair. The answering voice enters
+   when she joins Max, then drops an octave on the far side of the ridge. */
 static uint8_t journey_beat, journey_wait;
-static void journey_music(void){
-    static const uint16_t notes[]={1627,0,0,1547,0,0,1714,0,1673,0,0,0,1547,0,0,0};
+void journey_music(void) BANKED {
+    static const uint16_t notes[][8]={
+        {N_Eb4,0,0,N_C4,0,0,N_G4,0},{N_F4,0,0,0,N_C4,0,0,0},
+        {N_Eb4,0,N_G4,0,N_Bb4,0,0,N_G4},{0,0,N_C5,0,0,0,N_Bb4,0},
+        {N_Ab4,0,0,N_G4,0,0,N_Eb4,0},{N_F4,0,N_G4,0,0,0,N_D4,0}
+    };
+    static const uint8_t verse[]={0,1,2,3,0,4,5,1};
+    static const uint16_t roots[]={N_C4,N_Ab3,N_Eb4,N_C4,N_C4,N_Ab3,N_Bb3,N_C4};
     if(journey_wait){--journey_wait;return;}
     journey_wait=vecna_room==JOURNEY_HOUSE?20:25;
-    uint16_t f=notes[journey_beat];
-    if(f){
-        NR21_REG=0x80;NR22_REG=0x34;NR23_REG=f;NR24_REG=0x80|(f>>8);
-    }
-    if(vecna_progress&J_SIGHT && journey_beat==10){
-        NR10_REG=0;NR11_REG=0x80;NR12_REG=0x25;NR13_REG=(uint8_t)1205;NR14_REG=0x84;
-    }
-    journey_beat=(journey_beat+1)&15;
+    uint8_t i=journey_beat&7,bar=(journey_beat++>>3)&7;
+    uint16_t f=notes[verse[bar]][i];
+    if(f)pluck(f,0x36);
+    if(!i || (i==4 && (bar&1)))round_note(roots[bar],215,SOFT);
+    if(!(vecna_progress&J_TALKED))return;
+    if(i==2 && (bar&1))bell(vecna_progress&J_SIGHT?N_Eb3:N_Eb4,0x26);
+    if(i==5 && !(bar&1))bell(vecna_progress&J_SIGHT?N_G3:N_G4,0x25);
 }
 static void frame(uint8_t moving){
     uint8_t pose;
@@ -213,10 +218,6 @@ static void enter(uint8_t room,uint8_t port){
         (mind_face?vecna_x+14:vecna_x-15);
     place_partner(holly);repaint();checkpoint(port);
 }
-static void dialogue(uint8_t role,const char *first,const char *second){
-    field_prompt(role,first,second);
-    last_keys=field_wait();last_hint=NO_HINT;
-}
 static void ascend(uint8_t room){
     HIDE_WIN;
     uint8_t target=feature_x[vecna_room];
@@ -234,9 +235,10 @@ static void interact(void){
     case HOLLY:
         mind_face=vecna_x>vecna_holly_x;
         frame(0);
-        field_prompt(FIELD_HOLLY,"HENRY'S HOUSE IS","PAST THE CREEK.");
-        field_acknowledge();
-        dialogue(FIELD_HOLLY,"I FOUND A LOCKBOX","INSIDE HIS CLOCK.");
+        field_strip(STRIP_SAY_CREEK);
+        holly_wait(MORE_DIALOGUE);
+        field_strip(STRIP_SAY_BOX);
+        last_keys=holly_wait(LAST_PAGE);last_hint=NO_HINT;
         vecna_progress|=J_TALKED;checkpoint(JOURNEY_LEFT);place_partner(vecna_holly_x);
         partner_left=!mind_face;repaint();break;
     case SHELTER_DOOR:ascend(JOURNEY_WOODS);break;
@@ -250,7 +252,8 @@ static void interact(void){
     case SHELF_NO_GLASS:
         if(!ridge_explained){
             ridge_explained=1;
-            dialogue(FIELD_MAX,"IT'S TOO BLURRY.","I NEED A TELESCOPE.");
+            field_strip(STRIP_SAY_BLUR);
+            last_keys=holly_wait(LAST_PAGE);last_hint=NO_HINT;
         }
         break;
     case SCOPE_VIEW:
@@ -298,6 +301,16 @@ static void holly_step_to(uint8_t target){
     partner_pose=holly_walk_pose(walk);
 }
 
+/* Touch each rung as the weight shifts. Max's heavier steps give way
+   to Holly's lighter ones. Let the wood ring as they leave the frame. */
+static void rung(uint8_t depth,uint8_t holly){
+    if((depth&7)!=2 || depth>=32)return;
+    if(depth&8)grit(holly?0x36:0x44,0x11);
+    else grit(holly?0x44:0x54,0x21);
+    if(depth==2)round_note(holly?N_G4:N_C4,101,SOFT);
+    if(depth==18)round_note(holly?N_Eb4:N_G3,128,SOFT);
+}
+
 static void descend(void){
     const uint8_t shaft=feature_x[JOURNEY_CAVE], floor=floors[JOURNEY_CAVE];
     const uint8_t old_stat=STAT_REG, old_lyc=LYC_REG, old_ie=IE_REG;
@@ -325,17 +338,18 @@ static void descend(void){
         add_LCD(shaft_lip);add_VBL(shaft_vblank);IE_REG|=LCD_IFLAG;
     }
     for(uint8_t depth=0;depth<=36;++depth){
-        vecna_y=floor+depth;
+        rung(depth,0);vecna_y=floor+depth;
         DISABLE_OAM_DMA;partner();journey_draw_max((depth&8)?38:36,shaft-scroll,vecna_y,scroll);
         vsync();
     }
     DISABLE_OAM_DMA;
     for(uint8_t i=0;i<HOLLY_OAM;++i)hide_sprite(i);
+    pluck(N_Eb4,0x25);
     while(vecna_holly_x!=shaft){
         DISABLE_OAM_DMA;holly_step_to(shaft);++walk;partner();commit_actor_frame(scroll);
     }
     for(uint8_t depth=0;depth<=32;++depth){
-        partner_y=floor+depth;partner_pose=(depth&8)?H_CLIMB_ALT:H_CLIMB;
+        rung(depth,1);partner_y=floor+depth;partner_pose=(depth&8)?H_CLIMB_ALT:H_CLIMB;
         DISABLE_OAM_DMA;partner();commit_actor_frame(scroll);vsync();
     }
     DISABLE_OAM_DMA;
@@ -359,14 +373,14 @@ uint8_t vecna_play(uint8_t resume) BANKED {
     for(;;){
         if(field_pending){
             /* A held on arrival belongs to the preceding action. */
-            last_keys=field_wait();continue;
+            last_keys=holly_wait(LAST_PAGE);continue;
         }
         uint8_t k=joypad(),e=k&~last_keys;last_keys=k;
         if(e&J_START){
-            field_card(FIELD_PAUSE,"s  RESUME","b  BACK TO TITLE");
+            pause_sound(0);field_strip(STRIP_PAUSE_5);
             do{vsync();k=joypad();e=k&~last_keys;last_keys=k;}while(!(e&(J_START|J_B)));
             if(e&J_B){journey_ready=0;return VECNA_TITLE;}
-            HIDE_WIN;last_hint=NO_HINT;continue;
+            pause_sound(1);HIDE_WIN;last_hint=NO_HINT;continue;
         }
         if((e&J_DOWN)&&hint()==SHAFT){
             descend();save_track_clear(VECNA_TRACK);journey_ready=0;return VECNA_THRESHOLD;

@@ -11,24 +11,25 @@ import sys
 from tempfile import TemporaryDirectory
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageSequence
+from PIL import Image, ImageSequence
 
 from layout import embed
 from portrait import fit_portrait
 from encode import PALETTES_OFFSET, PALETTES_SIZE, pack_frame
 
+CONVERT = ("--type=3", "-L=2", "-R=2", "--nodedupe", "-vE")
 BANK_SIZE = 16384
 NAMES = [f"chapter-{i:02d}" for i in range(1, 7)] + ["school-arrival"]
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from lettering import lettering
+from export_ase import frames as ase_frames
+from film_type import letter_picture
 
 BUILD = ROOT / "build/films"
 SDK = Path.home() / "Library/Application Support/modretro-chromatic/toolchain/.local/gbdk/bin"
 
 
-def native_plan(name, folder):
-    plan = json.loads((folder / "native.json").read_text())
+def native_plan(name, plan):
     indices, ticks = plan["frames"], plan["ticks"]
     if (not indices or len(indices) != len(ticks) or indices != sorted(set(indices))
             or any(type(i) is not int or i < 0 for i in indices)
@@ -51,28 +52,10 @@ def native_plan(name, folder):
     return indices, ticks, captions, states
 
 
-def draw_dialogue(image, text):
-    ink, paper = (252, 229, 186), (26, 24, 34)
-    draw = ImageDraw.Draw(image)
-    probe = ImageDraw.Draw(Image.new("L", (1, 1)))
-    lines = text.upper().splitlines()
-    widths = [lettering(probe, line, 0, 0, 1) - 1 for line in lines]
-    if len(lines) > 2 or max(widths) > 137:
-        raise ValueError(f"Native dialogue exceeds screen width: {text}")
-    width = max(widths) + 18
-    left, bottom = (160 - width) // 2, 141
-    top = bottom - 11 - (len(lines) - 1) * 9
-    draw.rectangle((left, top, left + width - 1, bottom), fill=paper)
-    for i, line in enumerate(lines):
-        lettering(draw, line, left + 3, top + 2 + i * 9, ink)
-    button = (0x3c, 0x7e, 0xe7, 0xdb, 0xc3, 0xdb, 0x5a, 0x3c)
-    for y, row in enumerate(button):
-        for x in range(8):
-            if row & (0x80 >> x):
-                draw.point((left + width - 10 + x, bottom - 9 + y), fill=ink)
-
-
-def selected_images(source, atlas, indices, captions):
+def selected_images(source, atlas, indices, captions, finish, art, notes):
+    # One Aseprite frame per original source cel. A change in cartridge
+    # exposure timings cannot slide a retouch onto the wrong drawing.
+    paint = ase_frames(finish, data=art)
     grid = Image.open(BytesIO(atlas)).convert("RGB") if atlas else None
     selected = {source_index: index for index, source_index in enumerate(indices)}
     with Image.open(BytesIO(source)) as master:
@@ -81,6 +64,9 @@ def selected_images(source, atlas, indices, captions):
         if grid and grid.size != (8 * 160, ((master.n_frames + 7) // 8) * 144):
             raise ValueError("Expected an eight-column full-color atlas for the complete master")
         for source_index, cel in enumerate(ImageSequence.Iterator(master)):
+            overlay = next(paint, None)
+            if overlay is None or overlay[0].size != master.size:
+                raise ValueError(f"{finish}: wrong size or missing frame {source_index+1}")
             if source_index not in selected:
                 continue
             index = selected[source_index]
@@ -89,55 +75,96 @@ def selected_images(source, atlas, indices, captions):
                 picture = grid.crop((x, y, x + 160, y + 144))
             else:
                 picture = cel.convert("RGB")
+            picture.paste(overlay[0], (0, 0), overlay[0])
             if index in captions:
-                draw_dialogue(picture, captions[index])
+                letter_picture(picture, captions[index], "prompt")
+            for note in notes:
+                if note["start"] <= source_index < note["end"]:
+                    letter_picture(picture, note["text"], note["style"], note.get("at"))
             yield picture
+        if next(paint, None) is not None:
+            raise ValueError(f"{finish}: more frames than source")
+
+
+def cel_key(picture, algorithm, landmarks):
+    return sha256(algorithm + picture.tobytes() + str(landmarks).encode()).hexdigest()
 
 
 def compile_film(name):
     folder = ROOT / "art/films/v3" / name
     source = folder / "motion.gif"
-    indices, ticks, captions, states = native_plan(name, folder)
+    plan_bytes = (folder / "native.json").read_bytes()
+    plan = json.loads(plan_bytes)
+    indices, ticks, captions, states = native_plan(name, plan)
     converter = SDK / "png2hicolorgb"
     source_bytes = source.read_bytes()
     atlas = folder / "rgb.png"
     atlas_bytes = atlas.read_bytes() if atlas.is_file() else b""
-    eyes = json.loads((folder / "native.json").read_text()).get("eyes_xy")
+    eyes, notes = plan.get("eyes_xy"), plan.get("intertitles", [])
+    covered = set(captions)
+    for note in notes:
+        start, end = note["start"], note["end"]
+        visible = [i for i, cel in enumerate(indices) if start <= cel < end]
+        if not visible or covered.intersection(visible):
+            raise ValueError(f"{name}: missing or overlapping intertitle")
+        covered.update(visible)
+    finish = folder / "finish.aseprite"
+    # The per-cel converter and the later shot-wide palette fit have to
+    # see exactly the layers that were hashed, even if the artist saves
+    # the file again while the converter runs.
+    art = finish.read_bytes()
+
+    def pictures():
+        return selected_images(source_bytes, atlas_bytes, indices, captions, finish, art, notes)
+
     if eyes is not None and len(eyes) != len(indices):
         raise ValueError(f"{name}: expected eye landmarks for every selected exposure")
     portrait_dependency = b""
     if eyes is not None:
         portrait_dependency = (Path(__file__).with_name("portrait.py").read_bytes()
                                + Path(__file__).with_name("stable.py").read_bytes())
-    digest = sha256(source_bytes + atlas_bytes + portrait_dependency + (folder / "native.json").read_bytes()
-                    + b"v3-fullcolor-atlas-v1" + inspect.getsource(draw_dialogue).encode()
-                    + Path(__file__).with_name("encode.py").read_bytes()
-                    + (ROOT / "tools/lettering.py").read_bytes() + converter.read_bytes()).hexdigest()
+    # Native conversion is the expensive part. Reuse a cel only for
+    # byte-identical composed pixels, converter, fitter and landmarks.
+    algorithm = sha256(portrait_dependency + Path(__file__).with_name("encode.py").read_bytes()
+                       + repr(CONVERT).encode() + converter.read_bytes()).digest()
+    typesetting = Path(__file__).with_name("film_type.py").read_bytes() if notes or captions else b""
+    digest = sha256(source_bytes + atlas_bytes + art + plan_bytes
+                    + inspect.getsource(native_plan).encode() + inspect.getsource(selected_images).encode()
+                    + typesetting + algorithm
+                    + (ROOT / "tools/lettering.py").read_bytes() + (ROOT / "tools/export_ase.py").read_bytes()).hexdigest()
     target = BUILD / f"{name}-{digest[:16]}.npz"
     if not target.exists():
         with TemporaryDirectory(dir=BUILD) as tmp:
             work = Path(tmp)
-            prefixes = []
-            for index, picture in enumerate(selected_images(source_bytes, atlas_bytes, indices, captions)):
-                prefix = work / str(index)
-                picture.save(prefix.with_suffix(".png"))
-                prefixes.append(prefix)
+            cache = BUILD / "cels"
+            cache.mkdir(exist_ok=True)
 
-            def convert(prefix):
-                landmarks = eyes[int(prefix.name)] if eyes is not None else None
+            def convert(item):
+                index, picture = item
+                landmarks = eyes[index] if eyes is not None else None
+                key = cel_key(picture, algorithm, landmarks)
+                cached = cache / (key + ".npz")
+                if cached.exists():
+                    with np.load(cached) as hit:
+                        return hit["payload"], hit["pixels"]
+                prefix = work / str(index)
                 if landmarks is not None:
-                    with Image.open(prefix.with_suffix(".png")) as picture:
-                        payload, pixels = fit_portrait(picture.convert("RGB"), landmarks)
+                    payload, pixels = fit_portrait(picture, landmarks)
                 else:
-                    subprocess.run([converter, prefix.name + ".png", "--type=3", "-L=2", "-R=2",
-                                    "--nodedupe", "-vE"], check=True, cwd=work, stdout=subprocess.DEVNULL)
+                    picture.save(prefix.with_suffix(".png"))
+                    subprocess.run([converter, prefix.name + ".png", *CONVERT], check=True,
+                                   cwd=work, stdout=subprocess.DEVNULL)
                     payload, pixels = pack_frame(prefix)
                 if len(payload) != 11040:
                     raise ValueError(f"{name}: unexpected native cel length {len(payload)}")
-                return np.frombuffer(payload, np.uint8), pixels
+                packed = np.frombuffer(payload, np.uint8)
+                staging = prefix.with_suffix(".npz")
+                np.savez_compressed(staging, payload=packed, pixels=pixels)
+                staging.replace(cached)
+                return packed, pixels
 
-            with ThreadPoolExecutor(max_workers=min(4, len(prefixes))) as pool:
-                payloads, frames = zip(*pool.map(convert, prefixes))
+            with ThreadPoolExecutor(max_workers=min(4, len(indices))) as pool:
+                payloads, frames = zip(*pool.map(convert, enumerate(pictures())))
             staging = work / "film.npz"
             np.savez_compressed(staging, payloads=payloads, frames=frames, ticks=np.asarray(ticks, np.uint8))
             staging.replace(target)
@@ -152,7 +179,7 @@ def compile_film(name):
         version = sha256(digest.encode() + policy + Path(__file__).with_name("stable.py").read_bytes()).hexdigest()
         stable = BUILD / f"{name}-stable-{version[:16]}.npz"
         if not stable.exists():
-            images = [np.asarray(im) for im in selected_images(source_bytes, atlas_bytes, indices, captions)]
+            images = [np.asarray(im) for im in pictures()]
             fitted, pixels = fit_shots(payloads, frames, images, indices, json.loads(policy))
             with TemporaryDirectory(dir=BUILD) as tmp:
                 output = Path(tmp) / "stable.npz"
@@ -187,6 +214,34 @@ def compile_film(name):
     return payloads, ticks, fades, states
 
 
+def add_replay_prompt(payloads, ticks, fades, states):
+    """Preload a replay-only transport bar under the existing Snow Ball close.
+
+    Palette register four is replaced immediately before y=128 and on
+    alternate lines thereafter. Leave every earlier pixel and pen alone.
+    """
+    from encode import decode, TILES_SIZE, write_tiles, write_palettes
+    from field_cards import replay_bar
+
+    assert not states[-1]
+    bank = bytearray(payloads[-1])
+    for y in (16, 17):
+        offset = TILES_SIZE + y*32
+        bank[offset:offset+20] = bytes([8 | 4])*20
+    groups, indices, palettes = decode(bank)
+    slots = np.unique(groups[128:])
+    assert not np.intersect1d(slots, groups[:128]).size
+    indices[128:] = np.asarray(replay_bar())
+    palettes[slots] = ((24, 24, 32), (104, 72, 64), (248, 160, 88), (248, 224, 184))
+    write_tiles(bank, indices)
+    write_palettes(bank, palettes)
+    states[-1] = 3
+    states.append(2)
+    ticks.append(1)
+    fades.append(0)
+    payloads.append(bytes(bank))
+
+
 def main():
     rom_path = Path(sys.argv[1])
     rom = bytearray(rom_path.read_bytes())
@@ -194,6 +249,8 @@ def main():
         r"^DEF (\S+) 0x([\da-fA-F]+)$", rom_path.with_suffix(".noi").read_text(), re.M)}
     BUILD.mkdir(parents=True, exist_ok=True)
     films = [(name, *compile_film(name)) for name in NAMES]
+    # The normal campaign reference stops before this optional A hold.
+    add_replay_prompt(*films[NAMES.index("chapter-02")][1:])
     embed(rom, symbols, films)
     tape = json.loads((ROOT / "art/films/v3/chapter-05/native.json").read_text())
     marks = [tape[key] for key in ("bedside_tick", "play_tick", "shaft_tick", "flare_tick")]

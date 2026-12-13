@@ -11,3 +11,20 @@ Each folder contains the following files.
 - In scenes with a `palette.json`, each pair gives a half-open range of source cel indices. The encoder keeps stationary pixels at a consistent displayed color while fitting the moving actors.
 
 The film player can upload a fresh full-screen image in four LCD refreshes. Longer holds leave cartridge room for additional poses during movement. The gallery video uses one-second fades between films. In the game, the chapters are separated by play, the dialogue waits for A, and the reunion fades into the ending.
+
+## Finishing layers and lettering
+
+Each `finish.aseprite` has one frame per **original** cel. For master cel 118, edit frame 119 in Aseprite, even if the cartridge uses a different selection. The hidden original layer supplies a comparison on retouched frames. Turn it on to work against the original, then hide it when saving. Keep visible layers in normal RGBA at full opacity. The packer composites them onto the unchanged RGB atlas before it adds lettering and fits hardware palettes.
+
+`native.json` uses two timing conventions. Interactive `captions` use inclusive **exposure** indices. A fresh A press while the text is visible acknowledges the page. Without one, the final drawing holds. Automatic `intertitles` use half-open **master cel** ranges in `start` and `end`. A voice or track label never consumes input. The chapter 3 number is part of the school cut. The eight drawings of the Snow Ball doors in that cut replace the turn in the older master. The two views of the hospital cassette use the same label as the dedication.
+
+The seven timelines supply 506 campaign exposures including the 22 fade levels on the reunion. The packer adds one extra view for Track 02 replays. It replaces only the last two rows of the final drawing with the return control. It has no duration in the continuous campaign. For the bedside and cave cut, keep the press at field 266 and the first transfer back to the cave at 336 if the score is unchanged. The heel lift at master cel 250 shares the old pivot exposure with 244.
+
+The Lua files one directory up are the original drawing recipes. A normal build reads the saved Aseprite layers. To regenerate a single master intentionally, run the following from the repository root after `tools/prepare.py` has written the font. This replaces that scene's finishing file, including any subsequent manual changes.
+
+```sh
+aseprite -b --script-param root="$PWD" --script-param scene=school-arrival \
+  --script-param count=98 --script art/films/finish.lua
+```
+
+Use the frame count from that scene's `motion.gif`. The SHA-256 cel cache lives under `build/films/cels`. Its inputs are the composed RGB pixels, eye landmarks, conversion options, encoding code and converter binary. Shot-wide palette locks are applied after cel conversion. Removing `build/films` forces the entire conversion again.

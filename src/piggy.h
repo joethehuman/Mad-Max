@@ -50,8 +50,8 @@ typedef struct {
 } PigScene;
 extern const PigScene pig_scenes[];
 extern const uint16_t pig_widths[];
-extern char pig_lines[2][21];
-extern uint8_t pig_role;
+enum { PIG_NO_STRIP=255 };
+extern uint8_t pig_strip;
 extern uint8_t pig_dirty;
 
 enum { DEFEAT_RECOIL=12, DEFEAT_CEL_TICKS=9, DEFEAT_HOLD=14,

@@ -33,6 +33,11 @@ def linked(bank, name):
     addr = symbols["_" + name]
     require(addr >> 16 == bank, f"{name} not in bank {bank}")
     return (addr & 0xffff)
+for bank, name in enumerate(("title0", "liner0", "tracks0"), 24):
+    require(linked(bank, name) % 16 == 0, f"unaligned cassette atlas {name}")
+require(linked(119,"end_art") % 16 == 0, "unaligned end card atlas")
+for bank, name in ((27, "field"), (95, "hint"), (127, "board")):
+    require(linked(bank, name+"_patterns") % 16 == 0, f"unaligned {name} lettering")
 require(linked(150,"rolling") % 16 == 0,"unaligned storm animation")
 require(symbols["_shadow_OAM"] % 256 == 0,"OAM page alignment")
 # The two skies share a pattern catalog. Tiles start at the beginning
@@ -57,6 +62,14 @@ for n in range(4):
         page = (value >> 14) | ((value & 8) >> 1)
         require(page < 7 and (value & 0x3ff0) < used[184+page] and (value & 7) < 7,
                 f"sky {n} invalid tile {value:#x}")
+# Only the seven illustrated cuts ship. Unpacked link output has an empty
+# table and would otherwise silently skip a film.
+for i in range(7):
+    bank=rom[symbols['_story_catalog']+i]
+    addr=struct.unpack_from('<H',rom,symbols['_story_addresses']+2*i)[0]
+    length=struct.unpack_from('<H',rom,symbols['_story_lengths']+2*i)[0]
+    require(bank and 0x4000+used.get(bank,0)<=addr<=0x7ff1 and length,
+            f"missing or overlapping film {i+1}")
 free=0xe000-symbols["s__HEAP_END"]
 require(free>=1024, f"less than 1 KiB stack budget ({free} bytes between static work RAM and stack top)")
 print(f"Verified CGB MBC5 cartridge: {len(rom)} bytes, {len(used)} data/code banks, {free} bytes WRAM headroom. SHA-256 {hashlib.sha256(rom).hexdigest()}")

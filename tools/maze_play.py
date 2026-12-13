@@ -4,10 +4,11 @@ from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 from openingplay import Run
-from holly_boards_play import caption
+from field_cards import replay_bar, directions
+from holly_boards_play import assert_panel
 from course_puzzles import check_door_hint, move, old_tape, resume, wait
 
-def maze(run,capture=lambda name:None,detours=False,cold=None):
+def maze(run,capture=lambda name:None,detours=False,cold=None,replay=False):
     wait(run,lambda:run.byte('chapter_state')==9)
     run.step(50)
     def walk(x):
@@ -76,7 +77,7 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
                             ('left',((42,'NURSERY'),(16,'BACK STAIRS')))):
         for x,label in stops:
             wait(run,lambda:run.word('mind_x')==x,(direction,))
-            assert run.g.memory[0xff40]&0x20 and caption(run,1).endswith(label)
+            assert_panel(run, directions("UP", label))
     if detours:
         run.step(80,'right');assert run.word('mind_x')==62
     take(36,5);take(21,6)
@@ -113,20 +114,32 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
     wait(run,lambda:run.byte('story_active')==2 and run.word('story_elapsed')>=40)
     capture('snow-ball-film')
     wait(run,lambda:run.byte('story_holding')==1);run.step(120);run.press('a')
-    wait(run,lambda:run.byte('story_active')==2 and run.word('story_next')==0,limit=750)
+    wait(run,lambda:run.byte('story_active')==2 and run.byte('story_caption_state')==3,limit=750)
     run.step(2)
     capture('snow-ball-pinned')
     # The next track opens with the corridor film before loading its playable room.
-    if run.byte('dev_mode'):
-        wait(run,lambda:run.g.memory[0xff40]&0x20)
-        assert caption(run,2).endswith('BACK TO TITLE')
+    if replay or run.byte('dev_mode'):
+        import numpy as np
+        last=run.g.screen.ndarray[:128,:,:3].copy()
+        run.step(50, 'a')
+        assert run.byte('story_holding')
+        assert np.array_equal(last,run.g.screen.ndarray[:128,:,:3])
+        bar=run.g.screen.ndarray[128:,:,:3]
+        expected=np.asarray(replay_bar())
+        shades=[np.unique(bar[expected==shade],axis=0) for shade in range(4)]
+        assert all(len(colors)==1 for colors in shades)
+        assert np.all(np.diff(np.array(shades,dtype=int).sum(axis=(1,2)))>0)
+        capture('snow-ball-return')
         run.press('a')
     wait(run,lambda:run.byte('campaign_track')==3 or run.byte('chapter_state')!=9,limit=1800)
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('rom',type=Path);parser.add_argument('--detours',action='store_true')
-    parser.add_argument('--developer',action='store_true');parser.add_argument('--cold',action='store_true')
+    source=parser.add_mutually_exclusive_group()
+    source.add_argument('--developer',action='store_true')
+    source.add_argument('--replay',action='store_true',help="Select Track 02 on a fully unlocked tape")
+    parser.add_argument('--cold',action='store_true')
     parser.add_argument('--shots',type=Path)
     args=parser.parse_args()
     symbols={k:int(v,16) for k,v in re.findall(r'^DEF _(\w+) 0x(\w+)',args.rom.with_suffix('.noi').read_text(),re.M)}
@@ -138,12 +151,23 @@ if __name__=='__main__':
         run.restart();resume(run)
         assert run.byte('mind_room')==room
     with TemporaryDirectory() as temp:
-        run=Run(temp,symbols,None if args.developer else old_tape(1),rom=args.rom)
+        run=Run(temp,symbols,None if args.developer else old_tape(6 if args.replay else 1),rom=args.rom)
         try:
             run.title()
             if args.developer:
                 run.step(6,'start','select');run.step(12);run.press('down');run.press('a');run.step(75)
+            elif args.replay:
+                before=run.journal(0)
+                run.track_list(0);run.page(5,5)
+                for _ in range(4):run.press('up')
+                run.press('a');run.step(75)
             else:resume(run)
-            maze(run,capture,args.detours,cold if args.cold and not args.developer else None)
+            maze(run,capture,args.detours,cold if args.cold and not (args.developer or args.replay) else None,args.replay)
+            if args.replay:
+                run.step(40);run.page(5,5)
+                run.restart()
+                assert run.journal(0)==before
+            elif args.developer:
+                run.step(40);run.page(1)
             print('Maze controller replay passed. Ended in state',run.byte('chapter_state'),'frame',run.g.frame_count)
         finally:run.g.stop(save=False)

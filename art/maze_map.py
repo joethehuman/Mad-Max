@@ -12,6 +12,14 @@ class Door(NamedTuple):
     left: int
     right: int
 
+    @property
+    def direction(self):
+        return {"drop": "DOWN", "blocked": "LOCK"}.get(self.style, "UP")
+
+    @property
+    def card(self):
+        return self.direction + "_" + self.label.replace(" ", "_")
+
 
 @dataclass
 class Room:

@@ -1,4 +1,5 @@
 #pragma bank 228
+#include "score.h"
 #include "holly_puzzles.h"
 #include "holly_board_art.h"
 #include "mind.h"
@@ -11,8 +12,8 @@ static uint8_t previous_keys, repeat_key, repeat_delay;
 static uint8_t notice_frames;
 static uint16_t notice_start;
 
-static void board_notice(uint8_t role,const char *first,const char *second,uint8_t frames) {
-    field_card(role,first,second);
+static void board_notice(uint8_t card, uint8_t frames) {
+    field_strip(card);
     notice_start=sys_time;
     notice_frames=frames;
 }
@@ -23,7 +24,40 @@ static uint8_t notice_done(uint8_t input) {
     return 1;
 }
 
+/* The quiet voice is independent of lock position, line of sight and
+   stone layout. Leave the other three free for the player's hands. */
+static uint16_t thought;
+static void board_tone(void) {
+    switch(thought++){
+        case 0:   round_note(N_C4,192,SOFT);break;
+        case 58:  round_note(N_G4,111,SOFT);break;
+        case 185: round_note(N_Eb4,171,SOFT);break;
+        case 259: round_note(N_F4,112,SOFT);break;
+        case 336: round_note(N_Ab3,186,SOFT);break;
+        case 463: round_note(N_Eb4,165,SOFT);break;
+        case 548: round_note(N_G3,234,SOFT);break;
+        case 739: thought=0;break;
+    }
+}
+/* Continue the current room or puzzle phrase underneath the text.
+   Only a new A press turns a page, including after a held interaction. */
+uint8_t holly_wait(uint8_t last_page) BANKED {
+    uint8_t last=joypad();
+    for(;;){
+        vsync();
+        uint8_t keys=joypad();
+        if(holly_board)board_tone();
+        else journey_music();
+        if(keys & ~last & J_A){
+            grit(0x24,0x12);
+            if(last_page)field_dismiss();
+            return keys;
+        }
+        last=keys;
+    }
+}
 static void open_board(void) {
+    thought=0;
     silence();
     tape_dim_display();
     SPRITES_8x8;
@@ -44,6 +78,7 @@ static uint8_t leave_board(uint8_t solved) {
     return solved;
 }
 static uint8_t pressed(uint8_t keys) {
+    board_tone();
     uint8_t edges = keys & ~previous_keys;
     previous_keys = keys;
     return edges;
@@ -66,7 +101,7 @@ static uint8_t direction(uint8_t held, uint8_t edges, uint8_t interval) {
     return 0;
 }
 static void board_wait(void) {
-    previous_keys=field_wait();
+    previous_keys=holly_wait(LAST_PAGE);
     repeat_key=0;
 }
 static void clock_wheels(const uint8_t *wheel, uint8_t selected) {
@@ -83,27 +118,15 @@ static uint8_t test_lock(const uint8_t *wheel) {
     for (uint8_t i = 0; i != 3; ++i) if (present & (1u << i)) ++symbols;
     if(exact==3)return 1;
     holly_last_try(wheel,exact,symbols-exact);
-    char in_place[]="0 IN PLACE", out_of_place[]="0 OUT OF PLACE";
-    in_place[0]+=exact;
-    out_of_place[0]+=symbols-exact;
-    board_notice(FIELD_CLUE,in_place,out_of_place,120);
+    board_notice(STRIP_TRY_0_0+4*exact+(symbols-exact),120);
     return 0;
-}
-static void clue_key(void){
-    uint8_t key[10];const char *s="      HELP";
-    for(uint8_t i=0;i<10;++i)key[i]=font_id(s[i]);
-    key[4]=242;set_win_tiles(10,0,10,1,key);
-}
-static void clock_controls(void){
-    field_card(FIELD_ACTION,"lr PICK  ud TURN","a TEST    b BACK");
-    clue_key();
 }
 uint8_t holly_clock(void) BANKED {
     uint8_t selected = 0, wheel[3] = {0, 0, 0};
     open_board();
     holly_lid_load();
     clock_wheels(wheel, selected);
-    clock_controls();
+    field_strip(STRIP_DIALS);
     vsync();
     holly_lid_light();
     holly_board = HOLLY_BOARD_CLOCK;
@@ -113,25 +136,28 @@ uint8_t holly_clock(void) BANKED {
         if (edge & J_SELECT) {
             notice_frames=0;
             /* Read one real clue aloud, without naming a single correct slot. */
-            field_prompt(FIELD_CLUE,"ROW 1 HAS ALL THREE","IN THE WRONG SPOTS.");
+            field_strip(STRIP_SAY_DIALS);
             board_wait();
-            clock_controls();
+            field_strip(STRIP_DIALS);
             continue;
         }
         if (edge & J_B) return leave_board(0);
         if (edge & J_A) {
             if (test_lock(wheel)) break;
-            grit(0x56, 0x52);
+            grit(0x56, 0x42);bell(N_C3,0x32);
             continue;
         }
         uint8_t move = direction(keys, edge, 9);
-        if(notice_done(move))clock_controls();
+        if(notice_done(move))field_strip(STRIP_DIALS);
         if (!move) continue;
         if (move == J_LEFT) selected = selected ? selected - 1 : 2;
         if (move == J_RIGHT) selected = selected == 2 ? 0 : selected + 1;
         if (move == J_UP) wheel[selected] = (wheel[selected] + 1) & 3;
         if (move == J_DOWN) wheel[selected] = (wheel[selected] + 3) & 3;
-        if (move == J_UP || move == J_DOWN) grit(0x17, 0x51);
+        if (move == J_UP || move == J_DOWN) {
+            grit(0x17,0x31);
+            pluck(move==J_UP?N_Bb4:N_G4,0x32);
+        } else grit(0x15,0x21);
         clock_wheels(wheel, selected);
     }
     mind_sound(3);
@@ -139,9 +165,9 @@ uint8_t holly_clock(void) BANKED {
         holly_drawer_row(y);
         vsync();
     }
-    field_prompt(FIELD_CLUE,"A BRASS TELESCOPE!","");
-    field_acknowledge();
-    field_prompt(FIELD_HOLLY,"TRY THE RIDGE BY","THE OLD PINE.");
+    field_strip(STRIP_SAY_GLASS);
+    holly_wait(MORE_DIALOGUE);
+    field_strip(STRIP_SAY_RIDGE);
     board_wait();
     return leave_board(1);
 }
@@ -186,12 +212,6 @@ static void change_view(uint8_t zoom,uint8_t pan,uint8_t angle,uint8_t locked) {
     else LCDC_REG &= ~LCDCF_BG8000;
     SCY_REG = page << 3;
 }
-static void sight_label(uint8_t locked) {
-    uint8_t row[14];
-    const char *label=locked?"      IN FOCUS":"LINE UP SIGHTS";
-    for(uint8_t i=0;i<14;++i)row[i]=font_id(label[i]);
-    set_win_tiles(6,0,14,1,row);
-}
 uint8_t holly_scope(uint8_t aligned) BANKED {
     static const uint16_t reticle_colors[] = {
         RGB(0,0,0), RGB(4,3,5), RGB(24,16,8), RGB(30,22,13),
@@ -207,11 +227,10 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
         holly_zoom_two(SCOPE_LOAD,0);
         holly_zoom_three(SCOPE_LOAD,0);
         holly_zoom_one(0,pan);
-        field_card(FIELD_ACTION,"lr AIM  ud ZOOM 1X","a TURN CAP  b LOWER");
-        sight_label(0);
+        field_strip(STRIP_ZOOM_1);
     } else {
         holly_confirm_view(1);
-        board_notice(FIELD_CLUE,"BRANCHES BLOCK IT.","",40);
+        board_notice(STRIP_BRANCHES,40);
     }
     turn_cap(angle,0);
     vsync();
@@ -234,20 +253,16 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
         if (move == J_DOWN && zoom > 0) --zoom;
         if (edge & J_A) {
             angle = (angle + 1) & 3;
-            grit(0x19, 0x42);
+            grit(0x19,0x31);pluck(N_C4,0x32);
         }
         if (old_pan!=pan || old_zoom!=zoom || (edge&J_A)) {
             uint8_t next=focused(pan,zoom,angle);
-            if (old_zoom!=zoom) grit(0x32, 0x32);
+            if (old_zoom!=zoom) {grit(0x32,0x22);pluck(zoom>old_zoom?N_G4:N_Eb4,0x32);}
             if (old_pan!=pan || old_zoom!=zoom) change_view(zoom,pan,angle,next);
             else { turn_cap(angle,next); vsync(); }
-            if (old_zoom!=zoom) {
-                uint8_t digit=font_id('1'+zoom);
-                set_win_tiles(16,1,1,1,&digit);
-            }
-            if(next!=match){
+            if(old_zoom!=zoom || next!=match){
                 if(next)chime(7);
-                sight_label(next);
+                field_strip(next?STRIP_FOCUS:STRIP_ZOOM_1+zoom);
                 match=next;
             }
             steady=0;
@@ -259,8 +274,7 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
     }
     mind_sound(3);
     if (pan!=6) change_view(1,6,angle,match);
-    field_prompt(FIELD_HOLLY,"A CAVE BELOW","THE WHITE LEDGE!");
-    sight_label(1);
+    field_strip(STRIP_SAY_CAVE);
     board_wait();
     tape_dim_display();
     holly_confirm_view(0);
@@ -283,17 +297,6 @@ static const int8_t delta[]={-1,1,-COLUMNS,COLUMNS};
 static uint8_t player_cell, stones[STONES], history[UNDO_COUNT], head, count;
 static uint8_t motion, ticks, facing, moving_rock;
 
-static void stone_card(const char *message, uint8_t frames) {
-    const char *actions="  BACK    RESET";
-    uint8_t icons[15];
-    for(uint8_t i=0;i<15;++i)icons[i]=font_id(actions[i]);
-    icons[0]=241;icons[8]=242;
-    board_notice(frames?FIELD_CLUE:FIELD_GOAL,message,"udlr PUSH   b UNDO",frames);
-    set_win_tiles(5,0,15,1,icons); /* Start BACK, Select RESET */
-}
-static void stone_controls(void) {
-    stone_card("UNCOVER THE SHAFT",0);
-}
 static uint8_t stone_at(uint8_t cell) {
     for(uint8_t n=0;n<STONES;++n)if(stones[n]==cell)return n;
     return STONES;
@@ -347,10 +350,10 @@ static void reset_stones(void) {
     head=count=ticks=repeat_key=0;
     motion=WALK;
     place_pieces();
-    stone_controls();
+    board_notice(STRIP_STONES,0);
 }
 static void undo_push(void) {
-    if(!count){stone_card("NOTHING TO UNDO",42);return;}
+    if(!count){board_notice(STRIP_NOTHING,42);return;}
     head=(head-1)&(UNDO_COUNT-1);
     --count;
     uint8_t record=history[head],stone=record>>2;
@@ -360,7 +363,7 @@ static void undo_push(void) {
     ticks=repeat_key=0;motion=WALK;
     place_pieces();
     grit(0x23,0x42);chime(3);
-    stone_card("PUSH UNDONE",40);
+    board_notice(STRIP_UNDONE,40);
 }
 static void stone_step(uint8_t dir) {
     facing=dir;
@@ -381,8 +384,8 @@ static void stone_step(uint8_t dir) {
         /* One knock per attempted shove, even when the pad stays down. */
         repeat_key=0;
         motion=BLOCK;ticks=4;
-        grit(0x14,0x94);
-        stone_card(cave_floor[dest]?"ROCK IN THE WAY":"AGAINST THE WALL",40);
+        grit(0x44,0x42);bell(N_C3,0x32);
+        board_notice(cave_floor[dest]?STRIP_BLOCKED:STRIP_WALL,40);
         return;
     }
     history[head]=(moving_rock<<2)|dir;
@@ -393,7 +396,7 @@ static void stone_step(uint8_t dir) {
     motion=next==SHAFT?FINISH:PUSH;
     if(motion==PUSH)player_cell=next;
     ticks=7;
-    grit(0x45,0x73);
+    grit(0x45,0x43);
 }
 static void animate_move(void) {
     static const int8_t slide[]={0,-1,-3,-6,-10,-14,-16};
@@ -416,14 +419,13 @@ static void animate_move(void) {
             position(stones[moving_rock],slide[ticks]-7,&x,&y);
             piece(EFFECT_OAM,DUST,5,x+4,y+7);
         }
-        if(!ticks)grit(0x62,0x92);
+        if(!ticks){grit(0x62,0x52);bell(N_G2,0x42);}
     }
     ENABLE_OAM_DMA;
 }
 static void open_shaft(void) {
     uint8_t x=cell_x[SHAFT],y=cell_y[SHAFT];
-    field_card(FIELD_GOAL,"SHAFT OPEN","");
-    move_win(7,120);
+    field_strip(STRIP_SHAFT);
     for(uint8_t i=0;i<76;++i){
         vsync();
         if(i==0)chime(4);
@@ -454,17 +456,17 @@ uint8_t holly_rocks(void) BANKED {
             if(edge&J_START)return leave_board(0);
             if(edge&J_B){queued=reset=0;undo_push();continue;}
             if(keys&J_SELECT){
-                if(!reset){queued=repeat_key=0;stone_card("HOLD TO RESET",0);}
+                if(!reset){queued=repeat_key=0;board_notice(STRIP_HOLD,0);}
                 if(reset<RESET_HOLD && ++reset==RESET_HOLD){
-                    reset_stones();grit(0x34,0x63);stone_card("STARTING OVER",36);
+                    reset_stones();grit(0x34,0x43);board_notice(STRIP_RESET,36);
                 }
             }else if(reset){
-                if(reset<RESET_HOLD)stone_card("HOLD t TO RESET",60);
+                if(reset<RESET_HOLD)board_notice(STRIP_HOLD,60);
                 reset=0;
             }else{
                 uint8_t move=direction(keys,edge,10);
                 if(move)queued=move;
-                if(notice_done(move))stone_controls();
+                if(notice_done(move))board_notice(STRIP_STONES,0);
             }
             if(!ticks && queued){
                 stone_step(queued==J_LEFT?0:queued==J_RIGHT?1:queued==J_UP?2:3);

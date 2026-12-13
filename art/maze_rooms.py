@@ -117,7 +117,7 @@ def make_layout(assign):
         first = len(ds)
         for door in room.doors:
             ds.append(
-                '{%d,%d,%d,%d,%d,MZ_%s,%d,"%s"}'
+                '{%d,%d,%d,%d,%d,MZ_%s,%d,STRIP_%s}'
                 % (
                     door.x,
                     door.left,
@@ -126,7 +126,7 @@ def make_layout(assign):
                     door.arrival,
                     door.style.upper(),
                     hinge(index, door),
-                    door.label,
+                    door.card,
                 )
             )
         g, p = assign[m.FOYER if index in (m.WEST, m.EAST, m.RAFTERS) else index]

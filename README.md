@@ -2,7 +2,17 @@
 
 A six-chapter *Stranger Things* fan game for Game Boy Color and ModRetro Chromatic, built for Emma. The cartridge opens with an illustrated 2½-second dedication. Press A or Start to skip it.
 
-**Play:** open the supplied review cartridge in a Game Boy Color emulator. From a source checkout, build it and run `node preview.mjs` to play in the local ModRetro browser player. The player snapshots the exact cartridge and prints its SHA-256. To open a specific build, pass its path to the same command. No cartridge write is needed.
+## Release candidate 1
+
+**Creative development is closed.** [Mad Max v1.0-rc1](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc1) is the private candidate for physical Chromatic testing. It preserves the approved Batch 4 game at `3305e0d` byte for byte. Gameplay, art, films, sound, menus and progression are frozen. Reserve `v1.0.0` for the Christmas 2026 Edition after hardware approval.
+
+[Verification and build identity](docs/Release-v1.0-rc1.md) · [Chromatic checklist](docs/Hardware-checklist.md) · [Controls](#chapters-and-controls)
+
+**Play offline** by downloading the standalone HTML asset or opening `v1.0-rc1/play.html` in the unzipped complete package. Choose **Play with sound**. The player contains the verified cartridge and emulator. It keeps a separate RC1 tape store where the browser permits local-file storage. Keep the file in the same location and browser profile if you want to resume. Browser saves can disappear when site data is cleared.
+
+**Play the ROM** by opening the supplied `.gbc` in a Game Boy Color emulator. For a local ModRetro preview from this checkout, pass the exact ROM path to `node preview.mjs`. Without an argument it uses the current build. The player snapshots the cartridge and prints its SHA-256.
+
+**For print**, open `v1.0-rc1/Screenshots/index.html` in the complete package or `Screenshots/index.html` in the screenshots download. The six box options are spoiler-free. Booklet, cinema and personal images are grouped separately. Place the original PNGs at their 10:9 aspect ratio.
 
 ## The cassette
 
@@ -26,7 +36,26 @@ Browser controls: arrows = D-pad; **Z** = A; **X** = B; **Enter** = Start; **Shi
 
 ## Building and testing
 
-Run `./build.sh` with the local ModRetro GBDK, PyBoy and Aseprite tools installed. `ASEPRITE=headless ./build.sh` uses the project's cel exporter for a noninteractive Mac session. Both paths read the editable masters, pack native art and link the same `build/Mad Max.gbc`; the offline browser export is in `build/web/mad-max/`. Serve that directory over HTTP. The linker checks the exact generated C file set in `tools/generated-c.list` before writing a ROM, then rejects an invalid header/checksum, overflowing ROM banks and insufficient stack headroom. If stray files are reported, keep your saves, move just `build/gen` aside and rerun `./build.sh`. When generator inputs intentionally add or remove a translation unit, review and update the manifest from a clean build.
+To reproduce RC1 on a Mac with the ModRetro toolchain installed, start at the root of a clone containing the tag. Use a fresh directory so that generated art, film caches and batteries from earlier work cannot affect verification.
+
+```sh
+(
+set -eu
+dest="$(mktemp -d)"
+git rev-parse 'v1.0-rc1^{commit}'
+git archive --format=tar -o "$dest/source.tar" v1.0-rc1
+mkdir "$dest/source"
+tar -xf "$dest/source.tar" -C "$dest/source"
+cd "$dest/source"
+ASEPRITE=headless ./build.sh
+printf '%s  %s\n' '32c9a1def7c93d735f1b48f254c6809d637586cd8b1b62ea11b37d34b65d5439' 'build/Mad Max.gbc' | shasum -a 256 -c -
+cmp 'build/Mad Max.gbc' build/web/mad-max/mad-max.gbc
+)
+```
+
+RC1 used GBDK-2020 4.5.0, SDCC 4.5.1 #15267, Python 3.13.12, PyBoy 2.7.0, Pillow 12.3.0 and NumPy 2.5.5. The script looks under `~/Library/Application Support/modretro-chromatic/toolchain/.local` for `gbdk` and `pyboy-venv`. The headless path uses the project's cel exporter. Running `./build.sh` directly uses the local Aseprite application. Both paths read the editable masters. Use the headless path above for the release comparison.
+
+The packed cartridge is `build/Mad Max.gbc`. Serve the development web export in `build/web/mad-max/` over HTTP. The standalone HTML in the release embeds this same ROM, Binjgb, settings and notices for direct offline use. The build checks the exact generated C file set in `tools/generated-c.list`, header, checksums, bank bounds, DMA alignment, film catalog, WRAM headroom and linked poses. If it reports stray files, keep your saves, move just `build/gen` aside and rerun the build. When generator inputs intentionally add or remove a translation unit, review and update the manifest from a clean build.
 
 To verify an exact build, use the ModRetro PyBoy interpreter. The adjacent matching linker `.noi` and matching `build/gen/` graphics are required. Use separate evidence directories. Tests use private battery files; they do not edit your games or cartridges.
 
@@ -34,6 +63,7 @@ To verify an exact build, use the ModRetro PyBoy interpreter. The adjacent match
 python tools/full_course_campaign.py 'build/Mad Max.gbc' /tmp/max-campaign --films
 python tools/course_ride_play.py 'build/Mad Max.gbc' /tmp/max-ride
 python tools/maze_play.py 'build/Mad Max.gbc' --detours --cold
+python tools/maze_play.py 'build/Mad Max.gbc' --replay --shots /tmp/max-track-02
 python tools/course_puzzles.py 'build/Mad Max.gbc' --chapter 5
 python tools/shaft_solver.py
 python tools/piggy-course-check.py 'build/Mad Max.gbc'
@@ -43,7 +73,7 @@ python tools/course_save_check.py 'build/Mad Max.gbc'
 
 The full-course replay follows a fresh tape through all six chapters, checks both credit cards and verifies a cold restart. It defaults to Hard on the first tape. Add `--mode medium --slot 2` or `--mode easy` to check the other settings. The `--films` check also compares every LCD refresh of each film with its encoded RGB555 artwork while sound emulation runs. The earlier V1 scripts and material in the review folder document earlier releases.
 
-The focused LCD timing check uses SameBoy’s CGB core. With `SAMEBOY` pointing at a SameBoy 1.0.5 source tree built with `make lib` and `CGB_BOOT_ROM` pointing at its CGB boot ROM, run the following commands. The check enters the school cutscene with gameplay sprites still in hardware memory, counts palette writes during pixel drawing.
+The focused LCD timing check uses SameBoy’s CGB core. With `SAMEBOY` pointing at a SameBoy 1.0.5 source tree built with `make lib` and `CGB_BOOT_ROM` pointing at its CGB boot ROM, run the following commands. The check enters the school cutscene with gameplay sprites still in hardware memory and counts palette writes during pixel drawing.
 
 ```sh
 cc -O2 -I"$SAMEBOY/Core" tools/films/check_lcd.c "$SAMEBOY/build/lib/libsameboy.a" -lm -o build/check-film-lcd
@@ -74,6 +104,17 @@ A doorway and its reverse share one session flag. Each one-way descent has its o
 
 
 The six chapter endings and the school arrival use [the V3 film masters](art/films/v3/README.md). Each film has a full-color 160 × 144 exposure sheet, an editable timed GIF and a list of poses selected for the cartridge. All seven films share identical tiles and scanline palettes across scenes so the complete game fits a 4 MiB cartridge. The player clears gameplay sprites, loads the first line’s palettes during vertical blanking and streams the remaining colors between scanlines. Short tile transfers use horizontal blanking to prepare the hidden video page. The remaining transfers finish in vertical blanking before the page is shown on its authored frame. Earlier film artwork remains in `art/films/`.
+
+### The cassette and score
+
+The title, reels, liner and credits use the saved `Campaign.aseprite`, `Reels.aseprite`, `Tape Liner.aseprite` and `End of Tape.aseprite` in `art/`. The dedication uses its own `Dedication.aseprite`. The original drawing recipes are `art/transport.lua` and `art/credits.lua`. Running a recipe overwrites editable work. In particular, the transport recipe expects the **original** opening artwork before the new layers were added. Use the current Aseprite files for regular edits.
+
+- `tools/track_card.py` packs the title, slots and track pages. `src/track_card.c` changes selection and spindle positions on a hidden map, then switches maps at VBlank. Keep the six reel frames the same size.
+- `tools/field_cards.py` builds the tutorial, dialogue, hint, puzzle, pause and retry strips. The card packer checks the 48-tile limit. Gameplay hearts and live puzzle symbols remain separate. Film lettering lives in `tools/films/film_type.py`.
+- `src/opening_audio.c` and `src/reunion.c` share a five-note signature. `src/audio.c`, `src/mind_audio.c`, `src/piggy_audio.c`, `src/vecna.c` and `src/holly_puzzles.c` score the ride, house, school, ridge and puzzles. `src/tape_audio.c` carries the bedside melody through the opening in the rock and into the final run. The two runs share a beat and have different answers at the light.
+- `src/picture_audio.c` cues the illustrations in LCD refreshes. The tape scene takes its cue points from the Chapter 5 master via `src/tape.c`. When retiming a shot, check the sound against the new exposures. The film records register writes before playback. Verify the recording fits and the display stays in sync with sound enabled.
+
+On a cleared tape or in developer mode, Track 02 waits on the illustrated Snow Ball shot for a fresh A press. On first completion, that shot leads directly into the corridor. The replay check above verifies that the entire picture above the return strip stays unchanged.
 
 ## Open-source credits
 
