@@ -5,7 +5,6 @@ The build reads registered 1x Aseprite masters and emits per-sector CGB graphics
 """
 from pathlib import Path
 import math
-import random
 import sys
 import numpy as np
 from PIL import Image
@@ -94,6 +93,66 @@ GEN=ROOT/'build/gen'
 def master(name):
     return [im for im,_ in frames(ROOT/'art/runner'/(name+'.aseprite'))]
 
+# The lettered, 8px-wide columns of Fracture faces. Matching depths let
+# several columns form one plane. Spaces separate individual outcrops.
+JOINS = ('01','10','11','12','21','22','23','32','33','00',
+         '11','22','02','20','12','21','11','01','10','00')
+# Keys are the existing platform IDs. The two low shelves are 64 and 65.
+OUTCROPS = (
+    {
+         0: 'AKDFLFPB TJ MGIHFES RCQB AON',
+         1: 'RCKB J ADGIHFPB ROFLPS',
+         2: 'MGIHPB AQCKS RDES AB',
+         3: 'ACDES ADGHPB TJ RCKOFLPB RS',
+         4: 'RCDFFES MGIIHPB RCQB J AB',
+         6: 'AQKCS RQDFLFPB T ADGIHFES ACB',
+         8: 'ADFES J MGIHES RCKOFPB',
+        11: 'RCDGIHFPB RCQB MLFN AQKCS J ADPB',
+        13: 'ROFGIHFPS ACDES T ACB',
+        14: 'MFGIHLFN RCKB J ACDFLPS',
+        15: 'AOFPB RCQB J RCDGIHFPB ACDES',
+        17: 'AKDFLFLPB AQKCS T ADGHPB RQS',
+        20: 'RCQB MFGIHLFN RCDFFES J RQKCDES',
+        21: 'MGIIHPB ACDES J ROFLPB',
+        24: 'ROFPB T ADGIHFES RCKB J AON T',
+        25: 'RCDGIHFPB RQKCDES RQS',
+        28: 'ADGHPB RQDFLFPB T MGIHES RQS',
+        29: 'RCKB J MGIHFES ACDES',
+        30: 'ACDES AOFLFES AKDFES ROFPB RS',
+        33: 'RQKCDES J ADGHPB RCQB',
+        34: 'MGIHN RCKB T ADGIHFES RQKB',
+        35: 'RCKB AOFLFES ACDES',
+        64: 'ADPB RCKB J',
+        65: 'RCKB J MES AQKCS',
+    }, {
+         0: 'RCDGIHFPB AKDFES T RCDFFES J',
+         1: 'MGIIHPB AKDFLFLPB MLFN RS',
+         2: 'ADGIHFES ACDES T ROFLPB',
+         3: 'AOFLFES ADGHPB RCQB MGIHFES',
+         5: 'AQKCS RCDGIHFPB AKDFES',
+         6: 'ADGHPB AQKCS AOFLFES AB',
+         8: 'AQKCS MGIHN RCDFFES J RQDFLFPB AB',
+        10: 'RQDFLFPB T MFGIHLFN AB',
+        11: 'RCDGIHFPB T AKDFLFLPB RCDES',
+        13: 'RCDFFES T MGIIHPB J ACDES MLFN',
+        15: 'ADGHPB AKDFES ROFLPB RCDFFES RQS',
+        18: 'MGIHES RQDFLFPB T ACDES MN',
+        19: 'MGIIHPB RQDFLFPB RS',
+        20: 'ROFLPB MGIHN RCDFFES J AOFLFES AB',
+        23: 'ACDES MGIHFES J RCDFFES ADGHPB',
+        24: 'MGIHN T ROFLPB T ADGHPB',
+        25: 'ROFLPB ADGIHFES RQKCDES MLFN AB',
+        28: 'ROFGIHFPS J ACDES AKDFES RDES',
+        29: 'RCDFFES',
+        31: 'ACDES MFGIHLFN RCDFFES MGIHN',
+        33: 'ADGIHFES RCDFFES ADPB',
+        34: 'ROFLPB AKDFES J ACDES AQKCS',
+        38: 'MFGIHLFN ADGHPB ROFLPB ADPB',
+        40: 'RCKB MGIIHPB AOFLFES RS',
+    }
+)
+
+
 def surfaces():
     art=master('Storm surfaces')
     def indexed(im):
@@ -106,31 +165,27 @@ def surfaces():
     name('VOID_TILE',Image.new('L',(8,8)))
     for label,img in [('FINE',fine),('SPLIT',split),('OPEN',opened)]:
         name('CRACK_'+label+'_L',img);name('CRACK_'+label+'_R',img,8)
-    # Each eight-pixel face joins two depth marks. The course map chooses
-    # neighboring marks per landing, so the underside never restarts mid-rock.
-    atlas=indexed(master('Fracture faces')[0])
-    pairs=[(0,1),(1,0),(1,1),(1,2),(2,1),(2,2),(2,3),(3,2),(3,3),(0,0),(1,1),(2,2)]
-    faces=[add(atlas,i*8,y) for i in range(len(pairs)) for y in (0,8,16,24)]
-    columns=[];starts=[]
-    for final in (False,True):
-        offsets=[]
-        main,shelves=geometry(final)
-        for group in (main,shelves):
-            for x,width,height,kind,phase in group:
-                offsets.append(len(columns) if kind in ('S','T') else 0)
-                if kind not in ('S','T'):continue
-                rng=random.Random(x+101*height+int(final))
-                n=width//8;depth=0
-                for j in range(n):
-                    # Make both lips thin and keep lower rescue shelves clear of the screen edge.
-                    limit=min(3,(143-height)//9,n-1-j)
-                    choices=[i for i,(left,right) in enumerate(pairs)
-                             if left==depth and right<=limit and (j!=0 or left!=right)]
-                    profile=rng.choice(choices)
-                    columns.append(profile*4);depth=pairs[profile][1]
-            if group is main:
-                # Extra shelves use IDs starting at EXTRA (64) in the controller.
-                offsets.extend([0]*(64-len(main)))
+    atlas = indexed(master('Fracture faces')[0])
+    assert atlas.size == (8 * len(JOINS), 32)
+    depth = np.asarray(atlas)
+    assert np.all(depth[0] >= 2), 'Missing landing lip'
+    faces = [add(atlas, i*8, y) for i in range(len(JOINS)) for y in (0,8,16,24)]
+    columns, starts = [], []
+    for final, artwork in enumerate(OUTCROPS):
+        main, shelves = geometry(final)
+        offsets = [0] * (64 + len(shelves))
+        rocks = dict(enumerate(main))
+        rocks.update(enumerate(shelves, 64))
+        assert artwork.keys() == {i for i,r in rocks.items() if r[3] in ('S','T')}
+        for key, span in artwork.items():
+            _, width, top, _, _ = rocks[key]
+            profile = [ord(letter)-ord('A') for letter in span if letter != ' ']
+            assert len(profile)*8 == width and all(0 <= p < len(JOINS) for p in profile)
+            assert JOINS[profile[0]][0] == JOINS[profile[-1]][1] == '0'
+            assert all(JOINS[a][1] == JOINS[b][0] for a,b in zip(profile,profile[1:]))
+            assert all(not depth[144-top:, p*8:p*8+8].any() for p in profile)
+            offsets[key] = len(columns)
+            columns.extend(p*4 for p in profile)
         starts.append(offsets)
     motion=[];reverse=[]
     shards=master('Drifting shards')
@@ -139,7 +194,7 @@ def surfaces():
         # reusing the two central columns. Shift after assembly so both
         # teeth move together at every sub-tile offset, including mirrors.
         shard=indexed(original)
-        assert shard.size==(32,16)
+        assert shard.size == (32, 16) and np.asarray(shard)[0].all()
         for shift in range(8):
             im=Image.new('L',(56,16))
             for j,col in enumerate((0,1,2,1,2,3)):
