@@ -1,105 +1,15 @@
-"""Repaint the three playable wings and their original editable fighter sheet."""
+"""Author the three playable wings and the editable fighter sheet."""
 from PIL import Image, ImageDraw
-from paint import HERE, Scene, corridor, school_window, save, SPRITE_INKS
-
-
-def bench(s, x):
-    # The seat meets the base of the hallway waffle at y=94.
-    s.zone(x,88,56,8,2)
-    s.rect((x+3,82,x+51,86),0)
-    s.line([(x+4,83),(x+50,83)],2)
-    for left in (x+6,x+46):
-        s.rect((left,87,left+2,111),0)
-        s.line([(left+1,99),(left+1,109)],2)
-    s.rect((x,94,x+53,97),0)
-    s.line([(x+1,94),(x+52,94)],3)
-    s.line([(x+1,95),(x+52,95)],2)
-
-
-def entrance(s,x,label,open_door=True):
-    s.layer('Entrance '+label+' '+str(x))
-    axis=(x+2)//4*4
-    width=40 if axis%8 else 48
-    left=axis-width//2
-    right=left+width-1
-    # All colored tiles belong to the frame, door or threshold. The sign
-    # remains on the plaster, and the chair rail runs right up to the jamb.
-    s.zone(left,64,width,56,6)
-    s.rect((left,64,right,119),0)
-    s.rect((left+1,65,right-1,117),2)
-    s.rect((left+4,68,right-4,117),0)
-    if open_door:
-        s.poly([(left+4,68),(left+12,72),(left+12,110),(left+4,116)],1)
-        s.line([(left+12,73),(left+12,110)],2)
-        s.line([(left+6,92),(left+10,91)],3)
-        s.poly([(right-4,68),(right-12,72),(right-12,110),(right-4,116)],1)
-        s.line([(right-12,73),(right-12,110)],2)
-        s.line([(right-10,91),(right-6,92)],3)
-    else:
-        s.rect((left+5,69,right-5,115),1)
-        s.rect((left+9,73,right-12,86),0)
-        s.line([(left+10,74),(right-13,74)],2)
-        s.line([(right-12,94),(right-7,94)],3)
-        s.line([(left+7,110),(right-6,110)],2)
-    s.line([(left+2,65),(right-2,65)],3)
-    s.line([(left+2,118),(right-2,118)],2)
-    s.zone(x-24,48,48,16,6)
-    s.sign(label,x,52)
-
-
-def trophy(s,x):
-    # One athletics display has the cup, its plinth and a team pennant.
-    s.zone(x,48,80,40,2)
-    s.rect((x,48,x+79,87),0)
-    s.rect((x+2,50,x+77,85),2)
-    s.rect((x+4,52,x+75,81),1)
-    s.line([(x+5,79),(x+74,79)],2)
-    left=x+19
-    s.poly([(left,56),(left+15,56),(left+13,65),(left+9,69),
-            (left+6,69),(left+2,65)],2)
-    s.line([(left,56),(left+15,56)],3)
-    s.line([(left,58),(left-4,58),(left-4,61),(left-2,64),(left+3,65)],3)
-    s.line([(left+15,58),(left+19,58),(left+19,61),(left+17,64),(left+12,65)],3)
-    s.rect((left+7,68,left+8,73),2)
-    s.rect((left+3,73,left+12,75),2)
-    s.rect((left+1,76,left+14,78),0)
-    s.line([(left+3,76),(left+12,76)],3)
-    s.line([(x+48,56),(x+48,76)],0)
-    s.poly([(x+50,56),(x+69,56),(x+50,67)],2)
-    s.line([(x+52,58),(x+60,58)],3)
-    s.zone(x+8,32,64,16,2)
-    s.sign('ATHLETICS',x+40,35)
-
-
-def pennants(s,x):
-    s.zone(x,24,72,24,4)
-    for i in range(5):
-        a=x+i*12
-        s.poly([(a,27+i%2),(a+9,28),(a+4,39+i%2)],2)
-        s.line([(a+2,29),(a+5,29)],3)
+from paint import HERE, ROOMS, save, SPRITE_INKS
 
 
 def rooms():
-    for kind,name,w in [('hall','Main Hall',984),('class','Classrooms',1336),('west','West Wing',1536)]:
-        s=Scene(kind,w)
-        corridor(s,'gym' if kind=='west' else kind)
-        s.layer('Meetings along the route')
-        if kind=='hall':
-            entrance(s,352,'AV')
-            bench(s,432)
-            entrance(s,947,'CLASSROOM')
-        elif kind=='class':
-            for x in (576,720): school_window(s,x,32,72,roof=x==576)
-            entrance(s,1096,'ART')
-            entrance(s,1304,'GYM')
-        else:
-            for x in (184,256,480,1072): school_window(s,x,48,64,roof=x==184)
-            trophy(s,760)
-            entrance(s,124,'CLUB')
-            entrance(s,910,'EQUIP',open_door=False)
-            for x in (604,1172,1336):pennants(s,x)
-            entrance(s,1496,'SNOW BALL')
-        s.write(name)
+    import sys
+    sys.path.insert(0, str(HERE.parent))
+    from school import wing
+    from illustration import save_layers
+    for kind, name, width, *_ in ROOMS[:3]:
+        save_layers(HERE/(name+'.aseprite'), [wing(kind, width)])
 
 
 # Semantic colors are shared with the native tile packer. Face and fabric

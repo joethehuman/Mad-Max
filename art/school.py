@@ -20,6 +20,10 @@ def interior(p,y=108):
     p.box(0,y-4,w,y-1,I)
     p.line(S,0,y-3,w,y-3)
     p.line(S,0,y-16,w,y-16)
+    if y==120:
+        for u in range(8,w+1,48):
+            p.line(S,u,67,u,y-17)
+        p.line(S,0,68,w,68)
     floor(p,y)
 
 
@@ -102,7 +106,7 @@ def lockers(p,x,n,y=108):
         p.box(u+1,y-58,u+14,y-5,T)
         p.line(G,u+1,y-58,u+13,y-58)
         p.line(G,u+1,y-57,u+1,y-7)
-        p.line(S,u+14,y-57,u+14,y-5)
+        p.line(S,u+14,max(64,y-57),u+14,y-5)
         for h in (53,51,49,12,10):p.line(I,u+5,y-h,u+10,y-h)
         p.box(u+3,y-34,u+6,y-28,I)
         p.line(G,u+4,y-33,u+5,y-33)
@@ -485,3 +489,164 @@ def instrument_store(p):
     p.line(T,93,58,93,82)
     p.line(G,89,94,89,98)
     p.line(G,101,94,101,98)
+
+
+def hall_door(p,x,label,closed=False):
+    """Consistent double doors. The opening stays centered on the encounter."""
+    a=x-21;b=x+20
+    p.box(a,62,b,119,I)
+    p.line(S,a,61,b,61)
+    p.line(W,a+2,63,b-2,63)
+    for j,d in ((a,1),(b,-1)):
+        p.line(S,j+d,64,j+d,118,width=3)
+        p.line(G,j+2*d,65,j+2*d,114)
+        if closed:continue
+        p.poly(S,j+4*d,66,j+13*d,71,j+13*d,111,j+4*d,118)
+        p.line(G,j+4*d,66,j+13*d,71,j+13*d,111)
+        x0=j+6*d;x1=j+11*d
+        p.poly(I,x0,71,x1,74,x1,89,x0,88)
+        p.poly(T,x0+d,73,x1-d,75,x1-d,87,x0+d,86)
+        p.line(G,x0+d,81,x1-d,78)
+        p.line(I,x1-d,93,x1-d,99,width=2)
+        p.line(G,x1-d,94,x0+d,95,width=2)
+        p.line(T,j+5*d,113,j+12*d,108,width=4)
+    if closed:
+        for j in (x-17,x):
+            p.box(j,66,j+16,117,S,I)
+            p.box(j+4,71,j+12,89,T,I)
+            p.line(G,j+5,77,j+9,73)
+            p.line(G,j+6,80,j+11,75)
+            p.box(j+2,95,j+14,99,I)
+            p.line(T,j+3,96,j+13,96)
+            p.box(j+1,112,j+15,116,T)
+    p.box(a+3,118,b-3,119,G)
+    # Recessed enamel plate with dark top and bottom lips.
+    w=max(30,6*len(label)+6)
+    u=x-w//2
+    p.box(u,44,u+w-1,59,I)
+    p.box(u+1,45,u+w-2,57,L)
+    p.line(W,u+1,57,u+w-2,57)
+    lettering(p.draw,label,x-3*len(label),48,I,proportional=False)
+
+
+def slat_seat(p,x):
+    # The Eggo lands on the leading edge of the seat, at y=94.
+    a=x-28
+    for u in (a+4,a+47):
+        p.box(u,79,u+3,117,I)
+        p.line(S,u+1,82,u+1,112)
+        p.line(I,u-2,117,u+5,117,width=2)
+    for y in (78,84,94):
+        p.box(a,y,a+55,y+4,I)
+        p.line(G,a+1,y+1,a+54,y+1)
+        p.line(S,a+1,y+2,a+54,y+2,width=2)
+    p.line(I,a+6,103,a+47,103,width=2)
+    p.shade((a,78,a+55,99),(G,O),(S,O))
+
+
+def blackboard(p,x,geometry=True):
+    p.box(x,32,x+95,78,I)
+    p.box(x+2,34,x+93,75,T)
+    p.frame(x+3,35,x+92,74,S)
+    p.line(G,x+2,33,x+93,33)
+    p.line(I,x+46,35,x+46,74,width=2)
+    if geometry:
+        p.oval(x+12,42,x+37,67,None,G)
+        p.line(G,x+12,54,x+37,54,x+25,43,x+25,66)
+        p.line(G,x+55,65,x+82,44,x+82,65,x+55,65)
+        p.line(G,x+78,65,x+78,61,x+82,61)
+    else:
+        for a,b in ((14,50),(27,60),(58,61),(74,46)):
+            p.oval(x+a-4,b-4,x+a+4,b+4,None,G)
+        p.line(G,x+18,52,x+23,57)
+        p.line(G,x+30,58,x+40,48)
+        p.line(G,x+58,57,x+58,45,x+70,45)
+        p.line(G,x+62,60,x+78,60,x+78,54)
+    p.line(G,x+1,77,x+94,77)
+    p.line(I,x+72,74,x+82,74,width=3)
+    p.line(G,x+18,75,x+23,75)
+
+
+def desk(p,x):
+    a=x-36
+    for u in (a+3,a+63):p.box(u,94,u+4,118,I)
+    p.box(a+3,95,a+67,109,I)
+    p.box(a+6,97,a+64,106,O)
+    p.line(S,a+6,98,a+64,98,width=2)
+    for u in (a+11,a+59):
+        p.line(S,u,102,u+1,102)
+    p.box(a,93,a+71,97,I)
+    p.line(O,a+1,94,a+70,94)
+    p.line(S,a+1,95,a+70,95)
+    for y,d in ((89,1),(85,3)):
+        p.box(a+6+d,y,a+21+d,y+3,I)
+        p.line(O if y==89 else T,a+8+d,y+1,a+19+d,y+1)
+        p.line(S,a+7+d,y+1,a+7+d,y+2)
+
+
+def ledge(p,x,w,west=False):
+    # The sill is a physical landing for the perched Demodog.
+    window(p,x,24,w,56,west)
+    p.line(I,x-2,80,x+w+1,80,width=4)
+    p.line(G,x-1,81 if west else 80,x+w,81 if west else 80)
+
+
+def clock(p,x):
+    p.oval(x-12,26,x+12,50,S,I)
+    p.oval(x-10,28,x+10,48,L,I)
+    for u,v in ((x,30),(x-8,38),(x+8,38),(x,46)):p.dot(u,v,S)
+    p.line(I,x+4,34,x,38,x-5,38)
+
+
+def pennants(p,x):
+    for u in (x,x+24,x+48):pennant(p,u,31)
+
+
+def wing(kind,width):
+    from piggy.school_layout import LANDMARKS
+    m=LANDMARKS[kind]
+    p=Plate((width,144),pens('combat-'+kind))
+    interior(p,120)
+    p.layer('Fluorescents')
+    for x in range(56,width-8,128):tube(p,x)
+    p.layer('Classroom fixtures')
+    if kind=='hall':
+        for x,n in ((0,4),(152,5),(288,2),(432,5),(568,3)):lockers(p,x,n,120)
+        for x in (88,384,520):notices(p,x,24)
+        for x in (8,160,440):pennants(p,x)
+        clock(p,304)
+        pennant(p,580,31)
+        window(p,328,24,48,40)
+        slat_seat(p,m['BENCH'])
+        doors=[('AV_DOOR','AV'),('CLASS_DOOR','CLASSROOM')]
+    elif kind=='class':
+        for x in (16,200,392):blackboard(p,x,x!=200)
+        for x in (128,312,504,736):ledge(p,x,64)
+        # A different lesson in each bay. The wall map faces the art room.
+        p.box(584,32,679,76,I)
+        p.box(586,34,677,74,G)
+        p.line(S,631,34,631,73)
+        p.line(S,586,55,677,55)
+        p.poly(T,590,41,615,38,622,42,617,46,612,47,608,53,612,56,604,54,597,47,594,46)
+        p.poly(T,609,55,621,56,625,60,615,71,613,67,613,64,608,61)
+        p.poly(T,634,46,638,40,657,37,673,42,671,46,662,45,659,52,654,51,
+               651,55,648,49,641,48,635,49)
+        p.poly(T,633,50,642,50,648,56,641,66,638,58,631,55)
+        p.poly(T,655,62,665,58,671,65,662,67)
+        p.line(I,583,32,680,32,width=2)
+        p.line(S,585,76,678,76)
+        p.line(I,632,79,632,84)
+        for x in (76,m['DESK'],628):desk(p,x)
+        doors=[('ART_DOOR','ART'),('GYM_DOOR','GYM')]
+    else:
+        for x in (0,288,664,816):lockers(p,x,4,120)
+        for x in (8,296,664,816):pennants(p,x)
+        for x in (168,376,744,920):ledge(p,x,64,True)
+        for x in (240,544):notices(p,x,24)
+        showcase(p,m['TROPHIES']-48,56,3)
+        clock(p,504)
+        hall_door(p,622,'EQUIP',True)
+        doors=[('CLUB_DOOR','CLUB'),('DANCE_DOOR','SNOW BALL')]
+    p.layer('Thresholds')
+    for key,label in doors:hall_door(p,m[key],label)
+    return p

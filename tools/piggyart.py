@@ -52,12 +52,7 @@ def scene(i, kind, name, width, masters, pinned_accents):
     for frame,_ in frames(ART/(name+'.aseprite')):
         assert frame.size == (width,144)
         tilemap = []
-        for a,span in school_layout.CUTS.get(name, ()):
-            # A change to the source near either join needs a fresh look.
-            def edge(c):
-                return frame.crop((c-8,0,c+8,144)).tobytes()
-            assert edge(a)==edge(a+span), (name,a,span)
-        for x in school_layout.columns(name, width):
+        for x in range(0,width,8):
             for y in range(0,144,8):
                 cell = list(frame.crop((x,y,x+8,y+8)).getdata())
                 used = set(cell)
@@ -229,7 +224,6 @@ def main():
     pinned_accents={}
     for i,(kind,name,width,*_) in enumerate(ROOMS):
         count,variant=scene(i,kind,name,width,masters,pinned_accents)
-        width=school_layout.world_x(name,width)
         widths.append(width)
         for const in ('colors','patterns','columns'):
             content += f'extern const {"uint16_t" if const=="colors" else "uint8_t"} pig_{const}_{i}[];\n'

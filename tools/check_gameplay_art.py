@@ -197,7 +197,6 @@ def journey():
 
 
 def school():
-    from piggy.school_layout import columns
     actor = load(ROOT)[0]
     for n, name in [(0, "Main Hall"), (1, "Classrooms"), (2, "West Wing"), (6, "Snow Ball")]:
         d = unit(f"pig_scene_{n}.c")
@@ -215,14 +214,13 @@ def school():
             pairs = cells.reshape(-1, 2)
             attrs = pairs[:, 1]
             ids = pairs[:, 0].astype(int) + (attrs & 8).astype(int) * 16
-            kept = columns(name, im.width)
-            got = raster(d[f"pig_patterns_{n}"], ids, attrs, pal, len(kept))
+            got = raster(d[f"pig_patterns_{n}"], ids, attrs, pal, im.width // 8)
             mask = np.ones(got.shape, bool)
             if n == 6 and i < 2:
                 got[48:120] = raster(d["pig_patterns_6"], ids, attrs, wall, im.width // 8)[48:120]
                 for x, y in actor:
                     mask[y + BOUND_WORLD[1] - 36, x + BOUND_WORLD[0] - 16] = False
-            expected = cgb(im)[:, [x+dx for x in kept for dx in range(8)]]
+            expected = cgb(im)
             compare(f"school/{name}/{i}", got, expected, mask)
         if n == 6:
             active = pal.copy()

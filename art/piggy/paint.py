@@ -47,9 +47,9 @@ PALETTES = {
               '#101221 #50283c #a65659 #f2c195']
 }
 ROOMS = [
-    ('hall','Main Hall',984,((209,'STAIRS',1),(955,'CLASS',6)),(280,522,748)),
-    ('class','Classrooms',1336,((27,'HALL',6),(1719,'WEST',4),(1803,'LOCKERS',6)),(275,493,719,927,1193,1451)),
-    ('west','West Wing',1536,((27,'CLASS',6),(1411,'GYM',3)),(266,478,732,947,1183)),
+    ('hall','Main Hall',696,(),()),
+    ('class','Classrooms',856,(),()),
+    ('west','West Wing',1056,(),()),
     ('lockers','Locker Room',1016,((27,'CLASS',6),(987,'CATWALK',3)),(276,516,754)),
     ('catwalk','Gym Catwalk',1632,((27,'LOCKERS',6),(765,'STAIRS',1),(1603,'GYM',3)),(305,565,827,996,1239,1481)),
     ('lobby','Gym Doors',192,((27,'WEST',4),(99,'SNOW BALL',3),(169,'CATWALK',6)),()),
