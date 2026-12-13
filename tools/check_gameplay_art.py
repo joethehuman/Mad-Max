@@ -187,7 +187,10 @@ def journey():
             span = 16 * cols
             part = slice(i * span, (i + 1) * span)
             got = raster(d["patterns"], ids[part], attrs[part], d["colors"], cols)
-            compare(f"journey/{r}/{i}", got, cgb(im)[:128])
+            expected = cgb(im)[:128]
+            compare(f"journey/{r}/{i}", got, expected)
+            dim = raster(d["patterns"], ids[part], attrs[part], d["dimmed"], cols)
+            compare(f"room fade/{r}/{i}", dim, (expected >> 1) & 0x3def)
 
 
 def school():

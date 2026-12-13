@@ -16,7 +16,9 @@ void JOURNEY_LOAD(uint8_t view) BANKED {
     VBK_REG=1;set_bkg_tiles(0,0,JOURNEY_COLS,16,inks+start);VBK_REG=0;
     VBK_REG=1;fill_bkg_rect(0,16,32,2,8);VBK_REG=0;fill_bkg_rect(0,16,32,2,208);
 }
-void JOURNEY_LIGHT(void) BANKED {set_bkg_palette(0,8,colors);}
+void JOURNEY_LIGHT(uint8_t fade) BANKED {
+    set_bkg_palette(0,8,fade ? dimmed : colors);
+}
 #ifdef JOURNEY_PARALLAX
 /* All seven peak positions are resident in VRAM. Only update changed map
    cells. The foreground pine stays still while the distant ridge shifts. */

@@ -47,7 +47,10 @@ def pack():
         if room == 4:
             check_shelf(scenes, ids, attrs)
         count=len(patterns);assert count<=464,(name,count)
-        if count*16+len(ids)*2+64>15500:raise ValueError(f'{name} exceeds bank budget')
+        colors = [rgb555(c) for pal in palettes for c in pal]
+        # Clear each channel's low bit before halving so red, green and blue stay isolated.
+        dimmed = [(rgb & 0x7bde) >> 1 for rgb in colors]
+        if count*16+len(ids)*2+2*(len(colors)+len(dimmed))>15500:raise ValueError(f'{name} exceeds bank budget')
         unit=f'journey_room_{room}'
         definitions=(f'#pragma bank {220+room}\n#include "journey_gfx.h"\n'
                      f'#define JOURNEY_LOAD journey_load_{room}\n#define JOURNEY_LIGHT journey_light_{room}\n'
@@ -55,6 +58,7 @@ def pack():
         if room==4:definitions+='#define JOURNEY_PARALLAX\n'
         def local(*args):return 'static '+array(*args)
         (GEN/(unit+'.c')).write_text(definitions+local('patterns',b''.join(patterns))+local('terrain',ids)
-                +local('inks',attrs)+local('colors',(rgb555(c) for pal in palettes for c in pal),'uint16_t')
+                +local('inks',attrs)+local('colors',colors,'uint16_t')
+                +local('dimmed',dimmed,'uint16_t')
                 +'#include "journey_plate.inc"\n')
         print(f'  {name}: {cols} cols, {len(scenes)} views, {count} tile patterns')
