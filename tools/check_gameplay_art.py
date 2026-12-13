@@ -468,15 +468,23 @@ def journey_actors():
 
 def boards():
     d = unit("holly_stone_art.h", 194)
-    colors = d["board_colors"]
-    names = ("wall0", "wall1", "floor", "boulder", "cap", "hole", "player")
-    for key, im in zip(names, master("vecna/journey/Shaft pieces"), strict=True):
-        ids = d["rock_" + key + "_map"]
-        attrs = d["rock_" + key + "_attr"]
-        actual = raster(d["board_patterns"], ids, attrs, colors, 2)
-        owner = {"boulder": 5, "cap": 6, "hole": 6, "player": 6}.get(key, 4)
-        expected = colors.reshape(-1, 4)[owner, np.asarray(im)[:, :, 0] // 85]
-        compare("stone board/" + key, actual, expected)
+    slots = d["floor_map"].astype(int) + (d["floor_attr"] & 8).astype(int) * 32
+    actual = raster(d["board_patterns"], slots, d["floor_attr"], d["board_colors"], 20)
+    compare("stone board/floor", actual, cgb(master("vecna/journey/Shaft floor")[0]))
+    pieces = indices(d["piece_patterns"])
+    colors = d["piece_colors"].reshape(-1, 4)
+    for i, im in enumerate(master("vecna/journey/Shaft pieces")):
+        size = 16 if i < 8 else 8
+        first = 4*i if i < 8 else 32+i-8
+        cell = np.asarray(im)[:size, :size]
+        actual = np.zeros((size, size), dtype=np.uint16)
+        for j in range((size//8)**2):
+            owner = (0 if i<2 else 2) + j//2 if i<8 else (4,4,5,6,7)[i-8]
+            tile = pieces[first+j]
+            x, y = 8*(j%2), 8*(j//2)
+            assert np.array_equal(tile != 0, cell[y:y+8,x:x+8,3] != 0)
+            actual[y:y+8,x:x+8] = colors[owner, tile]
+        compare("stone board/piece " + str(i), actual, words(cell))
     # Compare the fixed outer housing across every field of view and optical pan.
     from PIL import Image, ImageDraw
 

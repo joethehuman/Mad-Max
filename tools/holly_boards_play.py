@@ -102,22 +102,40 @@ def rocks(run, capture=lambda label: None):
     ready(run, 3)
     capture("cave-board")
     assert caption(run, 1)=="UNCOVER THE SHAFT" and not run.byte("field_pending")
-    # Try to drive the cap into the rock directly beneath it.
-    for key in ("down", "right", "down", "down"):
-        run.press(key)
-    assert caption(run, 1) == "A ROCK BLOCKS IT", caption(run, 1)
-    assert not run.byte("field_pending")
-    for key in ("up", "left", "left"):
-        run.press(key)
-    run.press("b")
-    assert caption(run, 1) == "PUSH UNDONE", caption(run, 1)
-    assert not run.byte("field_pending")
-    # Now back at the first pushing position. Clear the left shaft and reach B.
-    path = "LLU LDDD RRDRRU".replace(" ", "")
     key_for = {"L":"left", "R":"right", "U":"up", "D":"down"}
-    for key in path:
-        run.press(key_for[key])
+
+    def follow(steps):
+        for key in steps:
+            run.press(key_for[key])
+
+    def board():
+        return run.g.screen.image.crop((0, 0, 160, 120)).tobytes()
+
+    start = board()
+    run.press("b")
+    assert caption(run, 1) == "NOTHING TO UNDO"
+    # Try the rock at the left wall, walk away and undo the push.
+    follow("LLDDR")
+    run.press("b")
+    assert caption(run, 1) == "PUSH UNDONE"
+    assert board() != start
+    capture("cave-undo")
+    run.press("select")
+    assert caption(run, 1).endswith("TO RESET") and board() != start
+    run.step(42,"select")
+    run.step(6)
+    assert board() == start and caption(run, 1) == "STARTING OVER"
+    capture("cave-reset")
+    # Go round the left stone instead. Run two rocks together at the bend.
+    follow("LDDLDRR")
+    blocked = board()
+    run.press("right")
+    assert caption(run, 1) == "ROCK IN THE WAY" and board() == blocked
+    assert not run.byte("field_pending")
+    capture("cave-blocked")
+    follow("DRURRRUUL")
     assert caption(run, 1) == "SHAFT OPEN", caption(run, 1)
+    run.step(18)
     capture("cave-uncovered")
     assert not run.byte("field_pending")
     finish(run, 3)

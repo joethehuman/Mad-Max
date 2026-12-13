@@ -136,21 +136,54 @@ d.rectangle((15,1,144,13),fill=0,outline=2)
 centered(d,"THE DRAWER OPENS",4,3)
 atlas.item("open_drawer",won,lambda x,y:1 if 48<=y<=88 else 0)
 
-# A single cell-sized token signals the player's position in the top-view diagram.
 atlas.output.append(arr("board_colors",[rgb555(c) for row in palettes for c in row],"uint16_t"))
 atlas.finish("holly_drawer_art.h")
+# The static floor is entirely background. Max and the six loose stones
+# slide above it on the object plane. Never redraw the plate during a push.
+from gameplay_inks import exact_cells
+from shaft_layout import WIDTH, CELLS, START, SHAFT, ROCKS, FLOOR, TERRAIN, PIECES
+
+def inks(rows):
+    return [[tuple(bytes.fromhex(c)) for c in row.split()] for row in rows]
+
+def stone_colors(rows):
+    return [rgb555(c) for row in rows for c in row.split()]
+
 atlas=Atlas()
-def rock_cell(name):
-    return details('Shaft pieces')[('wall0','wall1','floor','boulder','cap','hole','player').index(name)]
-for name,palette in [('wall0',4),('wall1',4),('floor',4),('boulder',5),('cap',6),('hole',6),('player',6)]:
-    atlas.item("rock_"+name,rock_cell(name),lambda x,y,p=palette:p)
-stone_palettes = palettes.copy()
-# The floor and contact shadow match around every piece. Brass marks loose
-# boulders, while cooler highlights identify the shaft cover, ladder and player.
-stone_palettes[5] = (*palettes[4][:2], "cf9154", "ffe5ab")
-stone_palettes[6] = (*palettes[4][:2], "739b9c", "e6f2d3")
-atlas.output.append(arr("board_colors",[rgb555(c) for row in stone_palettes for c in row],"uint16_t"))
+journey=root/"art/vecna/journey"
+floor=next(frames(journey/"Shaft floor.aseprite"))[0]
+assert floor.size==(160,120) and len(CELLS)==70 and WIDTH==10
+ids=[];attrs=[]
+for data,ink in exact_cells(floor,inks(TERRAIN),"Shaft floor"):
+    if data not in atlas.ids:
+        atlas.ids[data]=len(atlas.tiles)
+        atlas.tiles.append(data)
+    index=atlas.ids[data]
+    ids.append(index & 255)
+    attrs.append(ink | (8 if index>=256 else 0))
+atlas.output.extend((arr("floor_map",ids),arr("floor_attr",attrs)))
+parts=[]
+for i,(im,_) in enumerate(frames(journey/"Shaft pieces.aseprite")):
+    assert im.size==(16,16) and (i<8 or (im.getbbox()[2]<=8 and im.getbbox()[3]<=8))
+    # The first eight frames occupy four consecutive tiles. The rest are
+    # the two faces, dust, the reflection, and the impact star.
+    cells=exact_cells(im,inks(PIECES),"Shaft pieces")
+    expected=([0,0,1,1] if i<2 else [2,2,3,3]) if i<8 else [[4],[4],[5],[6],[7]][i-8]
+    for (data,ink),owner in zip(cells,expected):
+        assert ink==owner,(i,ink,owner)
+        parts.append(data)
+assert len(parts)==37
+atlas.output.extend((arr("board_colors",stone_colors(TERRAIN),"uint16_t"),
+                     arr("piece_colors",stone_colors(PIECES),"uint16_t"),
+                     arr("piece_patterns",b"".join(parts))))
 atlas.finish("holly_stone_art.h")
+assert 1<=len(ROCKS)<=8 and all(0<i%WIDTH<WIDTH-1 and WIDTH<i<len(CELLS)-WIDTH for i in FLOOR)
+(out/"holly_stone_layout.h").write_text(
+    f"enum {{ START_CELL={START}, SHAFT={SHAFT}, STONES={len(ROCKS)}, COLUMNS={WIDTH} }};\n"
+    + arr("stone_start",ROCKS)
+    + arr("cave_floor",(int(i in FLOOR) for i in range(len(CELLS))))
+    + arr("cell_x",(i%WIDTH*16 for i in range(len(CELLS))))
+    + arr("cell_y",(i//WIDTH*16 for i in range(len(CELLS)))))
 
 # Each zoom keeps all pan positions resident. Only the map inside the scope moves.
 # The sighting cap is drawn on the object plane, fixed in screen space.

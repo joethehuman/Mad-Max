@@ -275,109 +275,207 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
     return leave_board(1);
 }
 
-/* Bits are open floor squares on the eight by seven cave diagram. */
-static const uint8_t cave_floor[] = {0x00, 0x16, 0x3e, 0x32, 0x6e, 0x7a, 0x00};
-enum { CAP_START = 37, UNDO_COUNT = 64 };
-static const int8_t delta[] = {-1,1,-8,8};
-static uint8_t player_cell, stones[3], history[UNDO_COUNT], head, count;
+#include "holly_stone_layout.h"
 
+enum { UNDO_COUNT=64, RESET_HOLD=32 };
+enum { PIECE=0, COVER=4, FRONT=8, SIDE=12, BACK=16,
+       BRACED=12, FACE=32, PROFILE, DUST, GLEAM, KNOCK };
+/* The face, dust and impact star must be in front of the larger pieces. */
+enum { EFFECT_OAM=0, FACE_OAM=2, BODY_OAM=3, ROCK_OAM=7 };
+enum { WALK, PUSH, BLOCK, FINISH };
+static const int8_t delta[]={-1,1,-COLUMNS,COLUMNS};
+static uint8_t player_cell, stones[STONES], history[UNDO_COUNT], head, count;
+static uint8_t motion, ticks, facing, moving_rock;
+
+static void stone_card(const char *message, uint8_t frames) {
+    const char *actions="  BACK    RESET";
+    uint8_t icons[15];
+    for(uint8_t i=0;i<15;++i)icons[i]=font_id(actions[i]);
+    icons[0]=241;icons[8]=242;
+    board_notice(frames?FIELD_CLUE:FIELD_GOAL,message,"udlr PUSH   b UNDO",frames);
+    set_win_tiles(5,0,15,1,icons); /* Start BACK, Select RESET */
+}
 static void stone_controls(void) {
-    field_card(FIELD_ACTION,"udlr  MOVE","b UNDO    s BACK");
-}
-static void stone_message(const char *message) {
-    board_notice(FIELD_CLUE,message,"",60);
-}
-
-static uint8_t free_floor(uint8_t cell) {
-    return cell < 56 && (cave_floor[cell >> 3] & (1u << (cell & 7)));
+    stone_card("UNCOVER THE SHAFT",0);
 }
 static uint8_t stone_at(uint8_t cell) {
-    for (uint8_t n = 0; n != 3; ++n) if (stones[n] == cell) return n;
-    return 3;
+    for(uint8_t n=0;n<STONES;++n)if(stones[n]==cell)return n;
+    return STONES;
 }
-static void draw_cell(uint8_t cell) {
-    uint8_t tile;
-    if (!free_floor(cell)) tile = STONE_WALL + ((cell ^ (cell >> 3)) & 1);
-    else if (stone_at(cell) == 2) tile = STONE_CAP;
-    else if (stone_at(cell) < 2) tile = STONE_BOULDER;
-    else if (cell == CAP_START) tile = STONE_HOLE;
-    else if (player_cell == cell) tile = STONE_PLAYER;
-    else tile = STONE_FLOOR;
-    holly_stone_draw(cell, tile);
+static void piece(uint8_t i,uint8_t tile,uint8_t ink,uint8_t x,uint8_t y) {
+    set_sprite_tile(i,tile);
+    set_sprite_prop(i,ink);
+    move_sprite(i,x+8,y+16);
+}
+static void four_tiles(uint8_t i,uint8_t tile,uint8_t ink,uint8_t x,uint8_t y,uint8_t flip) {
+    uint8_t first=flip?1:0;
+    ink|=flip;
+    piece(i,tile+first,ink,x,y);
+    piece(i+1,tile+1-first,ink,x+8,y);
+    piece(i+2,tile+2+first,ink+1,x,y+8);
+    piece(i+3,tile+3-first,ink+1,x+8,y+8);
+}
+static void position(uint8_t cell,int8_t offset,uint8_t *x,uint8_t *y) {
+    *x=cell_x[cell];*y=cell_y[cell];
+    if(facing==0)*x-=offset;
+    if(facing==1)*x+=offset;
+    if(facing==2)*y-=offset;
+    if(facing==3)*y+=offset;
+}
+static void draw_rock(uint8_t index,int8_t offset) {
+    uint8_t x,y,cell=stones[index];
+    position(cell,offset,&x,&y);
+    four_tiles(ROCK_OAM+4*index,cell==SHAFT?COVER:PIECE,0,x,y,0);
+}
+static void draw_walker(int8_t offset) {
+    uint8_t x,y,flip=facing==1?S_FLIPX:0;
+    position(player_cell,offset,&x,&y);
+    uint8_t pose=facing==3?FRONT:facing==2?BACK:SIDE;
+    if(ticks && (motion==PUSH || motion==FINISH || (motion==BLOCK && moving_rock<STONES)))pose+=BRACED;
+    four_tiles(BODY_OAM,pose,2,x,y,flip);
+    if(facing==2)hide_sprite(FACE_OAM);
+    else piece(FACE_OAM,facing<2?PROFILE:FACE,4|flip,x+(facing==0?2:flip?6:4),y+2);
+}
+static void place_pieces(void) {
+    DISABLE_OAM_DMA;
+    for(uint8_t i=0;i<STONES;++i)draw_rock(i,0);
+    draw_walker(0);
+    hide_sprite(EFFECT_OAM);hide_sprite(EFFECT_OAM+1);
+    ENABLE_OAM_DMA;
+}
+static void reset_stones(void) {
+    player_cell=START_CELL;facing=3;
+    for(uint8_t i=0;i<STONES;++i)stones[i]=stone_start[i];
+    head=count=ticks=repeat_key=0;
+    motion=WALK;
+    place_pieces();
+    stone_controls();
 }
 static void undo_push(void) {
-    if (!count) {
-        stone_message("NOTHING TO UNDO");
-        return;
-    }
-    uint8_t prev = player_cell;
-    head = (head - 1) & (UNDO_COUNT - 1);
+    if(!count){stone_card("NOTHING TO UNDO",42);return;}
+    head=(head-1)&(UNDO_COUNT-1);
     --count;
-    uint8_t record = history[head], stone = record >> 2;
-    int8_t step = delta[record & 3];
-    uint8_t old_stone = stones[stone];
-    stones[stone] -= step;
-    player_cell = stones[stone] - step;
-    draw_cell(prev);
-    draw_cell(old_stone);
-    draw_cell(stones[stone]);
-    draw_cell(player_cell);
-    grit(0x23, 0x42);
-    stone_message("PUSH UNDONE");
+    uint8_t record=history[head],stone=record>>2;
+    facing=record&3;
+    stones[stone]-=delta[facing];
+    player_cell=stones[stone]-delta[facing];
+    ticks=repeat_key=0;motion=WALK;
+    place_pieces();
+    grit(0x23,0x42);chime(3);
+    stone_card("PUSH UNDONE",40);
 }
 static void stone_step(uint8_t dir) {
-    int8_t step = delta[dir];
-    uint8_t old = player_cell, next = old + step;
-    if (!free_floor(next)) return;
-    uint8_t stone = stone_at(next);
-    if (stone < 3) {
-        uint8_t dest = next + step;
-        if (stone_at(dest) < 3) {
-            grit(0x64, 0x61);
-            stone_message("A ROCK BLOCKS IT");
-            return;
-        }
-        if (!free_floor(dest)) {
-            grit(0x64, 0x61);
-            stone_message("THE WALL BLOCKS IT");
-            return;
-        }
-        history[head] = (stone << 2) | dir;
-        head = (head + 1) & (UNDO_COUNT - 1);
-        if (count < UNDO_COUNT) ++count;
-        stones[stone] = dest;
-        draw_cell(dest);
-        grit(0x46, 0x63);
+    facing=dir;
+    int8_t step=delta[dir];
+    uint8_t next=player_cell+step;
+    if(!cave_floor[next]){
+        repeat_key=0;
+        motion=BLOCK;ticks=4;moving_rock=STONES;
+        return;
     }
-    player_cell = next;
-    draw_cell(old);
-    draw_cell(next);
+    moving_rock=stone_at(next);
+    if(moving_rock==STONES){
+        player_cell=next;motion=WALK;ticks=4;
+        return;
+    }
+    uint8_t dest=next+step;
+    if(!cave_floor[dest] || stone_at(dest)!=STONES){
+        /* One knock per attempted shove, even when the pad stays down. */
+        repeat_key=0;
+        motion=BLOCK;ticks=4;
+        grit(0x14,0x94);
+        stone_card(cave_floor[dest]?"ROCK IN THE WAY":"AGAINST THE WALL",40);
+        return;
+    }
+    history[head]=(moving_rock<<2)|dir;
+    head=(head+1)&(UNDO_COUNT-1);
+    if(count<UNDO_COUNT)++count;
+    stones[moving_rock]=dest;
+    /* Stop on solid ground when the last stone slides off the ladder. */
+    motion=next==SHAFT?FINISH:PUSH;
+    if(motion==PUSH)player_cell=next;
+    ticks=7;
+    grit(0x45,0x73);
 }
+static void animate_move(void) {
+    static const int8_t slide[]={0,-1,-3,-6,-10,-14,-16};
+    static const int8_t lean[]={0,1,2,3,4,3,1};
+    uint8_t x,y;
+    --ticks;
+    DISABLE_OAM_DMA;
+    hide_sprite(EFFECT_OAM);
+    if(motion==WALK)draw_walker(-4*ticks);
+    else if(motion==BLOCK){
+        draw_walker(lean[ticks]);
+        if(ticks && moving_rock<STONES){
+            position(player_cell,10,&x,&y);
+            piece(EFFECT_OAM,KNOCK,7,x+4,y+4);
+        }
+    }else{
+        draw_rock(moving_rock,slide[ticks]);
+        draw_walker(motion==FINISH?lean[ticks]:slide[ticks]+(lean[ticks]>>1));
+        if(ticks && ticks<5){
+            position(stones[moving_rock],slide[ticks]-7,&x,&y);
+            piece(EFFECT_OAM,DUST,5,x+4,y+7);
+        }
+        if(!ticks)grit(0x62,0x92);
+    }
+    ENABLE_OAM_DMA;
+}
+static void open_shaft(void) {
+    uint8_t x=cell_x[SHAFT],y=cell_y[SHAFT];
+    field_card(FIELD_GOAL,"SHAFT OPEN","");
+    move_win(7,120);
+    for(uint8_t i=0;i<76;++i){
+        vsync();
+        if(i==0){holly_shaft_light(1);chime(4);}
+        if(i==8)chime(7);
+        if(i==16){holly_shaft_light(0);chime(10);}
+        DISABLE_OAM_DMA;
+        if(i<24){
+            uint8_t rise=i>>1;
+            piece(EFFECT_OAM,GLEAM,6,x-2,y+8-rise);
+            piece(EFFECT_OAM+1,GLEAM,6,x+10,y+4-rise);
+        }else{hide_sprite(EFFECT_OAM);hide_sprite(EFFECT_OAM+1);}
+        ENABLE_OAM_DMA;
+    }
+}
+
 uint8_t holly_rocks(void) BANKED {
-    player_cell = 12; stones[0] = 19; stones[1] = 45; stones[2] = CAP_START;
-    head = count = 0;
+    uint8_t queued=0,reset=0;
     open_board();
     holly_stones_load();
-    for (uint8_t cell = 0; cell != 56; ++cell) draw_cell(cell);
+    reset_stones();
+    SHOW_SPRITES;
     DISPLAY_ON;
-    holly_board = HOLLY_BOARD_ROCKS;
-    board_notice(FIELD_GOAL,"UNCOVER THE SHAFT","",FIELD_TUTORIAL_FRAMES);
-    while (stones[2] == CAP_START) {
+    holly_board=HOLLY_BOARD_ROCKS;
+    for(;;){
         vsync();
-        uint8_t keys = joypad(), edge = pressed(keys);
-        if (edge & J_START) return leave_board(0);
-        if (edge & J_B) { undo_push(); continue; }
-        uint8_t move=direction(keys, edge, 11);
-        if(notice_done(move))stone_controls();
-        switch (move) {
-            case J_LEFT: stone_step(0); break;
-            case J_RIGHT: stone_step(1); break;
-            case J_UP: stone_step(2); break;
-            case J_DOWN: stone_step(3); break;
+        uint8_t keys=joypad(),edge=pressed(keys);
+        if(motion!=FINISH){
+            if(edge&J_START)return leave_board(0);
+            if(edge&J_B){queued=reset=0;undo_push();continue;}
+            if(keys&J_SELECT){
+                if(!reset){queued=repeat_key=0;stone_card("HOLD TO RESET",0);}
+                if(reset<RESET_HOLD && ++reset==RESET_HOLD){
+                    reset_stones();grit(0x34,0x63);stone_card("STARTING OVER",36);
+                }
+            }else if(reset){
+                if(reset<RESET_HOLD)stone_card("HOLD t TO RESET",60);
+                reset=0;
+            }else{
+                uint8_t move=direction(keys,edge,10);
+                if(move)queued=move;
+                if(notice_done(move))stone_controls();
+            }
+            if(!ticks && queued){
+                stone_step(queued==J_LEFT?0:queued==J_RIGHT?1:queued==J_UP?2:3);
+                queued=0;
+            }
         }
+        if(ticks)animate_move();
+        if(!ticks && motion==FINISH)break;
     }
-    mind_sound(3);
-    board_notice(FIELD_GOAL,"SHAFT OPEN","",90);
-    while(!notice_done(0))vsync();
+    open_shaft();
     return leave_board(1);
 }
