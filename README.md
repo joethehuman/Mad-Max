@@ -34,6 +34,7 @@ To verify an exact build, use the ModRetro PyBoy interpreter. The adjacent match
 python tools/full_course_campaign.py 'build/Mad Max.gbc' /tmp/max-campaign --films
 python tools/course_ride_play.py 'build/Mad Max.gbc' /tmp/max-ride
 python tools/maze_play.py 'build/Mad Max.gbc' --detours --cold
+python tools/maze_play.py 'build/Mad Max.gbc' --replay --shots /tmp/max-track-02
 python tools/course_puzzles.py 'build/Mad Max.gbc' --chapter 5
 python tools/shaft_solver.py
 python tools/piggy-course-check.py 'build/Mad Max.gbc'
@@ -43,7 +44,7 @@ python tools/course_save_check.py 'build/Mad Max.gbc'
 
 The full-course replay follows a fresh tape through all six chapters, checks both credit cards and verifies a cold restart. It defaults to Hard on the first tape. Add `--mode medium --slot 2` or `--mode easy` to check the other settings. The `--films` check also compares every LCD refresh of each film with its encoded RGB555 artwork while sound emulation runs. The earlier V1 scripts and material in the review folder document earlier releases.
 
-The focused LCD timing check uses SameBoy’s CGB core. With `SAMEBOY` pointing at a SameBoy 1.0.5 source tree built with `make lib` and `CGB_BOOT_ROM` pointing at its CGB boot ROM, run the following commands. The check enters the school cutscene with gameplay sprites still in hardware memory, counts palette writes during pixel drawing.
+The focused LCD timing check uses SameBoy’s CGB core. With `SAMEBOY` pointing at a SameBoy 1.0.5 source tree built with `make lib` and `CGB_BOOT_ROM` pointing at its CGB boot ROM, run the following commands. The check enters the school cutscene with gameplay sprites still in hardware memory and counts palette writes during pixel drawing.
 
 ```sh
 cc -O2 -I"$SAMEBOY/Core" tools/films/check_lcd.c "$SAMEBOY/build/lib/libsameboy.a" -lm -o build/check-film-lcd
@@ -74,6 +75,17 @@ A doorway and its reverse share one session flag. Each one-way descent has its o
 
 
 The six chapter endings and the school arrival use [the V3 film masters](art/films/v3/README.md). Each film has a full-color 160 × 144 exposure sheet, an editable timed GIF and a list of poses selected for the cartridge. All seven films share identical tiles and scanline palettes across scenes so the complete game fits a 4 MiB cartridge. The player clears gameplay sprites, loads the first line’s palettes during vertical blanking and streams the remaining colors between scanlines. Short tile transfers use horizontal blanking to prepare the hidden video page. The remaining transfers finish in vertical blanking before the page is shown on its authored frame. Earlier film artwork remains in `art/films/`.
+
+### The cassette and score
+
+The title, reels, liner and credits use the saved `Campaign.aseprite`, `Reels.aseprite`, `Tape Liner.aseprite` and `End of Tape.aseprite` in `art/`. The dedication uses its own `Dedication.aseprite`. The original drawing recipes are `art/transport.lua` and `art/credits.lua`. Running a recipe overwrites editable work. In particular, the transport recipe expects the **original** opening artwork before the new layers were added. Use the current Aseprite files for regular edits.
+
+- `tools/track_card.py` packs the title, slots and track pages. `src/track_card.c` changes selection and spindle positions on a hidden map, then switches maps at VBlank. Keep the six reel frames the same size.
+- `tools/field_cards.py` builds the tutorial, dialogue, hint, puzzle, pause and retry strips. The card packer checks the 48-tile limit. Gameplay hearts and live puzzle symbols remain separate. Film lettering lives in `tools/films/film_type.py`.
+- `src/opening_audio.c` and `src/reunion.c` share a five-note signature. `src/audio.c`, `src/mind_audio.c`, `src/piggy_audio.c`, `src/vecna.c` and `src/holly_puzzles.c` score the ride, house, school, ridge and puzzles. `src/tape_audio.c` carries the bedside melody through the opening in the rock and into the final run. The two runs share a beat and have different answers at the light.
+- `src/picture_audio.c` cues the illustrations in LCD refreshes. The tape scene takes its cue points from the Chapter 5 master via `src/tape.c`. When retiming a shot, check the sound against the new exposures. The film records register writes before playback. Verify the recording fits and the display stays in sync with sound enabled.
+
+On a cleared tape or in developer mode, Track 02 waits on the illustrated Snow Ball shot for a fresh A press. On first completion, that shot leads directly into the corridor. The replay check above verifies that the entire picture above the return strip stays unchanged.
 
 ## Open-source credits
 
