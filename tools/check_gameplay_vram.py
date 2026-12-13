@@ -19,9 +19,8 @@ from course_puzzles import resume, old_tape
 from pack_journey import SOURCES
 import maze_map
 from full_course_campaign import campaign
-from storm_courses import geometry
-from gameplay_inks import swatches
-from check_gameplay_art import open_rom, unit, raster, words, maze_backdrop
+from storm_courses import boundaries
+from check_gameplay_art import open_rom, storm_reference, maze_backdrop
 
 
 def colors(im):
@@ -82,17 +81,8 @@ class Checked(Run):
         self.matched_journey = set()
         self.tape_handoff = False
         for final in (False, True):
-            name = "Return" if final else "Outbound"
-            key = "return" if final else "outbound"
-            route = geometry(final)[0]
-            starts = [route[i][0] for i in ((0, 8, 16, 25, 34) if final else (0, 7, 14, 21, 29))]
-            skies = [colors(im) for im, _ in frames(w / "art/runner" / (name + " skies.aseprite"))]
-            d = unit(f"storm_sector_{9 if final else 4}.c")
-            ids = np.arange(143).reshape(11, 13).T.ravel()
-            gate = raster(
-                d["door_bits"], ids, d["door_inks"][ids], words(swatches("storm-" + key)), 11
-            )
-            self.weather[6 if final else 4] = (skies, starts, route[-1][0] - 16, gate)
+            sky, _ = storm_reference(final)
+            self.weather[6 if final else 4] = sky, boundaries(final)[:-1]
         super().__init__(*args, **kw)
 
     def restart(self):
@@ -120,7 +110,7 @@ class Checked(Run):
             and self.g.frame_count % 31 == 0
             and self.word("run_gap") >= 400
         ):
-            skies, starts, gate_x, gate = self.weather[t]
+            sky, starts = self.weather[t]
             cam = self.word("view_x")
             sx = self.g.memory[0xFF43]
             cam += (sx - cam + 128) % 256 - 128
@@ -129,11 +119,9 @@ class Checked(Run):
                 return
             for column in range(cam // 8 + 8, cam // 8 + 19):
                 x = column * 8
-                s = max(i for i, v in enumerate(starts) if x >= v)
+                s = max(i for i, v in enumerate(starts) if column >= v)
                 ix = x % 256
-                model = skies[s][:, ix : ix + 8]
-                if gate_x <= x < gate_x + 88:
-                    model = gate[:80, x - gate_x : x - gate_x + 8]
+                model = sky[:, x : x + 8]
                 observed = mat[:80, ix : ix + 8]
                 if not np.array_equal(model, observed):
                     if self.word("run_x") < 44:

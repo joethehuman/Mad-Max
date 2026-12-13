@@ -1,6 +1,15 @@
 # Storm course artwork
 
-The two active courses use the five cels of **Outbound skies** and **Return skies** in route order. **Empty opening** and **Ward opening** are 88×104 registered RGBA overlays. **Fracture faces** holds the 8-pixel rock sections that join at four depths. **Drifting shards** supplies two mover silhouettes, each compiled at eight offsets and reflected on selected platforms. **Storm surfaces** supplies the three crumble stages. **Rolling thunderheads** is the 64×104 animated storm from its high shelf to its ground gust, traced from the gameplay paintover. The same silhouette defines contact. Each sector composites the partially transparent edge over its own scenery. The older **Pursuit front** and **Descending storm** masters are retained as studies. Edit these native masters and run the project build. The packer checks exposed colors in every mixed opening and pursuit cell. Each column streams into an offscreen slot before it enters the viewport.
+Edit the layered 1× Aseprite files here, then rebuild from the repository root.
+
+* **Outbound skies** and **Return skies** are single, continuous 80-pixel-tall panoramas. Each reaches past the threshold by 24 columns to cover the moving camera and prefetch. The five bank boundaries still follow each course's existing district starts. A landmark appears once at its world position.
+* **Empty opening** and **Ward opening** are 88×104 RGBA overlays, registered 16 pixels before the last landing. Their top 80 rows share the skyline. The last three rows sit over the void. Every opaque pixel in the assembled image must fit the native palettes.
+* **Fracture faces** has twenty 8×32 sections, A through T. The joins and the sequence for each landing live in `JOINS` and `OUTCROPS` in `art/storm_courses.py`. Spaces separate stone formations. The top row is the contact line. **Drifting shards** supplies the moving sections and the mirrored vertical lift. Cels 3–5 of **Storm surfaces** hold the three fracture stages.
+* **Rolling thunderheads** is the chasing storm. Its 64×104 alpha silhouette defines contact. Preserve it in all twelve cels. Animate the 46 fully covered cells only. Fourteen partial cells slide over the skyline and seven trail over the void. The rolling body, sky and lightning palettes share inks 1–3. Keep those inks identical so the rim can cross the core of a bolt without changing uncovered sky pixels.
+
+The build packs deduplicated tile dictionaries and column maps in banks 184–193. Six columns of overlap cover the transparent contour at a district crossing. Each cell stores the aligned 16-byte source address with its palette in the low nibble. The cartridge check validates those addresses after linking. The renderer streams the next column into a hidden slot and masks the leading edge in work RAM before the usual VBlank transfers.
+
+**Pursuit front** and **Descending storm** are earlier studies.
 
 ## Earlier runner art
 

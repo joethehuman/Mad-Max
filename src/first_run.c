@@ -48,7 +48,8 @@ static int16_t edge_col;
    Total 1,488 bytes plus up to 31 bytes for DMA alignment. */
 enum { CLOUD_ROWS=13, MAP_CELLS=32*18, SKY_CELLS=32*CLOUD_ROWS };
 static uint8_t *tiles,*attrs,*mixed;
-static uint8_t clear_tiles[SKY_CELLS],clear_attrs[SKY_CELLS],lip_inks[MIX_COUNT];
+static uint8_t clear_tiles[SKY_CELLS],clear_attrs[SKY_CELLS];
+uint8_t lip_inks[MIX_COUNT];
 static uint8_t first_row,last_row,edge_ready,body_frame;
 static uint16_t resident;
 
@@ -328,7 +329,7 @@ static void animated(uint8_t i){
         if(row<limit)enqueue(col,row,crumble_tile(j,t),5|fracture_flip(r,j));
     }
 }
-/* The leading cells are precomposited over this district. A span goes
+/* The leading cells now contain this column of the panorama. A span goes
    right-to-left, wrapping on the same 32-aligned row in both planes.
    DE = first tile, BC = source pairs, stack = strictly positive length. */
 static void sky_span(uint8_t *to,const uint8_t *from,uint8_t count) NAKED {
@@ -390,7 +391,7 @@ static void sky_span(uint8_t *to,const uint8_t *from,uint8_t count) NAKED {
 static void drift_cloud(int16_t next){
     int8_t prior=edge_col-left_col,head=next-left_col;
     if(next!=edge_col && head>=0){
-        storm_edge(district(next),next,mixed,lip_inks);edge_ready=1;
+        storm_edge(district(next),next,mixed);edge_ready=1;
     }
     edge_col=next;
     if(prior<0 && head<0)return;
@@ -467,6 +468,8 @@ static void restart(uint8_t coda){
     storm_surfaces();
     tiles=(uint8_t *)(((uint16_t)scene_work+31u)&0xffe0u);
     attrs=tiles+MAP_CELLS;mixed=attrs+MAP_CELLS;
+    memcpy(mixed+16*EDGE_UPPER,edge_lower,sizeof(edge_lower));
+    memcpy(lip_inks+EDGE_UPPER,edge_attrs,sizeof(edge_attrs));
     first_row=18;last_row=edge_ready=0;
     body_frame=NONE;
     storm_roll();mind_still_frame();

@@ -249,23 +249,6 @@ def surfaces():
         +'static '+array('first_faces',starts[0],'uint16_t')+'static '+array('last_faces',starts[1],'uint16_t'))
     return b''.join(cells),shared,b''.join(list(vertical)[shared:])
 
-def composite(background,over,palettes):
-    # Choose among ramps that preserve EVERY uncovered native background pixel.
-    base=np.asarray(background.convert('RGB')).reshape(64,3)
-    rgba=np.asarray(over).reshape(64,4);covered=rgba[:,3]>127
-    candidates=[]
-    for ink,row in enumerate(palettes[:7]):
-        pal=np.asarray(row,int)
-        if not (base[~covered,None]==pal).all(2).any(1).all():continue
-        target=np.where(covered[:,None],rgba[:,:3],base)
-        dist=((target[:,None]-pal)**2)@np.array([2,4,2])
-        indices=dist.argmin(1)
-        assert np.array_equal(pal[indices][~covered],base[~covered])
-        candidates.append((dist.min(1).sum(),ink,indices))
-    if not candidates:raise ValueError('Overlay changed a background color')
-    _,ink,indices=min(candidates,key=lambda v:(v[0],v[1]))
-    return tilebytes(indices),ink
-
 def cloud_cells(frames):
     """Assign one stable VRAM pattern to every occupied cell of the storm."""
     assert len(frames)==12 and all(im.size==(64,104) for im in frames)
@@ -313,50 +296,105 @@ def cloud_cells(frames):
         'static '+array('cloud_right',limits))
     return mixed,slots
 
-def sector_data(final,sector,skies,cloud,mixed,slots,rows):
-    sky=skies[sector]
-    last=geometry(final)[0][-1][0]//8-2
-    door=master('Ward opening' if final else 'Empty opening')[0]
-    key=int(final)*5+sector
-    bg=exact_cells(sky,rows[:2],'sky')
-    code=f'#pragma bank {184+key}\n#include "storm_landscape.h"\n'
-    for mode,width,height in [('sky',32,10)]+([('door',11,13)] if sector==4 else []):
-        patterns=[];attrs=[]
-        for x in range(width):
-            col=((last+x)%32 if mode=='door' else x)*8
-            for y in range(height):
-                if mode=='sky':tile,ink=bg[y*32+x]
-                else:
-                    base=sky.crop((col,y*8,col+8,y*8+8)) if y<10 else Image.new('RGB',(8,8),rows[3][0])
-                    tile,ink=composite(base,door.crop((x*8,y*8,x*8+8,y*8+8)),rows)
-                patterns.extend(tile);attrs.append(ink)
-        code+='static '+array(mode+'_bits',patterns)+'static '+array(mode+'_inks',attrs)
-    opening='door_bits,door_inks' if sector==4 else '0,0'
-    code+=f'const StormSky storm_sector_{key}={{sky_bits,sky_inks,{opening}}};\n'
-    (GEN/f'storm_sector_{key}.c').write_text(code)
+# Widest reach of the transparent leading edge behind the storm head.
+OVERLAP = 6
 
-    # Precompose each partly transparent cloud cell over the precise world
-    # tile it covers. Across a district seam that tile can belong to the prior sky.
-    starts=[0,8,16,25,34] if final else [0,7,14,21,29]
-    start=(geometry(final)[0][starts[sector]][0]+7)//8
-    bits=[];inks=[]
-    for head in [*range(32),*(range(start,start+7) if sector else ())]:
-        seam=len(inks)>=32*len(mixed)
-        for i,(x,y) in enumerate(mixed):
-            world=head+x-7
-            scene=skies[sector-1] if seam and world<start else sky
-            bx=(world&31)*8;by=y*8
-            base=scene.crop((bx,by,bx+8,by+8)) if y<10 else Image.new('RGB',(8,8),rows[3][0])
-            over=cloud.crop((x*8,by,x*8+8,by+8))
-            tile,ink=composite(base,over,rows);bits.extend(tile);inks.append(ink|(slots[i][0]<<3))
-    code=f'#pragma bank {168+key}\n#include "storm_landscape.h"\n#include "storm_mix.inc"\n'
-    patterns = {}
-    indices = [patterns.setdefault(bytes(bits[i:i+16]), len(patterns)) for i in range(0,len(bits),16)]
-    code += 'static ' + array('edge_bits', b''.join(patterns))
-    code += 'static ' + array('edge_offset', [16*i for i in indices], 'uint16_t')
-    code += 'static ' + array('edge_inks', inks)
-    code+=f'const StormEdge storm_edge_{key}={{edge_bits,edge_inks,edge_offset,{start}}};\n'
-    (GEN/f'storm_edge_{key}.c').write_text(code)
+
+def storm_brush(animation, mixed, slots):
+    """Only the upper 14 cutout tiles move over scenery. The rest sit over void."""
+    pixels = np.asarray(animation[0])
+    lower, inks, brush = bytearray(), [], []
+    for i, ((x, y), (bank, _)) in enumerate(zip(mixed, slots, strict=True)):
+        box = (8*x, 8*y, 8*x+8, 8*y+8)
+        cel = pixels[8*y:8*y+8, 8*x:8*x+8]
+        assert all(np.array_equal(cel, np.asarray(im.crop(box))) for im in animation)
+        alpha = cel[:, :, 3] != 0
+        src = np.where(alpha, cel[:, :, 0] // 85, 0)
+        bits = tilebytes(src)
+        if y >= 10:
+            lower.extend(bits)
+            inks.append(bank << 3)
+            continue
+        # Sky ramps share shades 1..3. Shade zero is the lightning core
+        # in the brighter ramp and must never leak onto an opaque cloud.
+        assert not lower and bank and np.all(src[alpha]), (x, y)
+        offset = ((OVERLAP+x-7)*10+y)*2
+        assert 0 <= offset < 255
+        brush.extend([offset, i])
+        # The same alpha bits mask both planes of each native tile row.
+        for mask, paint in zip(np.repeat(np.packbits(alpha,axis=1),2), bits, strict=True):
+            brush.extend([255-int(mask), paint])
+    (GEN/'storm_brush.inc').write_text('static '+array('storm_brush',brush+[255]))
+    with (GEN/'pursuit_shape.inc').open('a') as out:
+        out.write('static '+array('edge_lower',lower)+'static '+array('edge_attrs',inks))
+    with (GEN/'storm_mix.inc').open('a') as out:
+        out.write(f'#define SKY_LEAD {OVERLAP}\n#define EDGE_UPPER {len(mixed)-len(inks)}\n')
+
+
+def boundaries(final):
+    course, _ = geometry(final)
+    ids = [0,8,16,25,34] if final else [0,7,14,21,29]
+    # The last camera rail can expose part of the 23-column ring beyond
+    # the threshold. Paint one more column than the ring.
+    return [course[i][0]//8 for i in ids] + [course[-1][0]//8 + 24]
+
+
+def landscape(final, rows, mixed):
+    """Store each skyline once at its full scrolling length, including the gate."""
+    sky, = master('Return skies' if final else 'Outbound skies')
+    door, = master('Ward opening' if final else 'Empty opening')
+    last = geometry(final)[0][-1][0]//8 - 2
+    bounds = boundaries(final)
+    width = bounds[-1]
+    assert sky.size == (8*width,80) and door.size == (88,104)
+    assert rows[0][1:] == rows[1][1:] == rows[2][1:]
+    assert rows[0][0] == rows[3][0]
+    bg = exact_cells(sky, rows[:2], 'storm panorama')
+    # The registered overlays use exact cartridge colors, even where
+    # their thin contours share cells with the rolling skyline.
+    assert set(np.unique(np.asarray(door)[:,:,3])) <= {0,255}
+    merged = Image.new('RGB',door.size,rows[3][0])
+    merged.paste(sky.crop((last*8,0,last*8+88,80)),(0,0))
+    merged.paste(door,(0,0),door)
+    opening = exact_cells(merged, rows[:7], 'opening')
+    for y in range(10):
+        bg[y*width+last:y*width+last+11] = opening[11*y:11*y+11]
+    gate = [opening[11*y+x] for x in range(11) for y in range(10,13)]
+
+    # A leading cloud can straddle districts. Keep just those cells from
+    # the previous district that its transparent edge can ever sample.
+    overlap = {(dx, y) for x,y in mixed if y<10 for dx in range(x-7,0)}
+    lead = OVERLAP
+    assert lead == -min(dx for dx,_ in overlap)
+    for sector, (start, stop) in enumerate(zip(bounds,bounds[1:])):
+        key = int(final)*5 + sector
+        patterns = {}
+        def ref(tile, ink):
+            # Each graphics bank starts with its aligned pattern table.
+            # check_cart validates the address in the final linked ROM.
+            return 0x4000 + 16 * patterns.setdefault(tile,len(patterns)) + ink
+        cells = []
+        for x in range(start-lead,stop):
+            for y in range(10):
+                if x < 0 or (x<start and (x-start,y) not in overlap):
+                    cells.append(0x4000)
+                else:
+                    cells.append(ref(*bg[y*width+x]))
+        lower = [ref(*cell) for cell in gate] if sector==4 else []
+        size = len(patterns)*16 + (len(cells)+len(lower))*2 + 8
+        if size > 16384:
+            raise ValueError(f'Storm sector {key} needs {size} bytes')
+        code = f'#pragma bank {184+key}\n#include "storm_landscape.h"\n'
+        code += 'static ' + array('sky_bits',b''.join(patterns))
+        code += 'static ' + array('sky_cells',cells,'uint16_t')
+        if lower:
+            code += 'static ' + array('door_cells',lower,'uint16_t')
+        gate_ptr = 'door_cells' if lower else '0'
+        code += (f'const StormSky storm_sector_{key}={{sky_bits, sky_cells+{lead*10}, '
+                 f'{gate_ptr}, {start}}};\n')
+        (GEN/f'storm_sector_{key}.c').write_text(code)
+        print(f'  sky {key}: {stop-start} columns, {len(patterns)} patterns, {size} bytes')
+
 
 def main():
     course_headers()
@@ -364,12 +402,10 @@ def main():
     tiles,shared,lifts=surfaces();colors=[]
     animation=master('Rolling thunderheads')
     mixed,slots=cloud_cells(animation)
+    storm_brush(animation, mixed, slots)
     for final in (False,True):
         rows=swatches('storm-'+('return' if final else 'outbound'));colors+=sum(rows,[])
-        painted=animation[0].copy()
-        painted.putdata([(*rows[2][v[0]//85],v[3]) for v in painted.getdata()])
-        skies=master('Return skies' if final else 'Outbound skies')
-        for n in range(len(skies)):sector_data(final,n,skies,painted,mixed,slots,rows)
+        landscape(final, rows, mixed)
     (GEN/'storm_solid.inc').write_text(f'#define SURFACE_COUNT {len(tiles)//16}\n'
         f'#define SHARED_COUNT {shared}\n#define FINAL_COUNT {shared+len(lifts)//16}\n'
         +'static '+array('surface_tiles',tiles)+'static '+array('lift_tiles',lifts))

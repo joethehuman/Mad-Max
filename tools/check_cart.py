@@ -3,6 +3,7 @@
 import hashlib
 import re
 import sys
+import struct
 from pathlib import Path
 
 rom_path = Path(sys.argv[1])
@@ -36,11 +37,20 @@ require(linked(150,"rolling") % 16 == 0,"unaligned storm animation")
 require(symbols["_shadow_OAM"] % 256 == 0,"OAM page alignment")
 for n in range(10):
     bank=184+n
-    sector=linked(bank,f"storm_sector_{n}")-0x4000+bank*0x4000
-    for offset,count in [(0,32*160)]+([(4,11*208)] if n%5==4 else []):
-        address=int.from_bytes(rom[sector+offset:sector+offset+2],"little")
-        require(0x4000<=address<=0x8000-count and address%16==0,
-                f"sky {n}, pointer +{offset} at {address:#x}")
+    addr = linked(bank, f"storm_sector_{n}")
+    base = (bank-1)*0x4000
+    tiles, cells, door, start = struct.unpack_from("<4H", rom, base+addr)
+    # Six columns of overlap precede the initial cell of each district.
+    end = cells - 6*10*2
+    require(tiles == 0x4000 and tiles < end < cells < addr <= 0x7ff8 and end%16 == 0,
+            f"sky {n} misaligned atlas or map")
+    require(door == (addr-11*3*2 if n%5 == 4 else 0), f"sky {n} opening address")
+    length, extra = divmod((door or addr)-cells, 10*2)
+    require(length > 0 and not extra, f"sky {n} partial column")
+    require(start == (0 if n%5 == 0 else stop), f"sky {n} world position")
+    stop = start+length
+    for value, in struct.iter_unpack("<H", rom[base+end:base+addr]):
+        require(tiles <= value < end and value%16 < 7, f"sky {n} invalid tile {value:#x}")
 free=0xe000-symbols["s__HEAP_END"]
 require(free>=1024, f"less than 1 KiB stack budget ({free} bytes between static work RAM and stack top)")
 print(f"Verified CGB MBC5 cartridge: {len(rom)} bytes, {len(used)} data/code banks, {free} bytes WRAM headroom. SHA-256 {hashlib.sha256(rom).hexdigest()}")
