@@ -325,6 +325,11 @@ def surfaces():
     # Bank 0 always holds every horizontal position. Only lift cells use
     # the slots in bank 1 that the opening can reclaim at the finish.
     assert len(cells) <= 128
+    # Use the same backwards tile/attribute pairs as the storm lip.
+    # This keeps the wrapped and unwrapped shuttles on one copy path.
+    motion=[v for row in range(0,len(motion),7)
+            for tile in reversed(motion[row:row+7])
+            for v in (tile, 4 | (32 if row>=8*14 else 0))]
     half=indexed(shards[1]).crop((0,0,24,16))
     lifts=[]
     for down in range(17):

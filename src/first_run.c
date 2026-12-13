@@ -230,108 +230,7 @@ static void column(uint16_t col){
     }
     first_row=0;last_row=17;
 }
-static void moving_strip(const Rock *r){
-    uint16_t x=r->x+drift(r,run_phase);
-    uint16_t start=x>>3;
-    uint16_t was=(r->x+drift(r,run_phase-1))>>3;
-    uint8_t y=r->y>>3;
-    /* A drifting rock can move wholly out of the cached region.
-       Clear the old fringe before deciding whether to paint the new one. */
-    if(was!=start){
-        uint16_t stale=was<start?was:was+6;
-        if((uint16_t)(stale-resident)<SKY_WIDTH){
-            enqueue(stale,y,VOID_TILE,3);enqueue(stale,y+1,VOID_TILE,3);
-        }
-    }
-    if(start+7<left_col || start>left_col+21)return;
-    /* In the last shuttle-to-lift transfer the cloud can reach the
-       shuttle after it leaves the screen. Clear a trailing empty
-       cell on alignment, even if the strip stayed in the same slot. */
-    if(x+48<=(left_col<<3)){
-        if(start+6==left_col){
-            enqueue(left_col,y,VOID_TILE,3);
-            enqueue(left_col,y+1,VOID_TILE,3);
-        }
-        return;
-    }
-    uint8_t mirror=r->phase&2;
-    const uint8_t *cells=moving_cells+((mirror?8:0)+(x&7))*14u;
-    uint8_t ink=mirror?0x24:4;
-    /* The clipped strip is at most seven columns wide. Even at either
-       extreme its cells cannot wrap back onto the visible 21 columns. */
-    uint16_t row=(uint16_t)y<<5;
-    uint8_t pos=start&31;
-    for(uint8_t j=0;j<7;++j){
-        uint16_t where=row+((pos+j)&31);
-        tiles[where]=cells[j];tiles[where+32]=cells[7+j];
-        attrs[where]=ink|((cells[j]>>4)&8);
-        attrs[where+32]=ink|((cells[7+j]>>4)&8);
-    }
-    if(y<CLOUD_ROWS && (int16_t)start<=edge_col){
-        for(uint8_t j=0;j<7;++j){
-            if(cells[j]==VOID_TILE)enqueue(start+j,y,VOID_TILE,3);
-            if(cells[7+j]==VOID_TILE)enqueue(start+j,y+1,VOID_TILE,3);
-        }
-    }
-    if(y<first_row)first_row=y;
-    if(y+1>last_row)last_row=y+1;
-}
-/* The whole 16-pixel stroke fits in four rows. The native strip and its
-   mirror replace the old silhouette together, even on a tile boundary.
-   Keep the clear sky behind it for the cloud to uncover on a reversal. */
-static void lift_strip(const Rock *r){
-    uint16_t start=r->x>>3;
-    if(start+6<=left_col || start>left_col+20)return;
-    int8_t shift=rise(r,run_phase);
-    /* Only a new column or a moving cloud can repaint this rectangle.
-       A neighbouring shuttle alone need not refresh a stationary lift. */
-    if(first_row && run_elapsed && shift==rise(r,run_phase-1))return;
-    const uint8_t *cells=lift_cells+(uint8_t)(8+shift)*48u;
-    /* The generator keeps all six cells on one map row. Copy the
-       precomputed bank and flip bits with each half of the rock. */
-    uint16_t pos=11*32+(start&31);
-    for(uint8_t y=0;y<4;++y,pos+=32,cells+=12){
-        memcpy(tiles+pos,cells,6);
-        memcpy(attrs+pos,cells+6,6);
-    }
-    /* Only restore the wisps that actually reach the platform. */
-    int8_t head=edge_col-start;
-    if(head>=0)for(uint8_t y=11;y<CLOUD_ROWS;++y){
-        if(head>=(int8_t)row_inset[y]){
-            uint8_t last=head-row_inset[y];
-            for(uint8_t j=0;j<6 && j<=last;++j)
-                if(!tiles[y*32u+(start&31)+j])enqueue(start+j,y,VOID_TILE,3);
-        }
-    }
-    if(first_row>11)first_row=11;
-    if(last_row<14)last_row=14;
-}
-static void animated(uint8_t i){
-    const Rock *r=rock(i);
-    if(r->kind==MOVER){
-        if(r->x+72>=view_x && r->x<=view_x+192)moving_strip(r);
-        return;
-    }
-    if(r->kind==LIFT){lift_strip(r);return;}
-    if(r->kind!=CRUMBLE || !crack_time[i])return;
-    uint8_t t=crack_time[i];
-    if(t!=1 && t!=open_age && (t<drop_age || t>=SPENT))return;
-    for(uint8_t j=0;j<(r->width>>3);++j){
-        uint16_t col=(r->x>>3)+j;
-        /* A reversal can reveal the spare left column without calling
-           column() again. Age fragments in the entire resident strip. */
-        if((uint16_t)(col-resident)>=SKY_WIDTH)continue;
-        uint8_t base=r->y>>3;
-        uint8_t old=base+fall_rows(t-1,j),row=base+fall_rows(t,j);
-        if(t>=drop_age && row==old)continue;
-        uint8_t limit=t>=drop_age?fall_limit(i,j):18;
-        if(row!=old && old<limit){
-            enqueue(col,old,VOID_TILE,3);
-        }
-        if(row<limit)enqueue(col,row,crumble_tile(j,t),5|fracture_flip(r,j));
-    }
-}
-/* The leading cells now contain this column of the panorama. A span goes
+/* Shared by the storm and the moving platforms. A span goes
    right-to-left, wrapping on the same 32-aligned row in both planes.
    DE = first tile, BC = source pairs, stack = strictly positive length. */
 static void sky_span(uint8_t *to,const uint8_t *from,uint8_t count) NAKED {
@@ -389,6 +288,112 @@ static void sky_span(uint8_t *to,const uint8_t *from,uint8_t count) NAKED {
         inc sp
         jp (hl)
     __endasm;
+}
+/* The bare rows under moving platforms are always empty in the
+   backing map. Only the visible cells where a wisp meets a hole in
+   the current silhouette need to be restored. drift_cloud() also
+   runs when the camera reverses and uncovers a new left column. */
+static void wisps(uint16_t start,uint8_t y,uint8_t width){
+    int8_t head=edge_col-start;
+    if(head<(int8_t)row_inset[y])return;
+    uint8_t j=start<left_col?left_col-start:0;
+    uint8_t end=head-row_inset[y];
+    if(j>end)return;
+    uint16_t row=(uint16_t)y<<5;
+    const uint8_t *cell=cloud_strip+40u*y+2*(head-j);
+    for(;j<width && j<=end;++j,cell-=2){
+        uint16_t pos=row+((start+j)&31);
+        if(tiles[pos]==VOID_TILE){
+            uint8_t ink=cell[1];
+            tiles[pos]=cell[0];attrs[pos]=ink<128?ink:lip_inks[ink-128];
+        }
+    }
+}
+static void moving_strip(const Rock *r){
+    uint16_t x=r->x+drift(r,run_phase);
+    uint16_t start=x>>3;
+    uint16_t was=(r->x+drift(r,run_phase-1))>>3;
+    uint8_t y=r->y>>3;
+    /* A drifting rock can move wholly out of the cached region.
+       Clear the old fringe before deciding whether to paint the new one. */
+    if(was!=start){
+        uint16_t stale=was<start?was:was+6;
+        if((uint16_t)(stale-resident)<SKY_WIDTH){
+            enqueue(stale,y,VOID_TILE,3);enqueue(stale,y+1,VOID_TILE,3);
+        }
+    }
+    if(start+7<left_col || start>left_col+21)return;
+    /* In the last shuttle-to-lift transfer the cloud can reach the
+       shuttle after it leaves the screen. Clear a trailing empty
+       cell on alignment, even if the strip stayed in the same slot. */
+    if(x+48<=(left_col<<3)){
+        if(start+6==left_col){
+            enqueue(left_col,y,VOID_TILE,3);
+            enqueue(left_col,y+1,VOID_TILE,3);
+        }
+        return;
+    }
+    /* Bank 0 holds all 16 shifts and reflections. Reuse the fast
+       wrapping copy, including the flip flags for the underside. */
+    const uint8_t *cells=moving_cells+(((r->phase&2)?8:0)+(x&7))*28u;
+    uint8_t *end=tiles+((uint16_t)y<<5)+((start+6)&31);
+    sky_span(end,cells,7);
+    sky_span(end+32,cells+14,7);
+    if(y<CLOUD_ROWS && (int16_t)start<=edge_col){
+        wisps(start,y,7);
+        if(y+1<CLOUD_ROWS)wisps(start,y+1,7);
+    }
+    if(y<first_row)first_row=y;
+    if(y+1>last_row)last_row=y+1;
+}
+/* The whole 16-pixel stroke fits in four rows. The native strip and its
+   mirror replace the old silhouette together, even on a tile boundary.
+   Keep the clear sky behind it for the cloud to uncover on a reversal. */
+static void lift_strip(const Rock *r){
+    uint16_t start=r->x>>3;
+    if(start+6<=left_col || start>left_col+20)return;
+    int8_t shift=rise(r,run_phase);
+    /* Only a new column or a moving cloud can repaint this rectangle.
+       A neighbouring shuttle alone need not refresh a stationary lift. */
+    if(first_row && run_elapsed && shift==rise(r,run_phase-1))return;
+    const uint8_t *cells=lift_cells+(uint8_t)(8+shift)*48u;
+    /* The generator keeps all six cells on one map row. Copy the
+       precomputed bank and flip bits with each half of the rock. */
+    uint16_t pos=11*32+(start&31);
+    for(uint8_t y=0;y<4;++y,pos+=32,cells+=12){
+        memcpy(tiles+pos,cells,6);
+        memcpy(attrs+pos,cells+6,6);
+    }
+    if((int16_t)start<=edge_col){
+        wisps(start,11,6);wisps(start,12,6);
+    }
+    if(first_row>11)first_row=11;
+    if(last_row<14)last_row=14;
+}
+static void animated(uint8_t i){
+    const Rock *r=rock(i);
+    if(r->kind==MOVER){
+        if(r->x+72>=view_x && r->x<=view_x+192)moving_strip(r);
+        return;
+    }
+    if(r->kind==LIFT){lift_strip(r);return;}
+    if(r->kind!=CRUMBLE || !crack_time[i])return;
+    uint8_t t=crack_time[i];
+    if(t!=1 && t!=open_age && (t<drop_age || t>=SPENT))return;
+    for(uint8_t j=0;j<(r->width>>3);++j){
+        uint16_t col=(r->x>>3)+j;
+        /* A reversal can reveal the spare left column without calling
+           column() again. Age fragments in the entire resident strip. */
+        if((uint16_t)(col-resident)>=SKY_WIDTH)continue;
+        uint8_t base=r->y>>3;
+        uint8_t old=base+fall_rows(t-1,j),row=base+fall_rows(t,j);
+        if(t>=drop_age && row==old)continue;
+        uint8_t limit=t>=drop_age?fall_limit(i,j):18;
+        if(row!=old && old<limit){
+            enqueue(col,old,VOID_TILE,3);
+        }
+        if(row<limit)enqueue(col,row,crumble_tile(j,t),5|fracture_flip(r,j));
+    }
 }
 static void drift_cloud(int16_t next){
     int8_t prior=edge_col-left_col,head=next-left_col;

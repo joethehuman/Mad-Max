@@ -266,7 +266,9 @@ def moving_platforms():
     atlas = unit("storm_solid.inc", 182)
     maps = unit("storm_mover.inc", 111)
     tiles = indices(atlas["surface_tiles"])
-    table = maps["moving_cells"].reshape(2, 8, 2, 7)
+    pairs = maps["moving_cells"].reshape(2, 8, 2, 7, 2)[:, :, :, ::-1, :]
+    table = pairs[..., 0]
+    assert np.all(pairs[0, ..., 1] == 4) and np.all(pairs[1, ..., 1] == 36)
     assert len(tiles) <= 161 and table.max() < len(tiles)
     shard, lift = master("runner/Drifting shards")
     assert table.max() < 128  # Opening overwrites only lift slots in bank 1.
