@@ -419,13 +419,19 @@ static void actors(void) {
             continue;
         }
         pose=a->action==WINDUP || a->action==CLING ||
-             (a->action==PERCH && a->timer)?2:(a->action==ATTACK || a->action==DIVE)?3:
+             (a->action==PERCH && a->timer) ||
+             (a->kind==GUARD && a->flash && a->action!=ATTACK)?2:(a->action==ATTACK || a->action==DIVE)?3:
              a->action==RECOVER?4:(pig_beat>>3)&1;
         pose+=a->kind==GUARD?GUARD_STAND:SMALL_STAND;
         art(pose,a->x,a->y,ink|flip,0);
         if(a->flash){
-            if(a->action==CLING)art(CRACK,a->x-8,108,ITEM_INK,1);
-            else art(AURA,a->x+(a->left?-11:11),a->y-12,PSYCHIC_INK,1);
+            if(a->action==CLING){
+                /* Even at arm's length the reflected wave can be seen
+                   glancing up off the bar, level with the high target. */
+                uint8_t age=12-a->flash;
+                if(age<5)art(CRACK,a->x,107,PSYCHIC_INK,1);
+                art(age<7?AURA:STAR,a->x-5-age,105-2*age,PSYCHIC_INK,1);
+            }else art(AURA,a->x+(a->left?-11:11),a->y-12,PSYCHIC_INK,1);
         }
         if(a->action==RECOVER)art(STAR,a->x,a->y-26,PSYCHIC_INK,1);
     }

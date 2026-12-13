@@ -257,10 +257,9 @@ static void enemy_tick(void) {
         }
         if(a->action==CLING)continue;
         if(a->action==PERCH){
-            /* The sill keeps a dog above standing fire. Wait until it is
-               visible, give a full tell, then sail over a crouched Eleven. */
-            /* A long chase can bring the next window on behind the
-               player. Get down and pursue instead of waiting offscreen. */
+            /* Give a visible sill dog time to coil before it dives. A long
+               chase can leave the window behind Eleven. Pursue on foot
+               in that case so she never has to hunt an offscreen dog. */
             if(a->x+12<(int16_t)pig_camera && !a->timer){
                 a->action=APPROACH;a->timer=12;a->y=GROUND;a->left=0;continue;
             }
@@ -378,7 +377,7 @@ static void pulse_tick(void) {
         /* The animal on the raised fire bar is above a standing shot.
            Let the player see and hear the wave striking the metal. */
         if(a->action==CLING && pig_pulse_y>feet+2){
-            pig_pulse_live=0;a->flash=7;pig_cue(CUE_CLANG);return;
+            pig_pulse_live=0;a->flash=13;pig_cue(CUE_CLANG);return;
         }
         uint8_t tall=a->kind==GUARD?30:a->action==CLING?23:19;
         if(pig_pulse_y+7<feet-tall || pig_pulse_y>feet+2)continue;
