@@ -2,7 +2,17 @@
 
 A six-chapter *Stranger Things* fan game for Game Boy Color and ModRetro Chromatic, built for Emma. The cartridge opens with an illustrated 2½-second dedication. Press A or Start to skip it.
 
-**Play:** open the supplied review cartridge in a Game Boy Color emulator. From a source checkout, build it and run `node preview.mjs` to play in the local ModRetro browser player. The player snapshots the exact cartridge and prints its SHA-256. To open a specific build, pass its path to the same command. No cartridge write is needed.
+## Release candidate 1
+
+**Creative development is closed.** [Mad Max v1.0-rc1](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc1) is the private candidate for physical Chromatic testing. It preserves the approved Batch 4 game at `3305e0d` byte for byte. Gameplay, art, films, sound, menus and progression are frozen. Reserve `v1.0.0` for the Christmas 2026 Edition after hardware approval.
+
+[Verification and build identity](docs/Release-v1.0-rc1.md) · [Chromatic checklist](docs/Hardware-checklist.md) · [Controls](#chapters-and-controls)
+
+**Play offline** by downloading the standalone HTML asset or opening `v1.0-rc1/play.html` in the unzipped complete package. Choose **Play with sound**. The player contains the verified cartridge and emulator. It keeps a separate RC1 tape store where the browser permits local-file storage. Keep the file in the same location and browser profile if you want to resume. Browser saves can disappear when site data is cleared.
+
+**Play the ROM** by opening the supplied `.gbc` in a Game Boy Color emulator. For a local ModRetro preview from this checkout, pass the exact ROM path to `node preview.mjs`. Without an argument it uses the current build. The player snapshots the cartridge and prints its SHA-256.
+
+**For print**, open `v1.0-rc1/Screenshots/index.html` in the complete package or `Screenshots/index.html` in the screenshots download. The six box options are spoiler-free. Booklet, cinema and personal images are grouped separately. Place the original PNGs at their 10:9 aspect ratio.
 
 ## The cassette
 
@@ -26,7 +36,26 @@ Browser controls: arrows = D-pad; **Z** = A; **X** = B; **Enter** = Start; **Shi
 
 ## Building and testing
 
-Run `./build.sh` with the local ModRetro GBDK, PyBoy and Aseprite tools installed. `ASEPRITE=headless ./build.sh` uses the project's cel exporter for a noninteractive Mac session. Both paths read the editable masters, pack native art and link the same `build/Mad Max.gbc`; the offline browser export is in `build/web/mad-max/`. Serve that directory over HTTP. The linker checks the exact generated C file set in `tools/generated-c.list` before writing a ROM, then rejects an invalid header/checksum, overflowing ROM banks and insufficient stack headroom. If stray files are reported, keep your saves, move just `build/gen` aside and rerun `./build.sh`. When generator inputs intentionally add or remove a translation unit, review and update the manifest from a clean build.
+To reproduce RC1 on a Mac with the ModRetro toolchain installed, start at the root of a clone containing the tag. Use a fresh directory so that generated art, film caches and batteries from earlier work cannot affect verification.
+
+```sh
+(
+set -eu
+dest="$(mktemp -d)"
+git rev-parse 'v1.0-rc1^{commit}'
+git archive --format=tar -o "$dest/source.tar" v1.0-rc1
+mkdir "$dest/source"
+tar -xf "$dest/source.tar" -C "$dest/source"
+cd "$dest/source"
+ASEPRITE=headless ./build.sh
+printf '%s  %s\n' '32c9a1def7c93d735f1b48f254c6809d637586cd8b1b62ea11b37d34b65d5439' 'build/Mad Max.gbc' | shasum -a 256 -c -
+cmp 'build/Mad Max.gbc' build/web/mad-max/mad-max.gbc
+)
+```
+
+RC1 used GBDK-2020 4.5.0, SDCC 4.5.1 #15267, Python 3.13.12, PyBoy 2.7.0, Pillow 12.3.0 and NumPy 2.5.5. The script looks under `~/Library/Application Support/modretro-chromatic/toolchain/.local` for `gbdk` and `pyboy-venv`. The headless path uses the project's cel exporter. Running `./build.sh` directly uses the local Aseprite application. Both paths read the editable masters. Use the headless path above for the release comparison.
+
+The packed cartridge is `build/Mad Max.gbc`. Serve the development web export in `build/web/mad-max/` over HTTP. The standalone HTML in the release embeds this same ROM, Binjgb, settings and notices for direct offline use. The build checks the exact generated C file set in `tools/generated-c.list`, header, checksums, bank bounds, DMA alignment, film catalog, WRAM headroom and linked poses. If it reports stray files, keep your saves, move just `build/gen` aside and rerun the build. When generator inputs intentionally add or remove a translation unit, review and update the manifest from a clean build.
 
 To verify an exact build, use the ModRetro PyBoy interpreter. The adjacent matching linker `.noi` and matching `build/gen/` graphics are required. Use separate evidence directories. Tests use private battery files; they do not edit your games or cartridges.
 
