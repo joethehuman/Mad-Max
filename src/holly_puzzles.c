@@ -4,6 +4,7 @@
 #include "mind.h"
 #include "campaign.h"
 #include "holly_reticle.h"
+#include "tape.h"
 
 volatile uint8_t holly_board;
 static uint8_t previous_keys, repeat_key, repeat_delay;
@@ -24,10 +25,7 @@ static uint8_t notice_done(uint8_t input) {
 
 static void open_board(void) {
     silence();
-    vsync();
-    blanks();
-    DISPLAY_OFF;
-    flags();
+    tape_dim_display();
     SPRITES_8x8;
     mind_map_count = 0;
     font_load();
@@ -106,7 +104,8 @@ uint8_t holly_clock(void) BANKED {
     holly_lid_load();
     clock_wheels(wheel, selected);
     clock_controls();
-    DISPLAY_ON;
+    vsync();
+    holly_lid_light();
     holly_board = HOLLY_BOARD_CLOCK;
     for (;;) {
         vsync();
@@ -176,10 +175,18 @@ static void turn_cap(uint8_t angle, uint8_t pan, uint8_t match) {
     ring(oam, port_parts, PORT_PARTS, 74 + port_x[angle] - 8, 48 + port_y[angle] - 8, match & ROTATION ? LIT : AMBER);
     ENABLE_OAM_DMA;
 }
-static void view(uint8_t zoom, uint8_t load, uint8_t pan) {
-    if (zoom == 0) holly_zoom_one(load, pan);
-    else if (zoom == 1) holly_zoom_two(load, pan);
-    else holly_zoom_three(load, pan);
+static void change_view(uint8_t zoom, uint8_t pan, uint8_t angle, uint8_t match) {
+    uint8_t page = SCY_REG ? 0 : 16;
+    if (zoom == 0) holly_zoom_one(page, pan);
+    else if (zoom == 1) holly_zoom_two(page, pan);
+    else holly_zoom_three(page, pan);
+    /* Publish all sight sprites with the matching map in the same VBlank.
+       Font and reticle tiles stay at the same addresses in either mode. */
+    turn_cap(angle,pan,match);
+    vsync();
+    if (zoom == 2) LCDC_REG |= LCDCF_BG8000;
+    else LCDC_REG &= ~LCDCF_BG8000;
+    SCY_REG = page << 3;
 }
 /* Three engraved diamonds give a non-colour cue, one for each dial. */
 static const uint8_t diamonds[]={
@@ -191,14 +198,9 @@ static void sight_marks(uint8_t match) {
     const char *label=match==FOCUSED?"IN FOCUS":"   FOCUS";
     for(uint8_t i=0;i<8;++i)row[i]=font_id(label[i]);
     for(uint8_t i=0;i<3;++i){
-        row[8+2*i]=208;row[9+2*i]=(match&(1u<<i))?250:249;
+        row[8+2*i]=208;row[9+2*i]=(match&(1u<<i))?247:246;
     }
     set_win_tiles(6,0,14,1,row);
-}
-static void scope_controls(uint8_t zoom) {
-    char text[] = "lr AIM  ud ZOOM 1X";
-    text[16] += zoom;
-    field_card(FIELD_ACTION,text,"a TURN CAP  b LOWER");
 }
 uint8_t holly_scope(uint8_t aligned) BANKED {
     static const uint16_t reticle_colors[] = {
@@ -209,19 +211,25 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
     };
     uint8_t pan = 10, zoom = 0, angle = 0, steady = 0;
     open_board();
-    set_bkg_palette(0, 8, scope_colors);
     set_sprite_palette(0, 4, reticle_colors);
-    VBK_REG=1;set_bkg_data(249,2,diamonds);VBK_REG=0;
+    VBK_REG=1;set_bkg_data(246,2,diamonds);VBK_REG=0;
     set_sprite_data(0, sizeof(sight_patterns)/16u, sight_patterns);
-    view(zoom, 1, aligned ? pan : 13);
-    turn_cap(angle,pan,0);
     uint8_t match=0;
-    if (aligned) {scope_controls(zoom);sight_marks(0);}
-    else {
+    if (aligned) {
+        holly_zoom_one(SCOPE_LOAD,0);
+        holly_zoom_two(SCOPE_LOAD,0);
+        holly_zoom_three(SCOPE_LOAD,0);
+        holly_zoom_one(0,pan);
+        field_card(FIELD_ACTION,"lr AIM  ud ZOOM 1X","a TURN CAP  b LOWER");
+        sight_marks(0);
+    } else {
+        holly_confirm_view(1);
         board_notice(FIELD_CLUE,"BRANCHES BLOCK IT.","TRY THE PINE.",40);
     }
+    turn_cap(angle,pan,0);
+    vsync();
+    set_bkg_palette(0, 8, scope_colors);
     SHOW_SPRITES;
-    DISPLAY_ON;
     holly_board = HOLLY_BOARD_SCOPE;
     if(!aligned){
         while(!notice_done(pressed(joypad())))vsync();
@@ -241,20 +249,17 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
             angle = (angle + 1) & 3;
             grit(0x19, 0x42);
         }
-        if (old_zoom != zoom) {
-            grit(0x32, 0x32);
-            DISPLAY_OFF;
-            view(zoom, 1, pan);
-            scope_controls(zoom);
-            DISPLAY_ON;
-        } else if (old_pan != pan) {
-            view(zoom, 0, pan);
-        }
-        if(old_pan!=pan || old_zoom!=zoom || (edge&J_A)){
+        if (old_pan!=pan || old_zoom!=zoom || (edge&J_A)) {
             uint8_t next=focus(pan,zoom,angle);
-            if(next & ~match)chime(next==FOCUSED?7:4);
+            if (old_zoom!=zoom) grit(0x32, 0x32);
+            if (old_pan!=pan || old_zoom!=zoom) change_view(zoom,pan,angle,next);
+            else { turn_cap(angle,pan,next); vsync(); }
+            if (old_zoom!=zoom) {
+                uint8_t digit=font_id('1'+zoom);
+                set_win_tiles(16,1,1,1,&digit);
+            }
+            if (next & ~match) chime(next==FOCUSED?7:4);
             match=next;
-            turn_cap(angle,pan,match);
             sight_marks(match);
             steady=0;
         }
@@ -264,12 +269,14 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
         } else steady = 0;
     }
     mind_sound(3);
-    view(1, 0, 6);
+    if (pan!=6) change_view(1,6,angle,match);
     field_prompt(FIELD_HOLLY,"A CAVE BELOW","THE WHITE LEDGE!");
     sight_marks(FOCUSED);
     board_wait();
-    HIDE_SPRITES;HIDE_WIN;
-    DISPLAY_OFF;holly_confirm_view(1,0);DISPLAY_ON;
+    tape_dim_display();
+    holly_confirm_view(0);
+    vsync();
+    set_bkg_palette(0, 8, scope_colors);
     /* Show the discovered cave once Holly's line has been dismissed. */
     for(uint8_t frame=0;frame<48;++frame)vsync();
     return leave_board(1);
@@ -446,8 +453,9 @@ uint8_t holly_rocks(void) BANKED {
     open_board();
     holly_stones_load();
     reset_stones();
+    vsync();
+    holly_stones_light();
     SHOW_SPRITES;
-    DISPLAY_ON;
     holly_board=HOLLY_BOARD_ROCKS;
     for(;;){
         vsync();

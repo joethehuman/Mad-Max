@@ -11,9 +11,11 @@ static const Stamp carets[] = {STAMP(caret_off), STAMP(caret_on)};
 static void stamp(uint8_t x, uint8_t y, uint8_t size, const Stamp *p) {
     put_tiles(x, y, size, size, p->tiles, p->inks);
 }
+void holly_lid_light(void) BANKED {
+    set_bkg_palette(0, 8, board_colors);
+}
 void holly_lid_load(void) BANKED {
     upload_patterns();
-    set_bkg_palette(0, 8, board_colors);
     put_tiles(0, 0, 20, 15, clock_lid_map, clock_lid_attr);
 }
 void holly_dial(uint8_t wheel, uint8_t value, uint8_t selected) BANKED {

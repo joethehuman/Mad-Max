@@ -3,9 +3,11 @@
 #include "holly_stone_art.h"
 #include "holly_atlas.inc"
 
+void holly_stones_light(void) BANKED {
+    set_bkg_palette(0, 8, board_colors);
+}
 void holly_stones_load(void) BANKED {
     upload_patterns();
-    set_bkg_palette(0, 8, board_colors);
     put_tiles(0, 0, 20, 15, floor_map, floor_attr);
     set_sprite_data(0, sizeof(piece_patterns)/16u, piece_patterns);
     set_sprite_palette(0, 8, piece_colors);

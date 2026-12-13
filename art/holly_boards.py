@@ -239,18 +239,55 @@ def scope_view(zoom,pan,obscured=False,closeup=False):
             else:owner=1
             owners[y//8,x//8]=owner
     return Image.fromarray(art),lambda x,y:int(owners[y//8,x//8])
-for zoom in range(1,4):
-    atlas=Atlas();maps=[];attrs=[]
-    for pan in range(13):
-        m,a=atlas.frame(*scope_view(zoom,pan));maps.extend(m);attrs.extend(a)
-    if zoom==1:
-        m,a=atlas.frame(*scope_view(1,6,True));maps.extend(m);attrs.extend(a)
-    atlas.output.extend((arr("scope_maps",maps),arr("scope_attrs",attrs)))
-    atlas.finish(f"holly_zoom_{zoom}.h")
+# Signed and unsigned BG modes share tiles 128..255 at $8800. Keep the
+# housing and overlapping landscape there, 1x/2x details at $9000, and
+# 3x details at $8000. Reserve bank 1's font and the sight's OBJ slots.
+reverse=bytes(int(f"{value:08b}"[::-1],2) for value in range(256))
+def folded(pattern):
+    vertical=b"".join(pattern[i:i+2] for i in range(14,-1,-2))
+    return min((pattern,0),(pattern.translate(reverse),32),
+               (vertical,64),(vertical.translate(reverse),96))
 
+def pack_scope():
+    views=[]
+    for zoom in range(1,4):
+        cells=[]
+        for pan in range(13):
+            image,ink=scope_view(zoom,pan)
+            for y in range(0,120,8):
+                for x in range(0,160,8):
+                    tile,flip=folded(pat(image.crop((x,y,x+8,y+8))))
+                    cells.append((tile,ink(x,y)|flip))
+        views.append(cells)
+    near={tile for layer in views[:2] for tile,_ in layer}
+    far={tile for tile,_ in views[2]}
+    common=near&far
+    # Fill out the shared area deterministically if either private page spills.
+    for page,capacity in ((near,256),(far,192)):
+        extra=sorted(page-common)
+        common.update(extra[capacity:])
+    slots={}
+    groups=((common,128,0,128,208),(near-common,0,0,0,256),(far-common,0,1,64,192))
+    for tiles,base,bank,second,capacity in groups:
+        assert 128<len(tiles)<=capacity, (len(tiles),capacity)
+        for i,tile in enumerate(sorted(tiles)):
+            slots[tile]=(base+i,bank*8) if i<128 else (second+i-128,(1-bank)*8)
+    for zoom,((tiles,base,bank,second,_),view) in enumerate(zip(groups,views),1):
+        maps=[slots[t][0] for t,_ in view]
+        attrs=[ink|slots[t][1] for t,ink in view]
+        addr=0x9000 if zoom==2 else 0x8000
+        (out/f"holly_zoom_{zoom}.h").write_text(
+            f"#define SCOPE_BANK {bank}\n#define SCOPE_FIRST 0x{addr+16*base:04x}u\n"+
+            f"#define SCOPE_SECOND 0x{addr+16*second:04x}u\n"+
+            arr("scope_patterns",b"".join(sorted(tiles)))+arr("scope_maps",maps)+arr("scope_attrs",attrs))
+        print("Scope group",zoom,len(tiles),"tiles")
+
+pack_scope()
 atlas=Atlas()
 m,a=atlas.frame(*scope_view(2,6,closeup=True))
-atlas.output.extend((arr("scope_maps",m),arr("scope_attrs",a)));atlas.finish("holly_confirm.h")
+blocked,inks=atlas.frame(*scope_view(1,6,True))
+atlas.output.extend((arr("scope_maps",m+blocked),arr("scope_attrs",a+inks)))
+atlas.finish("holly_confirm.h")
 
 def reticle(size,radius,needle=False):
     index=0 if size==32 else 1 if needle else 2
@@ -266,4 +303,5 @@ for name,size,rad in [('fork',32,13),('needle',16,8),('port',16,6)]:
             if any(b):
                 cells.extend((x,y,len(sprites)));sprites.append(b)
     parts.append(f"#define {name.upper()}_PARTS {len(cells)//3}\n"+arr(name+"_parts",cells))
+assert len(sprites)<=64
 (out/"holly_reticle.h").write_text(arr("sight_patterns",b"".join(sprites))+"".join(parts)+arr("scope_colors",[rgb555(c) for row in scope_palettes for c in row],"uint16_t"))

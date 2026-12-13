@@ -492,21 +492,31 @@ def boards():
     mask = Image.new("1", (160, 120), 1)
     ImageDraw.Draw(mask).ellipse((25, 4, 135, 114), fill=0)
     bezel = None
-    for name, bank in [
-        ("holly_zoom_1.h", 229),
-        ("holly_zoom_2.h", 230),
-        ("holly_zoom_3.h", 231),
-        ("holly_confirm.h", 195),
-    ]:
-        d = unit(name, bank)
-        patterns = d["board_patterns"]
+    lenses = [unit(f"holly_zoom_{z}.h", 228+z) for z in (1, 2, 3)]
+    common, near, far = [d["scope_patterns"].reshape(-1,16) for d in lenses]
+    for zoom, d in enumerate(lenses + [unit("holly_confirm.h", 195)], 1):
+        name = f"{zoom}x" if zoom < 4 else "fixed"
+        if zoom < 4:
+            # Reconstruct the two banks as seen by the selected LCD mode.
+            patterns = np.full((512,16), -1, dtype=int)
+            patterns[128:256] = common[:128]
+            patterns[384:384+len(common)-128] = common[128:]
+            if zoom == 3:
+                patterns[256:384] = far[:128]
+                patterns[64:64+len(far)-128] = far[128:]
+            else:
+                patterns[:128] = near[:128]
+                patterns[256:256+len(near)-128] = near[128:]
+        else:
+            patterns = d["board_patterns"].reshape(-1,16)
         for frame, (ids, attrs) in enumerate(
             zip(d["scope_maps"].reshape(-1, 300), d["scope_attrs"].reshape(-1, 300))
         ):
             # Palette/ink pairs distinguish an unchanged shade from a changed owner.
             pal = np.arange(32, dtype=np.uint8)
             slots = ids.astype(int) + (attrs & 8).astype(int) * 32
-            pixels = raster(patterns, slots, attrs, pal, 20)
+            assert np.min(patterns[slots]) >= 0, (name,frame)
+            pixels = raster(patterns.astype("u1"), slots, attrs, pal, 20)
             if bezel is None:
                 bezel = pixels.copy()
             compare("scope bezel/" + name, pixels, bezel, np.asarray(mask))
