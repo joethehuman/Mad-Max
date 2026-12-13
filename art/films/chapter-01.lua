@@ -44,3 +44,19 @@ for n=119,141 do
     ln(x-1,136,x+1,138,hex(0x50322b))
   end
 end
+
+-- Carry the hem of the opening close-up and the rolling shoe right
+-- through the last two lines. The reference layer retains the old seam.
+for n=0,113 do
+  if n<23 or n>=108 then
+    local base=canvas(n,"Edge • moving hem and soles")
+    local left,right=n<23 and 26 or 87,n<23 and 133 or 136
+    for x=left,right do
+      pt(x,142,base:getPixel(x,141))
+      local dx=0
+      if n>=108 and x>=103 then dx=-1
+      elseif n>=7 and n<=22 and x<60 then dx=1 end
+      pt(x,143,base:getPixel(x+dx,141))
+    end
+  end
+end

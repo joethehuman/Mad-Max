@@ -55,3 +55,61 @@ for _,p in ipairs(poses) do
     ln(i+1,j-1,e-1,f,col[4])
   end
 end
+
+-- Keep the weight on her toes as the dust travels out and to the left.
+-- The nearer cuff catches the rim light a beat after the toe lands.
+for k,n in ipairs({16,19,20}) do
+  canvas(n,"Landing • shoes under the dust")
+  local tones=({
+    "442626 644030 88543b 98664c ad7d5b bb9171 c8a487",
+    "382124 53352b 734b3b 93674f ad8467 c19c80 d1b498",
+    "2b1b1c 47302b 67473b 906e5e a98672 bf9d86 d4b79d"
+  })[k]
+  local a,b,c,d,e,f,g=palette(tones)
+  local ink={a=a,b=b,c=c,d=d,e=e,f=f,g=g}
+  stamp(106,122,{
+   "......de.......",
+   ".....dfedcb....",
+   "....ceffeddddcb",
+   "...deedfeeeeedb",
+   "..efffeeeeeeddb",
+   ".fgffffeddddcdb",
+   "efffeedcbbbbcbb",
+   "ceeeedddccbbba.",
+   ".cddddccbbaaa..",
+   "..bbcbbbaa....."
+  },ink)
+  stamp(122,122,{
+   "......e.......",
+   ".....dedcb....",
+   ".....egfeddcb.",
+   "....deeefeddcb",
+   "....effdeedecb",
+   "...deeffefeecb",
+   "..efffffeeedbc",
+   ".efgggfededdb.",
+   ".fgfffeeddedb.",
+   ".deeeedddccb..",
+   ".cdeeeedcbb...",
+   "..bbcccbba....",
+   "...aaaaaa....."
+  },ink)
+  -- Connect the outer cuff to the heel and turn the laces into shadow.
+  local cuff,shade=palette("1c293e 172135")
+  shape(cuff,{125,120,129,120,131,122,131,123,129,122,127,122,125,121})
+  path(shade,{125,122,127,122,129,122,131,123})
+  ln(128,123,130,123,d)
+  ln(129,124,131,124,e)
+  if k==1 then
+    -- Partly obscure both heels, and break up the forward toe.
+    stamp(105,125,{"...c..","..de..",".ced..","edc..d","cdcdee","bcdeedc","..cddcce","....dc"},ink)
+    stamp(132,125,{"..e","dec","cede",".cd","dcc","ced","ecd","dc"},ink)
+    ln(128,120,129,119,hex(0x172740))
+    pt(116,129,e)
+  elseif k==2 then
+    stamp(105,127,{"..d.","cdec","dedd","bcded.","...dec"},ink)
+    stamp(132,125,{"...","cd","de","ede",".cd","c"},ink)
+    box(126,117,130,120,hex(0x182841))
+    box(126,117,128,118,hex(0x1e2c43))
+  end
+end

@@ -123,3 +123,167 @@ for n=109,148 do
   path(black,{130,74,137,76,136,78,129,76,130,74})
   ln(131,75,135,76,n>=118 and amber or red)
 end
+
+-- The two bottom rows of the old shaft footage still held the toe
+-- after Max turned, even in the empty room. Carry the live ground into
+-- the lower edge and the last dark rock through the stray red notch.
+for n=0,291 do
+  if n<87 or n>=149 then
+    local base=canvas(n,"Wall • clean floor and sill")
+    for y=140,143 do for x=117,126 do
+      pt(x,y,base:getPixel(x+1+(y-140)//2,139))
+    end end
+    if n>=200 then
+      for y=142,143 do for x=0,116 do
+        pt(x,y,base:getPixel(x,141))
+      end end
+    end
+  end
+end
+
+-- The first running step turns on the far foot. Show both shoes
+-- before the left heel lifts, then the tread as it swings toward us.
+local cold,fold,leg,jean,band,flash=palette("0c172c 101f3b 17294a 1b3157 725d32 c89346")
+local hollow,sand,shoe,toe,hot,sole,rubber=palette("491f1c 7b6660 ab9787 d4bd9e f5ca77 907c70 5f4e49")
+local chalk={o=hollow,d=rubber,s=sand,b=sole,a=shoe,l=toe,h=hot}
+local rock=crop(287)
+local function clear(x,y,r,b)
+  for v=y,b do for u=x,r do pt(u,v,rock:getPixel(u,v)) end end
+end
+local function print_sole(x,y,pose)
+  -- A rounded heel and a wider forefoot. The dark bars follow the
+  -- angle of the sole rather than cutting across the ankle.
+  local tread={
+    "......oooo..",".....dbball.","....dbbaaalh","....dabadbah",
+    "...odbbbbbah","...obaaabahl","...dbbbbahh.","...dbbaaalh.",
+    "..dbbaaablh.","..baaabbbah.",".dbbbbbbal..",".baaaabhal..",
+    ".babbbbalh..","dbbbbbahl...","dbaaaallh...","dbbbbalh....",
+    "obbaaal.....",".daaab......","..odd......."}
+  for index,r in ipairs(tread) do
+    local shift=pose==1 and (index-10)//4 or pose==2 and (10-index)//7 or pose==3 and (index-10)//5 or 0
+    local row=index
+    if pose==1 or pose==3 then row=index-math.floor(index/7) end
+    stamp(x+shift,y+row-1,{r},chalk)
+  end
+end
+local function plant(x,y)
+  stamp(x,y,{
+    ".odddddo.....",".bsssaah.....","sbsbaaahl....","sbbaabaallh..",
+    "sbbbaalalahh.","sbaaaallllllh","dsbbbbbaaaalh","daaaalllllllh",
+    ".dsaaaaaahlh.","..oddddddoo.."},chalk)
+end
+for n=244,249 do
+  canvas(n,"Stride • the pivot")
+  clear(76,101,97,140)
+  -- Far calf above the planted right shoe. Leave a clear notch of
+  -- red between the two ankles, even in the most foreshortened pose.
+  shape(cold,{84,97,95,97,94,105,94,111,93,126,90,131,86,129,87,110})
+  shape(leg,{86,95,95,95,92,105,93,112,92,125,87,126,88,113})
+  path(jean,{93,98,91,105,92,110,91,122})
+  path(band,{95,95,93,105,94,112,93,126})
+  path(flash,{94,109,94,113,93,119})
+  shape(fold,{78,93,86,94,87,104,84,112,82,124,76,124,77,114,79,106})
+  shape(leg,{78,95,84,95,85,104,82,110,80,121,77,121,80,105})
+  path(cold,{86,97,86,104,84,111,82,124})
+  path(band,{78,98,78,106,76,114,76,122})
+  path(jean,{77,120,81,119,82,120})
+  -- Warm ground shadow across the toes.
+  shape(hollow,{62,138,73,133,88,132,97,134,93,137,78,140,63,140})
+  path(rubber,{83,133,87,131,95,131,97,133})
+  path(hex(0x612317),{62,138,74,134,83,134})
+  path(hex(0x8a2718),{70,139,74,139,78,140,86,138})
+  path(cold,{83,103,85,105,82,108})
+  ln(80,106,83,106,fold)
+  path(jean,{88,110,90,109,92,109})
+  path(fold,{87,121,88,124,91,123,93,123})
+  ln(78,121,82,121,cold)
+  plant(86,125)
+  stamp(73,121,{
+    "....oddddo..","...dbbbaas..","...daaaabsh.","...dabbashh.",
+    "...dbbbbahh.","...sbaaaalh.","...sbbaaalh.","..dsbbbbaal.",
+    "..sabbbaalh.","..baaaalllh.","..sbbaaaalh.",".sbbbbbaalh.",
+    ".dbbaaaallh.",".daallllhh..",".dbbbbaaa...","..oddddd...."},chalk)
+end
+for n=250,251 do
+  canvas(n,"Stride • first lift")
+  clear(73,106,92,135)
+  shape(hollow,{63,139,83,134,92,131,96,134,89,137,72,139})
+  shape(fold,{84,100,95,97,94,107,93,119,93,126,87,127,85,120,84,110})
+  shape(leg,{90,100,94,99,92,110,92,124,89,122,87,114})
+  path(jean,{92,104,91,108,90,118})
+  path(cold,{86,117,87,126,92,126})
+  path(band,{94,112,93,118,93,122})
+  -- Knee is now just clear of the weight-bearing calf.
+  shape(leg,{81,99,89,96,89,106,86,112,79,113,77,109})
+  path(fold,{77,109,82,104,88,105})
+  path(cold,{80,113,86,113,90,105})
+  path(band,{78,105,83,108,87,108})
+  plant(86,125)
+  print_sole(73,108,1)
+end
+for n=252,256 do
+  canvas(n,"Stride • raised sole")
+  clear(66,98,83,124)
+  clear(82,118,102,135)
+  local y=n==252 and 102 or n<255 and 99 or 100
+  local x=n==252 and 69 or n<255 and 68 or 70
+  local far=n==252 and 87 or 89
+  -- Retain the bent knee over the far leg as the leg swings up.
+  local h=n==252 and 0 or 2
+  shape(cold,{88,106,92,107,far+7,116,far+6,125-h,far,126-h,far-1,119})
+  shape(fold,{89,107,92,108,far+6,117,far+5,124-h,far+1,124-h,far,118})
+  path(leg,{far+3,110,far+4,112,far+4,119,far+3,122-h})
+  path(band,{far+7,116,far+6,122-h})
+  shape(fold,{x+8,y+1,x+14,y+1,90,y+3,94,y+1,92,y+9,88,y+10,x+10,y+7})
+  shape(leg,{x+10,y,x+14,y,90,y+3,92,y+1,91,y+6,84,y+5,x+10,y+3})
+  path(fold,{81,y-1,87,y+1,90,y+1,92,y-1})
+  path(band,{x+10,y+1,x+14,y+1,89,y+5,91,y+3})
+  ln(x+13,y+1,x+14,y+1,flash)
+  path(jean,{x+12,y+4,84,y+5,89,y+7})
+  path(cold,{x+11,y+7,86,y+9,89,y+9,91,y+8})
+  print_sole(x,y,n==252 and 0 or 2)
+  path(hollow,{77,136,87,133,94,133,98,132})
+  if n==252 then
+    stamp(86,124,{
+      ".ddbddds.....","sbbbaaah.....","sbsbaaalh....","sbbbaababah..",
+      "dsbaaalllalh.","dbaaaallllllh",".daaabbaaallh",".dsaaallllhh.",
+      "...dsaaaalh..","....oddddo..."},chalk)
+  else
+    stamp(88,122,{
+      "..ddds......",".sbbbah.....","sbbbaahh....","sbsbaalh....",
+      "sbaaabaah...","dbbaalllah..",".daaaallllh.","..sbbbaaallh",
+      "..daaaallllh","...dsaaalhh.",".....oddso.."},chalk)
+  end
+end
+for n=257,259 do
+  canvas(n,"Stride • passing the knee")
+  clear(94,106,101,120)
+  clear(90,119,100,133)
+  shape(fold,{95,115,99,117,98,126,91,127,91,123})
+  ln(95,120,94,124,leg)
+  plant(90,123)
+  shape(leg,{94,104,101,103,106,106,104,111,96,112})
+  path(fold,{96,111,102,112,108,110})
+  path(band,{100,105,103,107,108,106})
+
+  print_sole(95,105,3)
+end
+for n=260,265 do
+  canvas(n,"Stride • firelight on tread")
+  -- Tread loses contrast in the bright opening.
+  if n<=261 then
+    path(sand,{89,117,91,118,97,126})
+    ln(90,120,94,117,shoe);ln(92,123,95,120,shoe)
+    ln(94,125,97,122,shoe)
+    path(hot,{94,117,95,119,96,122})
+    path(sole,{111,111,114,112,115,111})
+  elseif n<=264 then
+    path(sole,{89,96,91,95,94,96,95,98})
+    ln(87,102,92,103,sand);ln(86,106,91,107,sole)
+    path(toe,{91,109,93,104,94,99})
+  else
+    path(shoe,{94,98,98,94,100,93})
+    ln(95,98,99,102,sole);ln(94,101,97,103,sand)
+    path(toe,{95,106,98,104,101,99,102,96})
+  end
+end

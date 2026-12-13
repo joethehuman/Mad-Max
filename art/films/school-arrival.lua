@@ -204,3 +204,15 @@ for _,pose in ipairs({{46,1},{48,2},{51,3},{55,5},{56,4},{59,3},{62,2},{66,1}}) 
   canvas(n,"West Wing • sign and string lights");decorations()
   canvas(n,"West Wing • light beneath the doors");inside(embers[level],level)
 end
+
+-- Restore the full door jamb and jeans as Eleven leaves the foreground.
+-- The source's two stationary bottom lines cross her wrist on the turn.
+for n=0,97 do
+  if n<46 or n>=67 then
+    local base=canvas(n,"Hall • lower edge")
+    for x=0,159 do
+      pt(x,142,base:getPixel(x,141))
+      pt(x,143,base:getPixel(x,141))
+    end
+  end
+end
