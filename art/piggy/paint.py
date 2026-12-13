@@ -1,6 +1,10 @@
-"""Regenerate the editable Piggy Back paintings and animation sheet."""
+"""Aseprite writer, atlas layout and ink sets.
+
+The three live school wings are authored in school.py. Use dance.py for the
+arena and fight_motion.py for Vecna. The legacy corridor recipes below only
+apply to the original, unused rooms and the old running backdrop.
+"""
 from pathlib import Path
-import random
 import struct
 import sys
 import zlib
@@ -467,135 +471,6 @@ SPRITE_INKS=[
     ('#2b1930','#c67144','#ffd9b0'),('#335574','#66b5dc','#e4f8ff'),
     ('#581e43','#ff516a','#ffcf9a'),('#332836','#67a9a3','#f8e4b0'),
 ]
-
-def sprite_art():
-    art=Image.new('RGBA',(8*24,6*32))
-    def cel(i,ink,paint):
-        tile=Image.new('L',(24,32))
-        paint(ImageDraw.Draw(tile))
-        colors= [(0,0,0,0)] + [tuple(bytes.fromhex(v[1:]))+(255,) for v in SPRITE_INKS[ink]]
-        rgba=Image.new('RGBA',tile.size)
-        rgba.putdata([colors[v] for v in tile.getdata()])
-        art.paste(rgba,((i%8)*24,(i//8)*32))
-
-    # Same hand-authored grid as the editable Aseprite source. Pixel indexes
-    # are transparent, dark outline, rose jacket and cream skin/shoe accents.
-    lines=[r for r in (HERE/'Eleven cels.txt').read_text().splitlines()
-           if r and not r.startswith('#')]
-    assert len(lines)==8*32 and all(len(r)==24 for r in lines)
-
-    def eleven(d,i):
-        for y,row in enumerate(lines[i*32:(i+1)*32]):
-            for x,c in enumerate(row):
-                if c!='.':d.point((x,y),fill='.dps'.index(c))
-
-    for i in range(8):
-        cel(i,0,lambda d,i=i:eleven(d,i))
-
-    def demo(d,pose,guard):
-        coil=pose==2
-        lunge=pose==3
-        rest=pose==4
-        hy=17 if coil else 15 if rest else 13 if lunge else 8 if guard else 11
-        hx=15 if guard else 14
-        torso=[(7,hy+3),(12,hy+1),(16,hy+6),(17,25),(14,28),(9,26),(6,22)]
-        d.polygon(torso,fill=1)
-        d.line([(8,hy+5),(12,hy+6),(13,24)],fill=2,width=3)
-        d.line([(9,24),(7 if pose==1 else 5,30),(9,30)],fill=1,width=3)
-        d.line([(14,24),(17 if pose==1 else 13,29),(20 if pose==1 else 16,30)],fill=2,width=2)
-        arm=(23,hy+6) if lunge else (19,hy+15) if not coil else (22,hy+3)
-        d.line([(13,hy+7),(17,hy+8),arm],fill=1,width=4)
-        d.line([(15,hy+7),(18,hy+7),arm],fill=2,width=2)
-        d.point(arm,3)
-        # Five lobes around a hollow face, plus plated shoulders on the guard.
-        petals=[(hx-8,hy-1),(hx-5,hy-4),(hx-2,hy-3),(hx-1,hy-8),
-                (hx+2,hy-7),(hx+4,hy-4),(hx+8,hy-5),(hx+8,hy-1),
-                (hx+5,hy+1),(hx+8,hy+4),(hx+5,hy+7),(hx+1,hy+5),
-                (hx-3,hy+8),(hx-6,hy+5),(hx-4,hy+2)]
-        if coil or rest:
-            petals=[(x-1,hy+(y-hy)//2) for x,y in petals]
-        d.polygon(petals,fill=2,outline=1)
-        d.ellipse((hx-2,hy-2,hx+4,hy+4),fill=1)
-        for pt in ((hx-1,hy),(hx+2,hy-1),(hx+3,hy+2),(hx,hy+3)):d.point(pt,3)
-        if guard:
-            d.polygon([(4,hy+4),(9,hy+3),(13,hy+7),(11,hy+12),(5,hy+12),(3,hy+9)],fill=2,outline=1)
-            d.line([(5,hy+6),(9,hy+5),(11,hy+8)],fill=3)
-            d.line([(8,hy+9),(10,hy+11)],fill=1)
-    for i in range(5):
-        cel(8+i,1,lambda d,i=i:demo(d,i,False))
-        cel(17+i,2,lambda d,i=i:demo(d,i,True))
-
-    def caster(d,i):
-        # Hung on the wall with recurved forelimbs. Its pale jaw points down.
-        y=9+(i==3)*5
-        d.polygon([(1,5),(5,6),(7,14),(11,9),(15,9),(18,15),(21,9),(23,9),
-                   (22,20),(19,24),(16,20),(10,24),(6,22),(1,15)],fill=1)
-        d.line([(2,7),(5,11),(6,18),(10,20),(11,13),(14,11),(17,16)],fill=2,width=2)
-        d.polygon([(9,y+5),(13,y+3),(18,y+4),(20,y+7),(16,y+9),(11,y+9)],fill=2)
-        d.line([(13,y+7),(16,y+7),(18,y+6)],fill=3)
-        if i==1:d.line([(17,14),(19,10),(23,9)],3)
-        if i==2:d.line([(19,15),(22,17),(23,20)],3)
-        d.line([(11,22),(9,28),(7,26)],fill=2,width=2)
-        d.line([(16,23),(18,28),(20,26)],fill=2,width=2)
-    for i in range(4):
-        cel(13+i,1,lambda d,i=i:caster(d,i))
-
-    def vecna(d,i):
-        bend=i in (1,4,5)
-        y=6 if bend else 1
-        left=(1,27) if i==1 else (0,5) if i==2 else (0,15) if i==3 else (2,21)
-        d.polygon([(7,y+8),(8,y+1),(12,y),(16,y+2),(18,y+6),(16,y+12),
-                   (19,20),(17,29),(21,30),(21,31),(12,31),(11,25),
-                   (8,30),(4,31),(4,28),(7,20),(4,16)],fill=1)
-        d.ellipse((8,y,16,y+8),fill=2)
-        d.line([(8,y+4),(11,y+3),(14,y+4),(16,y+3)],fill=1)
-        d.point((10,y+4),3); d.point((14,y+4),3)
-        d.line([(11,y+7),(12,y+6),(14,y+7)],fill=3)
-        d.line([(11,y+10),(10,y+14),(14,24),(13,28)],fill=2,width=2)
-        d.line([(15,y+11),(14,y+14),(16,21),(15,25)],fill=2)
-        d.line([(8,y+11),(4,y+14),left],fill=1,width=5)
-        d.line([(7,y+11),(4,y+13),left],fill=2,width=3)
-        d.line([(left[0],left[1]),(left[0]+3,left[1]-2)],fill=3)
-        d.line([(16,y+11),(20,20),(20,23)],fill=2,width=2)
-        d.line([(8,25),(7,29)],fill=2,width=2)
-    for i in range(6):
-        cel(22+i,3,lambda d,i=i:vecna(d,i))
-    def maxfigure(d,free,step=False):
-        d.polygon([(6,22),(6,13),(9,8),(14,8),(17,11),(18,21),(16,25),(15,30),
-                   (12,30),(11,26),(9,31),(5,31),(5,28)],fill=1)
-        d.polygon([(8,11),(11,9),(15,10),(16,14),(15,17),(10,19),(7,17)],fill=2)
-        d.rectangle((11,12,15,16),fill=3);d.point((14,13),1)
-        d.polygon([(9,19),(15,18),(16,23),(14,26),(9,25)],fill=3)
-        d.line([(9,20),(5 if free else 3,19),(3,15)],fill=2,width=2)
-        d.line([(15,20),(19,19),(20,15 if not free else 21)],fill=2,width=2)
-        if step:
-            d.rectangle((4,26,20,31),fill=0)
-            d.line([(10,25),(6,30),(3,30)],fill=1,width=2)
-            d.line([(13,24),(16,27),(19,29)],fill=1,width=2)
-            d.point((19,29),3)
-    cel(28,4,lambda d:maxfigure(d,False))
-    cel(29,4,lambda d:maxfigure(d,True))
-
-    def chair(d):
-        d.polygon([(0,1),(5,1),(5,4),(7,4),(7,7),(5,7),(5,5),(3,5),(2,7),(1,7),(1,4)],fill=1)
-        d.line([(1,1),(4,1),(4,4),(6,4),(6,6)],fill=3)
-        d.line([(2,2),(2,4),(4,4)],fill=2)
-    cel(30,7,chair)
-    cel(31,7,lambda d:d.polygon([(1,3),(3,1),(6,1),(7,3),(5,6),(2,7)],fill=3,outline=1))
-    cel(32,5,lambda d:d.line([(1,1),(4,4),(7,1)],fill=3,width=2))
-    cel(33,5,lambda d:d.arc((0,0,7,7),45,314,fill=2))
-    cel(34,5,lambda d:(d.arc((0,0,15,15),285,76,fill=3,width=2),
-                        d.arc((2,3,11,12),290,66,fill=2)))
-    cel(35,6,lambda d:d.polygon([(0,1),(4,2),(7,0),(6,4),(7,7),(3,5),(1,7),(2,4)],fill=3))
-    cel(36,5,lambda d:(d.line([(0,4),(7,4)],fill=3),d.line([(4,0),(4,7)],fill=3),
-                        d.point((3,3),2),d.point((5,5),2)))
-    cel(37,6,lambda d:d.line([(0,6),(3,3),(6,4),(7,1)],fill=2,width=2))
-    cel(38,6,lambda d:d.line([(0,5),(3,3),(6,3),(7,2)],fill=2,width=2))
-    cel(39,6,lambda d:d.polygon([(0,7),(1,4),(3,2),(4,5),(6,0),(7,7)],fill=3,outline=2))
-    cel(40,6,lambda d:(d.line([(1,1),(6,6)],fill=2),d.line([(6,1),(1,6)],fill=2),d.point((3,3),3)))
-    cel(41,6,lambda d:d.polygon([(0,7),(2,3),(1,1),(4,3),(5,0),(6,4),(7,7)],fill=2,outline=1))
-    cel(42,4,lambda d:maxfigure(d,True,True))
-    save(HERE/'Characters and powers.aseprite',[('Native animation cels',[art])],art.size)
 
 if __name__ == '__main__':
     # Hand-inked effects and the unused prototype rooms stay in their masters.
