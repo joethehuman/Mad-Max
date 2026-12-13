@@ -18,6 +18,7 @@ from openingplay import Run
 from course_puzzles import resume, old_tape
 from pack_journey import SOURCES
 import maze_map
+import maze_rooms
 from full_course_campaign import campaign
 from storm_courses import boundaries
 from check_gameplay_art import open_rom, storm_reference, maze_backdrop
@@ -67,11 +68,17 @@ class Checked(Run):
         self.seen = set()
         self.maze_cels = {}
         self.journey_cels = {}
-        ids = [i for i, r in enumerate(maze_map.rooms) if r and i not in (4, 7, 8)]
-        for n, (im, _) in zip(ids, frames(w / "art/Creel House and school.aseprite")):
-            self.maze_cels[n] = [maze_backdrop(n, im)]
-        for n in (4, 7, 8):
-            self.maze_cels[n] = self.maze_cels[1]
+        for n, (im, _), (overlay, _) in zip(
+            maze_rooms.ROOM_IDS, frames(maze_rooms.MASTER), frames(maze_rooms.USED), strict=True
+        ):
+            used = Image.alpha_composite(im, overlay)
+            regions = [
+                (hinge, np.s_[8*y:8*y1, 8*x:8*x1])
+                for hinge, x, y, x1, y1 in maze_rooms.patches(n, im, used)
+            ]
+            self.maze_cels[n] = maze_backdrop(n, im), maze_backdrop(n, used), regions
+        for n in (maze_map.WEST, maze_map.EAST, maze_map.RAFTERS):
+            self.maze_cels[n] = self.maze_cels[maze_map.FOYER]
         for n, name in enumerate(SOURCES):
             self.journey_cels[n] = [
                 colors(im)[:128] for im, _ in frames(w / "art/vecna" / (name + ".aseprite"))
@@ -84,6 +91,22 @@ class Checked(Run):
             sky, _ = storm_reference(final)
             self.weather[6 if final else 4] = sky, boundaries(final)[:-1]
         super().__init__(*args, **kw)
+
+    def maze_view(self, room):
+        # Match the doors in the loaded plate. The two drops from the
+        # rafters keep the existing plate until the next room upload.
+        if self.prior and self.prior[:2] == (2, maze_map.RAFTERS) and room in (
+            maze_map.WEST, maze_map.EAST
+        ):
+            return self.maze_image, self.open_hinges
+        closed, used, regions = self.maze_cels[room]
+        image = closed.copy()
+        hinges = []
+        for hinge, region in regions:
+            if self.variable_byte(self.symbols["maze_ajar"] + hinge):
+                image[region] = used[region]
+                hinges.append(hinge)
+        return image, tuple(hinges)
 
     def restart(self):
         print("live runner pixels compared", self.runner_samples, flush=True)
@@ -139,8 +162,10 @@ class Checked(Run):
             r = self.byte("mind_room")
             if r not in self.maze_cels:
                 return
-            imgs = self.maze_cels[r]
-            key = (t, r, 0)
+            if self.prior is None or self.prior[:2] != (t, r):
+                self.maze_image, self.open_hinges = self.maze_view(r)
+            imgs = [self.maze_image]
+            key = (t, r, self.open_hinges)
         elif t == 5 and self.byte("journey_ready") and not self.byte("holly_board"):
             r = self.byte("vecna_room")
             if r not in self.journey_cels:
