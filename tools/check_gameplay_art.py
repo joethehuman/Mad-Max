@@ -203,8 +203,9 @@ def school():
         for i, im in enumerate(master("piggy/" + name)):
             cells = base.copy()
             if n == 6 and i:
-                for x, y, a, b, c, e, f, g in d["pig_variants_6"][1:].reshape(-1, 8):
-                    cells[y, x] = (c, e) if i == 1 else (f, g)
+                for lo, hi, tile, attr in d["pig_variants_6"][1:].reshape(2, -1, 4)[i-1]:
+                    y, x = divmod(int(lo) + 256*int(hi) - 0x9800, 32)
+                    cells[y, x] = tile, attr
             pairs = cells.reshape(-1, 2)
             attrs = pairs[:, 1]
             ids = pairs[:, 0].astype(int) + (attrs & 8).astype(int) * 16

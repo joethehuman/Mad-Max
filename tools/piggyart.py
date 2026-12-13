@@ -115,8 +115,12 @@ def scene(i, kind, name, width, masters, pinned_accents):
         locations = [j for j,c in enumerate(maps[0]) if any(m[j]!=c for m in maps[1:])]
         variant=f'pig_variants_{i}'
         cells = []
-        for loc in locations:
-            cells += [loc//18,loc%18,*maps[0][loc],*maps[1][loc],*maps[2][loc]]
+        # The static arena starts on map 0. Pack each later phase directly
+        # in MapWrite order for one banked copy on the transition field.
+        for phase in maps[1:]:
+            for loc in locations:
+                addr = 0x9800 + (loc % 18) * 32 + loc // 18
+                cells += [addr & 255, addr >> 8, *phase[loc]]
         assert len(locations)<=60
         content += data(variant,[len(locations),*cells])
         # The fixed open-door tableau shares the game's exact BG palettes and patterns.

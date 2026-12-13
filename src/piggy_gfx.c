@@ -157,7 +157,6 @@ void pig_load(void) BANKED {
     }else for(uint8_t i=0;i<22;++i)column(left_column+i,1);
     if(scene->variants && pig_health!=RECAP_NO_HEARTS){
         read_bank(scene->room,&variant_count,scene->variants,1);
-        last_variant=255;
     }
     font_load();
     if(pig_health!=RECAP_NO_HEARTS){
@@ -195,18 +194,11 @@ static void ballroom_tiles(void) {
         set_bkg_palette(1,1,original);
     }
     last_variant=variant;
-    /* The camera never scrolls here. Reuse the small column buffer on phase
-       changes, instead of retaining the whole variant table in WRAM. */
-    uint8_t off=2+variant*2;
-    const uint8_t *source=scene->variants+1;
-    for(uint8_t i=0;i<variant_count;){
-        uint8_t count=variant_count-i;
-        if(count>4)count=4;
-        read_bank(scene->room,column_buffer,source,count*8);
-        const uint8_t *p=column_buffer;
-        for(uint8_t j=0;j<count;++j,p+=8)queue(p[0],p[1],p[off],p[off+1]);
-        source+=count*8;i+=count;
-    }
+    /* Map 0 came in with the columns. Phases only advance until the
+       next load, and in this static room no scroll writes precede ours. */
+    uint8_t bytes=variant_count*sizeof(MapWrite);
+    read_bank(scene->room,mind_map_writes,scene->variants+1+(variant==2?bytes:0),bytes);
+    mind_map_count=variant_count;
 }
 
 /* Six vertical runs of 15 cells, then the 20-cell chest-height whip.
@@ -217,13 +209,25 @@ static void vine_cell(uint8_t axis,uint8_t position,uint8_t active) {
     uint8_t col=horizontal?position:2+axis*3;
     uint8_t row=horizontal?11:position;
     uint8_t index=horizontal?90+position:axis*15+position;
-    uint8_t cell[2];
-    const uint8_t *p=pig_vine_cells+520u*last_variant+4u*index+(active?2:0);
-    read_bank(scene->room,cell,p,2);
-    vine_accent[position]=active && (cell[1]&16);
-    queue(col,row,cell[0],cell[1]&~16);
+    /* Remember the vertical lane as it grows. All fourteen cells can
+       retract together without fourteen more ROM switches on that field. */
+    static uint8_t beneath[15][2];
+    if(!horizontal && !active){
+        queue(col,row,beneath[position][0],beneath[position][1]);
+        return;
+    }
+    uint8_t cell[4];
+    const uint8_t *p=pig_vine_cells+520u*last_variant+4u*index;
+    read_bank(scene->room,cell,p,4);
+    if(!horizontal){
+        beneath[position][0]=cell[0];
+        beneath[position][1]=cell[1];
+    }
+    uint8_t pair=active?2:0;
+    vine_accent[position]=active && (cell[3]&16);
+    queue(col,row,cell[pair],cell[pair+1]&~16);
     if(horizontal){
-        read_bank(scene->room,cell,p+80,2);
+        read_bank(scene->room,cell,p+80+pair,2);
         queue(col,row+1,cell[0],cell[1]&~16);
     }
 }
@@ -392,6 +396,7 @@ static void actors(void) {
         int16_t x=pig_x+(pig_left?-13:13);
         art(pig_fx,x,pig_y-12,pig_fx==CRACK?HAZARD_INK:PSYCHIC_INK,1);
     }
+    if(pig_room==BALLROOM)return;
     for(uint8_t i=0;i<ENEMY_LIMIT;++i) {
         const PigEnemy *a=pig_enemies+i;
         if(!a->hp && !a->timer)continue;
@@ -490,7 +495,7 @@ static void ballroom_cast(void) {
     else art(pose,x,feet,prop,0);
     /* The BG holds the entire vine even on a saturated scanline. Bring its
        rose pigment across decorations whose original palette has no red. */
-    for(uint8_t i=vine_first;i<vine_end;++i){
+    for(uint8_t i=vine_first;i<vine_end && object_slot<40;++i){
         if(!vine_accent[i])continue;
         if(vine_axis==6)motion((i&1)?WHIP_BEND:WHIP,8*i+4,99,VECNA_INK);
         else motion((i&1)?SHAFT_BEND:SHAFT,pig_drop_x,(i+1)*8,HAZARD_INK);
