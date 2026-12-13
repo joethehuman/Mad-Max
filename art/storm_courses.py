@@ -21,20 +21,20 @@ SRC = ROOT / 'src'
 FIRST = [
     # A rising street and the first safety shelf. Learn one carrier and one crack.
     ('S',  0, 176, 104,   0),  # 0
-    ('S', 32, 144, 104,   0),  # 1
-    ('S', 40, 136,  96,   0),  # 2
-    ('S', 32, 128,  88,   0),  # 3
-    ('S', 40, 136,  96,   0),  # 4
+    ('S', 40, 144, 104,   0),  # 1
+    ('M', 32,  48,  96,  30),  # 2
+    ('S', 32, 144,  88,   0),  # 3
+    ('S', 40, 144,  96,   0),  # 4
     ('M', 32,  48,  96,   6),  # 5
-    ('S', 40, 136, 104,   0),  # 6
-    ('C', 32,  48, 104,   0),  # 7
-    ('S', 32, 152,  96,   0),  # 8
+    ('S', 40, 152, 104,   0),  # 6
+    ('C', 40,  48, 104,   0),  # 7
+    ('S', 24, 152,  96,   0),  # 8
     # The first lift. Cross two linked shuttles, then two short fractures.
     ('M', 40,  48,  96,  44),  # 9
     ('S', 40, 144, 104,   0),  # 10
     ('V', 40,  48,  96,  84),  # 11
     ('S', 40, 136,  96,   0),  # 12
-    ('S', 40, 128,  88,   0),  # 13
+    ('S', 40,  72,  88,   0),  # 13
     ('M', 32,  48,  96,  18),  # 14
     ('M', 40,  48, 104,  26),  # 15
     ('S', 40, 152, 112,   0),  # 16
@@ -42,7 +42,7 @@ FIRST = [
     ('C', 24,  40,  96,   0),  # 18
     ('S', 24, 144,  88,   0),  # 19
     # Last catch below the broken stair. Alternate which ledge moves first.
-    ('S', 48, 152,  88,   0),  # 20
+    ('S', 48, 160,  88,   0),  # 20
     ('C', 32,  48,  88,   0),  # 21
     ('S', 24, 136,  96,   0),  # 22
     ('M', 32,  48, 104,  40),  # 23
@@ -58,21 +58,21 @@ FIRST = [
     ('C', 40,  40,  96,   0),  # 32
     ('M', 32,  48, 104,  14),  # 33
     ('S', 40, 152, 112,   0),  # 34
-    ('S', 32, 136,  96,   0),  # 35
+    ('S', 40, 136,  96,   0),  # 35
     ('V', 40,  48,  96,  19),  # 36
     ('C', 40,  40, 104,   0),  # 37
-    ('S', 24, 144,  96,   0),  # 38
+    ('S', 24,  80,  96,   0),  # 38
     ('S', 40, 136,  88,   0),  # 39
     # Two triples with one roof between them. One last jump to the light.
     ('S', 48, 144,  96,   0),  # 40
     ('C', 40,  40, 104,   0),  # 41
     ('V', 24,  48,  96,  61),  # 42
     ('M', 32,  48,  88,  32),  # 43
-    ('S', 40, 144,  96,   0),  # 44
+    ('S', 40, 160,  96,   0),  # 44
     ('M', 32,  48,  88,  46),  # 45
     ('C', 40,  40,  96,   0),  # 46
     ('C', 32,  40, 104,   0),  # 47
-    ('S', 32, 128, 112,   0),  # 48
+    ('S', 40, 128, 112,   0),  # 48
     ('T', 40, 128, 104,   0),  # 49
 ]
 
@@ -83,11 +83,11 @@ FINAL = [
     ('M', 40,  48,  88,  42),  # 2
     ('C', 40,  48,  96,   0),  # 3
     ('S', 40, 176, 112,   0),  # 4
-    ('S', 40, 152,  96,   0),  # 5
+    ('S', 48, 152,  96,   0),  # 5
     ('V', 48,  48,  96,  22),  # 6
     ('M', 40,  48,  88,  26),  # 7
     ('S', 48, 160,  96,   0),  # 8
-    ('C', 48,  40, 104,   0),  # 9
+    ('C', 48,  40,  96,   0),  # 9
     ('M', 40,  48, 104,  56),  # 10
     ('C', 40,  40,  96,   0),  # 11
     ('S', 32, 160,  96,   0),  # 12
@@ -97,16 +97,16 @@ FINAL = [
     ('V', 48,  48,  96, 100),  # 15
     ('C', 48,  40, 104,   0),  # 16
     ('M', 40,  48, 104,   4),  # 17
-    ('S', 48, 152,  96,   0),  # 18
+    ('S', 40, 152,  96,   0),  # 18
     ('S', 56, 160,  88,   0),  # 19
-    ('C', 48,  40,  96,   0),  # 20
+    ('C', 56,  40,  96,   0),  # 20
     ('C', 40,  40,  96,   0),  # 21
     ('S', 40, 160, 104,   0),  # 22
-    ('S', 48, 120,  88,   0),  # 23
+    ('S', 48,  80,  88,   0),  # 23
     ('S', 56, 168,  80,   0),  # 24
     # Five from the rooftop, a breath, then climb against the shuttles.
     ('M', 48,  48,  96,  32),  # 25
-    ('C', 40,  48, 104,   0),  # 26
+    ('C', 48,  40, 104,   0),  # 26
     ('V', 32,  48,  96,  38),  # 27
     ('M', 40,  48,  96,   2),  # 28
     ('C', 40,  40,  88,   0),  # 29
@@ -115,10 +115,10 @@ FINAL = [
     ('M', 40,  48,  96,  24),  # 32
     ('M', 48,  48,  88,  36),  # 33
     ('C', 40,  48,  96,   0),  # 34
-    ('S', 40, 160, 104,   0),  # 35
+    ('S', 40,  80, 104,   0),  # 35
     ('S', 56, 168, 104,   0),  # 36
     # A long drop to the lift and a broken staircase back to the high ground.
-    ('S', 48, 152,  96,   0),  # 37
+    ('S', 56, 152,  96,   0),  # 37
     ('V', 48,  48,  96, 105),  # 38
     ('M', 48,  48, 104,  10),  # 39
     ('C', 40,  40,  96,   0),  # 40
@@ -137,12 +137,12 @@ FINAL = [
     ('S', 40, 160, 112,   0),  # 52
     ('S', 48, 152,  96,   0),  # 53
     ('C', 48,  40,  88,   0),  # 54
-    ('M', 40,  48,  88,  12),  # 55
+    ('M', 40,  48,  96,  12),  # 55
     ('V', 40,  48,  96,  92),  # 56
     ('C', 48,  40, 104,   0),  # 57
     ('M', 32,  48,  96,  38),  # 58
-    ('S', 48, 152,  88,   0),  # 59
-    ('C', 48,  40,  96,   0),  # 60
+    ('S', 40, 112,  88,   0),  # 59
+    ('C', 56,  40,  96,   0),  # 60
     ('T', 48, 160, 104,   0),  # 61
 ]
 
@@ -215,17 +215,16 @@ OUTCROPS = (
     {
          0: 'RQKCDES ADGIHFPB MGIHN T J',
          1: 'RDES MGIHPB ROFLPB MN',
-         2: 'ADGHPB J AQCKS RQKB T',
-         3: 'MGIHPB RQKB ROFLPS',
-         4: 'AOFPB AKDFLFPB T TJ J',
-         6: 'ROFPB MGIHFES RQS AB',
+         3: 'MGIHPB RQKB ROFLPS RS',
+         4: 'ADPB AOFPB RCQB AQKCS',
+         6: 'MGIHFES RCKB AOFPB RQS',
          8: 'ADGHPB MGIHPB T RDES TJ',
         10: 'MGIHFES RCKOFPB RCQB',
         12: 'MGIHFES J RCDGIHFPB',
-        13: 'MLFN MGIIHPB J RCQB',
+        13: 'MGIIHPB RS',
         16: 'MGIHN RCKB RCDES RQKB T',
         19: 'AQKCS MGIHPB ACDES RS',
-        20: 'RCQB MGIHN RQKCDES RS T',
+        20: 'RCQB MGIHN RQKCDES RS AB',
         22: 'MFGIHLFN RCKB J RCQB',
         25: 'MGIIHPB AKDFLFPB AOFPB J',
         26: 'MGIIHPB ADGHPB T J T',
@@ -233,10 +232,10 @@ OUTCROPS = (
         30: 'RCDGIHFPB RQS ROFPB J',
         34: 'MGIHN ADPB AOFPB RCQB J',
         35: 'ADGIHFPB AKDFLFLPB',
-        38: 'AOFPB TJ ADGIHFES RS J',
+        38: 'RCDFFES RQS',
         39: 'RQKCDES MFGIHLFN T J',
         40: 'AB ADGIHFES MGIHES RS',
-        44: 'MGIHFES MFGIHLFN J T J',
+        44: 'MGIHFES MFGIHLFN AQKCS',
         48: 'MGIHFES ACDES ADPB',
         49: 'AQKCS ADGIHFPB RS T',
         64: 'ADPB RCKB J',
@@ -252,11 +251,11 @@ OUTCROPS = (
         18: 'ROFGIHFPS RCDFFES RS J',
         19: 'AOFLFES AQCKS MGIIHPB J',
         22: 'ADGIHFES RDES AON AOFPB',
-        23: 'ADGHPB AQKCS ADPB',
+        23: 'ADGHPB RCKB',
         24: 'AQKCS ACDES MGIHPB AOFPB',
         30: 'ADGHPB RCKB ROFPB AKDFLFLPB',
         31: 'AON RDES MGIHPB AKDFES',
-        35: 'RCKOFPB MGIIHPB RQKB RS',
+        35: 'MGIHES ADPB',
         36: 'MGIHFES RQDFLFPB AQCKS J',
         37: 'MGIIHPB AOFLFES MES TJ',
         42: 'AQCKS MGIHPB ROFLPS J MN T',
@@ -265,7 +264,7 @@ OUTCROPS = (
         48: 'ADPB ROFGIHFPS RCKB MN RS T',
         52: 'RQKCDES RCDGIHFPB MN RS',
         53: 'ADGIHFES RCDES RCKB J T',
-        59: 'MGIHES J ADGIHFES MLFN',
+        59: 'RCDGIHFPB AQKCS',
         61: 'MGIHES MGIHN T AOFLFES J',
     }
 )

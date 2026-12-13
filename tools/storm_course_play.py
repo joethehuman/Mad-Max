@@ -154,9 +154,50 @@ def storm_touches_rider(run):
                 if offset and mask[offset[1]+y%8,offset[0]+wx%8]:return True
     return False
 
+def departure_band(src,dst,phase,speed):
+    """Distances before the present lip that reach dst with a held running jump.
+
+    Use integer 1/32 pixels as in motion(). Include the carrier's first
+    step and both extreme subpixels of the runner. A lift catches a shoe
+    when it crosses the moving top between fields.
+    """
+    left,width,y=surface(src,phase+1)
+    previous=y*32
+    top=surface(dst,phase)[2]*32
+    for n in range(1,68):
+        feet=y*32-84*n+3*n*(n-1)//2
+        x,w,height=surface(dst,phase+n)
+        if -84+3*(n-1)>-32 and previous<top and feet>=height*32:
+            # Front toe can reach 3px in. The last contact is 1px past the lip.
+            latest=left+width+(speed*n+31)//32-(x+w+1)
+            earliest=left+width+speed*n//32-(x-3)
+            return latest,earliest
+        previous,top=feet,height*32
+    raise AssertionError(('no crossing',src,dst,phase))
+
+def check_approaches(main,track):
+    """Catch phase-dependent traps that a single good playthrough can miss."""
+    speed,hold=(41,17) if track==6 else (36,21)
+    for i,(src,dst) in enumerate(zip(main,main[1:])):
+        bands=[departure_band(src,dst,p,speed) for p in range(128)]
+        late=max(b[0] for b in bands)
+        early=min(b[1] for b in bands)
+        assert late<=0 and early>=15,('narrow takeoff',track,i,late,early)
+        # At full speed the shoe is 42px into the view. See a substantial
+        # part of the target even on the earliest toe catch on a fracture.
+        split=src[3]=='CRUMBLE'
+        offset=-3 if split else src[1]-15
+        visible=min(160-42+surface(src,p)[0]+offset-surface(dst,p)[0] for p in range(128))
+        assert visible>=24,('blind jump',track,i,visible)
+        if split:
+            steps=max(0,math.ceil((src[1]+3-early)*32/speed))
+            assert hold-steps>=5,('late launch from a fracture',track,i,steps)
+    print('Checked',len(main)-1,'jumps across all 128 movement phases on track',track)
+
 def check_mechanics(run,track,out):
     from holly_boards_play import caption
     main,_=get_rocks(track==6)
+    check_approaches(main,track)
     # Stand on the first shuttle and allow all personal velocity to decay.
     mover=next(i for i,r in enumerate(main) if r[3]=='MOVER')
     drive(run,track==6,stop_on=mover)
