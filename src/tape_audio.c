@@ -13,8 +13,7 @@ static const uint16_t pitch[] = {
     0,0,786,923,1046,1205,1297,1379,1417,1486,1547,1627,1673,
     1714,1732,1767,1798,1837,1860,1881
 };
-enum { CALL, AFTER, EMPTY, ANSWER, REACH, RETURN, LIFT, PEAK, SUSPEND, GATE,
-       ROOM_REPLY, ROOM_HOME, ROOM_TAIL };
+enum { CALL, AFTER, EMPTY, ANSWER, REACH, RETURN, LIFT, PEAK, SUSPEND, GATE };
 /* Sixteenth-note clock. Zero holds the last note; OFF deliberately takes a
    breath. The scoop and envelope are played by the cartridge at native rate. */
 static const uint8_t line[][16] = {
@@ -28,9 +27,6 @@ static const uint8_t line[][16] = {
     [PEAK]       = {Eb5,0,F5,0,G5,0,0,0,0,0,F5,0,Eb5,0,0,OFF},
     [SUSPEND]    = {Bb4,0,0,G4,0,0,Bb4,0,0,0,0,0,0,0,0,0},
     [GATE]       = {G4,0,0,0,Bb4,0,0,0,G4,0,0,0,0,0,0,0},
-    [ROOM_REPLY] = {Bb4,0,0,0,G4,0,0,0,Eb4,0,0,0,0,0,0,0},
-    [ROOM_HOME]  = {G4,0,0,0,0,0,C4,0,0,0,0,0,0,0,0,0},
-    [ROOM_TAIL]  = {C4,0,0,0,0,0,0,0,0,0,0,0,OFF}
 };
 static const uint8_t bars[][4] = {
     [TAPE_MUSIC_ROOM]    = {CALL, AFTER, CALL, EMPTY},
@@ -44,10 +40,8 @@ static const uint8_t bars[][4] = {
     [TAPE_FINAL_ANSWER]  = {RETURN, ANSWER, LIFT, AFTER},
     [TAPE_FINAL_LIFT]    = {RETURN, LIFT, PEAK, REACH},
     [TAPE_FINAL_GATE]    = {GATE, EMPTY, EMPTY, EMPTY},
-    [TAPE_HOSPITAL]      = {ROOM_REPLY, ROOM_HOME, ROOM_TAIL, EMPTY},
-    [TAPE_HOSPITAL_FADE] = {EMPTY, EMPTY, EMPTY, EMPTY}
 };
-static uint8_t cell, bar, wait, place, phrase, bent_ticks, resolved;
+static uint8_t cell, bar, wait, place, phrase, bent_ticks;
 static uint16_t destination;
 volatile uint16_t tape_score_frame;
 
@@ -55,7 +49,7 @@ void tape_music_begin(void) BANKED {
     /* The film has already let the last cave notes decay before PLAY.
        Keep the transport click on its own scanline. */
     if(!story_recording)silence();
-    cell = bar = wait = bent_ticks = resolved = 0;
+    cell = bar = wait = bent_ticks = 0;
     place = 255;
     tape_score_frame = 0;
 }
@@ -64,7 +58,6 @@ static void lead(uint8_t n, uint8_t voice) {
     destination = pitch[n];
     uint8_t env = voice == TAPE_MUSIC_ROCK ? 0x27 :
                   voice == TAPE_MUSIC_ROOM ? 0x45 :
-                  voice == TAPE_HOSPITAL ? 0x36 :
                   voice == TAPE_FINAL_LIFT ? 0x56 : 0x46;
     /* Begin a little under the destination. Write frequency alone on the
        second tick, leaving phase and the initial envelope uninterrupted. */
@@ -95,13 +88,7 @@ static void accompany(uint8_t voice,uint8_t step){
         }
         return;
     }
-    if(voice==TAPE_MUSIC_ROCK || voice==TAPE_HOSPITAL_FADE)return;
-    if(voice==TAPE_HOSPITAL){
-        if(resolved)return;
-        if(!step)round_note(bar==0?N_Eb4:bar==1?N_Ab3:N_C4,232,SOFT);
-        if(step==7)pluck(bar==0?N_Eb4:bar==1?N_G4:bar==2?N_Eb4:N_C4,0x36);
-        return;
-    }
+    if(voice==TAPE_MUSIC_ROCK)return;
     if(voice<=TAPE_MUSIC_OPENING){
         /* Glass, stone, and finally a clear path through the opening. */
         if((step&7)==1)round_note(low[bar],step==1?165:93,SOFT);
@@ -130,11 +117,11 @@ uint8_t tape_music_tick(uint8_t voice) BANKED {
     uint8_t elapsed=running?action_fields:1;
     tape_score_frame+=elapsed;
     if (place != voice) {
-        /* Run sections change at bar lines. The two landings and reunion
+        /* Run sections change at bar lines. The two landings
            instead cue to picture. Entering the cave or Final Run leaves the
            running tape precisely on its current subdivision. */
-        if (voice == TAPE_FALSE_LIGHT || voice == TAPE_FINAL_GATE || voice == TAPE_HOSPITAL)
-            cell = bar = wait = resolved = 0;
+        if (voice == TAPE_FALSE_LIGHT || voice == TAPE_FINAL_GATE)
+            cell = bar = wait = 0;
         place = voice;
     }
     if (bent_ticks>elapsed) bent_ticks-=elapsed;
@@ -152,17 +139,13 @@ uint8_t tape_music_tick(uint8_t voice) BANKED {
     uint8_t used=elapsed-wait;
     wait=length-(used<=length?used:1);
     if (!step) phrase = bars[voice][bar];
-    if (voice == TAPE_HOSPITAL_FADE || resolved) phrase = EMPTY;
     uint8_t n = line[phrase][step];
     if (n == OFF) rest_bell();
     else if (n) {lead(n, voice);if(running)bent_ticks=3;}
 
     accompany(voice,step);
     cell = (step + 1) & 15;
-    if (!cell) {
-        bar = (bar + 1) & 3;
-        if (voice == TAPE_HOSPITAL && !bar) resolved = 1;
-    }
+    if (!cell) bar = (bar + 1) & 3;
     return n > OFF;
 }
 

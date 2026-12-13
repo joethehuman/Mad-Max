@@ -90,10 +90,26 @@ static const Cue capture[]={
     A(761,C4,0x34),W(788,Ab3,214),M(818,G4,0x35),STOP
 };
 
+static const Cue reunion[]={
+    /* The gale subsides. The bedside player answers Bb-G-C with the
+       original Bb-G-Eb / G-C figure as Max opens her eyes. */
+    X(0,0x64,0x32),W(1,Eb4,236),M(3,Bb4,0x36),X(15,0x64,0x22),
+    M(33,G4,0x36),A(46,Eb4,0x26),M(63,Eb4,0x36),X(78,0x54,0x12),
+    W(90,Ab3,209),M(120,G4,0x36),A(144,Eb4,0x26),
+    M(165,C4,0x36),W(166,C4,212),A(195,G4,0x25),
+    W(223,Ab3,229),M(240,C4,0x36),A(262,Eb4,0x36),
+    M(284,G4,0x36),W(300,Bb3,221),A(312,F4,0x36),
+    M(335,Bb4,0x36),W(362,Eb4,240),A(364,G4,0x36),
+    M(382,Eb4,0x47),A(406,Bb4,0x26),W(429,Ab3,212),
+    M(448,C5,0x36),A(476,G4,0x26),W(502,C4,223),
+    M(521,Eb4,0x37),A(544,G4,0x25),W(568,Eb4,224),
+    M(591,Bb3,0x27),A(629,Eb4,0x26),STOP
+};
+
 void story_emit(uint8_t value) NONBANKED;
 void picture_score(uint8_t scene,uint16_t length){
     static const Cue *const score[STORY_COUNT]={
-        cemetery,dance,release,capture,0,0,arrival
+        cemetery,dance,release,capture,0,reunion,arrival
     };
     const Cue *cue=score[scene];
     uint16_t t=0;

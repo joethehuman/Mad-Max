@@ -53,7 +53,6 @@ uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED 
     DISABLE_OAM_DMA;
     const uint16_t length = story_lengths[scene];
     uint16_t score_start = tape_score_frame;
-    uint8_t fade_wait = 0;
     uint8_t pending=scene==STORY_TAPE?2:scene==STORY_SNOW_BALL;
     uint8_t acknowledged=0;
     story_holding=0;
@@ -63,18 +62,12 @@ uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED 
     story_audio_overflow = 0;
     story_fade = 0;
     story_rewind_audio();
-    if (scene != STORY_TAPE && scene != STORY_REUNION) {
-        picture_score(scene, length);
-    } else for (uint16_t tick = 0; tick < length; ++tick) {
-        if (scene == STORY_TAPE) tape_picture_audio(tick);
-        else {
-            if (tick >= length - 132 && !(fade_wait--)) {
-                ++story_fade; fade_wait = 5;
-            }
-            reunion_picture_audio();
+    if (scene == STORY_TAPE) {
+        for (uint16_t tick=0; tick<length; ++tick) {
+            tape_picture_audio(tick);
+            story_emit(0);
         }
-        story_emit(0);
-    }
+    } else picture_score(scene,length);
     story_emit(0); /* The last visible scanline has no following audio frame. */
     story_recording = 0;
     if (story_audio_overflow) { story_sound_enabled = 0; silence(); }

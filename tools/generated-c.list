@@ -83,9 +83,6 @@ pose2.c
 pose3.c
 pose4.c
 registry.c
-reunion_cels_119.c
-reunion_cels_127.c
-reunion_cels_95.c
 reunion_common.c
 reunion_registry.c
 rise0.c

@@ -9,5 +9,4 @@ extern volatile uint8_t story_active, story_cel, story_fade;
 extern volatile uint16_t story_elapsed;
 void picture_score(uint8_t scene,uint16_t length);
 void tape_picture_audio(uint16_t tick) BANKED;
-void reunion_picture_audio(void) NONBANKED;
 #endif
