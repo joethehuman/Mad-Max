@@ -53,12 +53,22 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
     if detours:
         take(18,0);take(224,1)
         take(65,9);take(225,12);walk(24);capture('library-stairwell')
-        take(24,4,'down');take(61,11);walk(112);capture('parlor-window')
+        def balcony_leaves():
+            walk(12)
+            run.step(6)
+            return tuple(run.g.screen.image.crop(box).tobytes() for box in
+                         ((29,50,44,74),(54,53,67,74)))
+        take(24,4,'down')
+        nursery,parlor=balcony_leaves()
+        take(61,11);walk(112);capture('parlor-window')
         take(218,3,'down');assert run.word('mind_x')==193
         capture('parlor-return')
         take(16,2);take(16,1)
     take(141,2);take(219,3);walk(136);capture('kitchen-stairs')
     take(224,4);capture('creel-west-balcony')
+    if detours:
+        same,ajar=balcony_leaves()
+        assert same==nursery and ajar!=parlor
     for x,label in ((22,'BACK STAIRS'),(23,'NURSERY'),(47,'NURSERY'),(48,'PARLOR'),(61,'PARLOR'),
                     (48,'PARLOR'),(47,'NURSERY'),(23,'NURSERY'),(22,'BACK STAIRS')):
         hint_at(x,label)

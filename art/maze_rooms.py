@@ -81,6 +81,9 @@ def wayfinding(cells, room):
 # the stairwell down from the library never opens the nursery door at x=36.
 HINGES = {}
 def hinge(room, door):
+    # The Trunk Room has both a door and a chute to the same landing.
+    if door.style == "drop":
+        return 0
     return HINGES.get(tuple(sorted((room, door.destination))), 0)
 
 for i,room in enumerate(m.rooms):

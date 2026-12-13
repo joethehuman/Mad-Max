@@ -68,8 +68,8 @@ def journey(run, capture=lambda label:None):
     assert not run.byte('field_pending')
     tap('up');assert not run.byte('field_pending') and not board()
     cross(CREEK,'left');cross(WOODS,'left');at(102);door(SHELF)
-    at(46);board_open(2);scope(run,False,capture);board_closed();assert progress()==3
-    at(119);capture('pine-and-peak');board_open(2)
+    hint_at(46,'USE TELESCOPE');board_open(2);scope(run,False,capture);board_closed();assert progress()==3
+    hint_at(119,'USE TELESCOPE');capture('pine-and-peak');board_open(2)
     scope(run,True,capture)
     board_closed();assert progress()==7
     cross(BARRENS,'right')

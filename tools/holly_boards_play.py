@@ -28,6 +28,7 @@ def clock(run, capture=lambda label: None):
     ready(run, 1)
     capture("clock-drawer")
     run.press("select")
+    capture("clock-help")
     assert caption(run, 1) == "ROW 1 HAS ALL THREE"
     assert caption(run, 2) == "IN THE WRONG SPOTS."
     run.check_prompt();run.press("a")
@@ -67,27 +68,40 @@ def scope(run, aligned=True, capture=lambda label: None):
         assert not run.byte("field_pending")
         finish(run, 2)
         return
+    # A single finish on all three rings. Partial settings must not reveal the answer.
+    def sight(locked=False):
+        label = "IN FOCUS" if locked else "LINE UP SIGHTS"
+        assert caption(run, 0).endswith(label)
+        oam = run.g.memory[0xFE00:0xFEA0]
+        palettes = {oam[i+3] & 7 for i in range(0, len(oam), 4)
+                    if 0 < oam[i] < 136 and 0 < oam[i+1] < 168}
+        assert palettes == {int(locked)}, palettes
+
+    sight()
     run.press("select")
     assert caption(run, 2).endswith("LOWER") and not run.byte("field_pending")
     for _ in range(4):
         run.press("right")
+    sight()
     capture("telescope-1x")
     run.press("up")
     assert caption(run, 1).endswith("2X"), caption(run, 1)
     run.step(36)
     assert run.byte("holly_board") == 2  # Right zoom, wrong cap orientation.
+    sight()
     capture("telescope-cap")
     run.press("up")
     assert caption(run, 1).endswith("3X"), caption(run, 1)
     run.press("a")
     run.step(36)
     assert run.byte("holly_board") == 2  # Right cap, wrong zoom.
+    sight()
     # Land on the correct zoom, then rotate all the way around to the right
     # angle again. The last A stays down through the confirmation.
     run.press("a"); run.press("down")
     run.press("a"); run.press("a")
     run.step(12, "a")
-    assert "IN FOCUS" in caption(run,0)
+    sight(True)
     capture("telescope-focus")
     run.step(42, "a")
     assert run.byte("field_pending")
