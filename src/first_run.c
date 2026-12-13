@@ -682,6 +682,7 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
             if(clear_walk<20 && (clear_walk || (newly&J_A))){
                 if(!clear_walk)field_dismiss();
                 ++clear_walk;++run_x;if(++stride==35)stride=0;
+                if(clear_walk==3 || clear_walk==13)grit(0x44,0x21);
                 if(clear_walk==20){age=0;field_strip(finale?STRIP_SAY_FINAL:STRIP_SAY_FIRST);}
             }else if(clear_walk==20 && (newly&J_A)){
                 field_dismiss();

@@ -85,6 +85,14 @@ static void accompany(uint8_t voice,uint8_t step){
             if(!step)round_note(voice==TAPE_FALSE_LIGHT?N_Ab3:N_Eb4,239,FULL);
             if(step==5)pluck(voice==TAPE_FALSE_LIGHT?N_D4:N_Eb4,0x37);
             if(step==10)round_note(voice==TAPE_FALSE_LIGHT?N_D4:N_C4,221,SOFT);
+        }else{
+            /* Under the second line, the empty doorway slips a semitone.
+               Lucas answers with the third of the reunion chord. Keep
+               a quiet pulse for a player who stays to read. */
+            uint8_t real=voice==TAPE_FINAL_GATE;
+            if(step==3)round_note(real?N_Eb4:N_Db4,192,SOFT);
+            if(step==8 && bar==1)pluck(real?N_G4:N_G3,0x26);
+            if(step==13)round_note(real?N_Bb3:N_G3,125,SOFT);
         }
         return;
     }

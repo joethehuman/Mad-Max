@@ -301,6 +301,16 @@ static void holly_step_to(uint8_t target){
     partner_pose=holly_walk_pose(walk);
 }
 
+/* Touch each rung as the weight shifts. Max's heavier steps give way
+   to Holly's lighter ones. Let the wood ring as they leave the frame. */
+static void rung(uint8_t depth,uint8_t holly){
+    if((depth&7)!=2 || depth>=32)return;
+    if(depth&8)grit(holly?0x36:0x44,0x11);
+    else grit(holly?0x44:0x54,0x21);
+    if(depth==2)round_note(holly?N_G4:N_C4,101,SOFT);
+    if(depth==18)round_note(holly?N_Eb4:N_G3,128,SOFT);
+}
+
 static void descend(void){
     const uint8_t shaft=feature_x[JOURNEY_CAVE], floor=floors[JOURNEY_CAVE];
     const uint8_t old_stat=STAT_REG, old_lyc=LYC_REG, old_ie=IE_REG;
@@ -328,17 +338,18 @@ static void descend(void){
         add_LCD(shaft_lip);add_VBL(shaft_vblank);IE_REG|=LCD_IFLAG;
     }
     for(uint8_t depth=0;depth<=36;++depth){
-        vecna_y=floor+depth;
+        rung(depth,0);vecna_y=floor+depth;
         DISABLE_OAM_DMA;partner();journey_draw_max((depth&8)?38:36,shaft-scroll,vecna_y,scroll);
         vsync();
     }
     DISABLE_OAM_DMA;
     for(uint8_t i=0;i<HOLLY_OAM;++i)hide_sprite(i);
+    pluck(N_Eb4,0x25);
     while(vecna_holly_x!=shaft){
         DISABLE_OAM_DMA;holly_step_to(shaft);++walk;partner();commit_actor_frame(scroll);
     }
     for(uint8_t depth=0;depth<=32;++depth){
-        partner_y=floor+depth;partner_pose=(depth&8)?H_CLIMB_ALT:H_CLIMB;
+        rung(depth,1);partner_y=floor+depth;partner_pose=(depth&8)?H_CLIMB_ALT:H_CLIMB;
         DISABLE_OAM_DMA;partner();commit_actor_frame(scroll);vsync();
     }
     DISABLE_OAM_DMA;
