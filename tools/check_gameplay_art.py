@@ -266,32 +266,28 @@ def moving_platforms():
     atlas = unit("storm_solid.inc", 182)
     maps = unit("storm_mover.inc", 111)
     tiles = indices(atlas["surface_tiles"])
-    table = maps["moving_cells"].reshape(2, 2, 8, 2, 7)
+    table = maps["moving_cells"].reshape(2, 8, 2, 7)
     assert len(tiles) <= 161 and table.max() < len(tiles)
-    for shape, img in enumerate(master("runner/Drifting shards")):
-        data = np.asarray(img)
-        src = (data[:, :, 0] // 85) * (data[:, :, 3] > 127)
-        wide = np.concatenate((src[:, :24], src[:, 8:]), axis=1)
-        for flip in (0, 1):
-            for shift in range(8):
-                cells = tiles[table[flip, shape, shift]]
-                if flip:
-                    cells = cells[:, :, :, ::-1]
-                got = cells.transpose(0, 2, 1, 3).reshape(16, 56)
-                want = np.zeros_like(got)
-                want[:, shift:shift+48] = wide[:, ::-1] if flip else wide
-                compare(f"moving platform/{shape}/{flip}/{shift}", got, want)
-
-    shared = int(re.search(r"#define SHARED_COUNT (\d+)", (GEN/"storm_solid.inc").read_text())[1])
-    final = np.concatenate((tiles[:shared], indices(atlas["lift_tiles"])))
-    assert table[:,0].max()<shared and len(final)<=161
-    assert all(not (p&1) for _,_,_,kind,p in geometry(True)[0] if kind=='M')
-    im = np.asarray(master("runner/Drifting shards")[0])
+    shard, lift = master("runner/Drifting shards")
+    assert table.max() < 128  # Opening overwrites only lift slots in bank 1.
+    data = np.asarray(shard)
+    src = (data[:, :, 0] // 85) * (data[:, :, 3] > 127)
+    wide = np.concatenate((src[:, :24], src[:, 8:]), axis=1)
+    for flip in (0, 1):
+        for shift in range(8):
+            cells = tiles[table[flip, shift]]
+            if flip:
+                cells = cells[:, :, :, ::-1]
+            got = cells.transpose(0, 2, 1, 3).reshape(16, 56)
+            want = np.zeros_like(got)
+            want[:, shift:shift+48] = wide[:, ::-1] if flip else wide
+            compare(f"moving platform/{flip}/{shift}", got, want)
+    im = np.asarray(lift)
     half = (im[:,:24,0]//85)*(im[:,:24,3]>127)
     for down, rows in enumerate(maps["lift_cells"].reshape(17,4,12)):
         ids, attrs = rows[:,:6], rows[:,6:]
         assert np.all((attrs & ~np.uint8(32)) == 4 + (ids>=128)*8)
-        got = np.where((attrs & 32)[:,:,None,None], final[ids][:,:,:,::-1], final[ids])
+        got = np.where((attrs & 32)[:,:,None,None], tiles[ids][:,:,:,::-1], tiles[ids])
         got = got.transpose(0,2,1,3).reshape(32,48)
         want = np.zeros((32,48), dtype=np.uint8)
         want[down:down+16] = np.concatenate((half,half[:,::-1]),axis=1)

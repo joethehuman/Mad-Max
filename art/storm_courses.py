@@ -14,67 +14,180 @@ from first_run import pack_tile
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'src'
 
-# Each landing is (surface, gap from preceding platform, width, height measured
-# from top of LCD). Gaps, including moving rock travel, are in world pixels.
+# (kind, gap from previous ledge, width, contact y, oscillator phase).
+# Coordinates are LCD pixels. A rising lift has a centreline of 96.
+# The entrance and the threshold are part of the main route.
+# S stone, M shuttle, V lift, C fracture, T threshold.
 FIRST = [
-# Learn the length of a jump. A lower shelf catches a short fourth attempt.
-('S',16,152,104),('S',24,136,104),('S',24,184,96),('S',40,168,96),('M',32,48,96),('S',32,200,104),
-# One fracture, a pair, then a moving landing between broad terraces.
-('C',24,56,104),('S',24,152,104),('C',32,56,96),('C',32,48,96),('S',40,216,104),('M',32,48,104),('S',32,144,104),
-# A rising staircase with a second chance below. A long look at the two shuttles.
-('S',32,160,96),('S',24,192,88),('C',32,48,88),('S',24,192,96),('M',32,48,96),('M',32,48,96),('S',32,216,104),
-# Repeat the fracture-to-shuttle transition once, with a small climb.
-('S',32,152,96),('C',24,56,96),('M',32,48,96),('S',32,184,104),('S',24,152,104),('C',32,48,104),('M',32,48,96),('S',24,192,104),
-# Reverse the order. Leave the last two leaps free of surprises.
-('S',32,136,96),('S',32,200,104),('M',32,48,104),('C',24,56,96),('S',40,144,104),('S',24,176,104),('T',40,128,104)]
+    # A rising street and the first safety shelf. Learn one carrier and one crack.
+    ('S',  0, 176, 104,   0),  # 0
+    ('S', 32, 144, 104,   0),  # 1
+    ('S', 40, 136,  96,   0),  # 2
+    ('S', 32, 128,  88,   0),  # 3
+    ('S', 40, 136,  96,   0),  # 4
+    ('M', 32,  48,  96,   6),  # 5
+    ('S', 40, 136, 104,   0),  # 6
+    ('C', 32,  48, 104,   0),  # 7
+    ('S', 32, 152,  96,   0),  # 8
+    # The first lift. Cross two linked shuttles, then two short fractures.
+    ('M', 40,  48,  96,  44),  # 9
+    ('S', 40, 144, 104,   0),  # 10
+    ('V', 40,  48,  96,  84),  # 11
+    ('S', 40, 136,  96,   0),  # 12
+    ('S', 40, 128,  88,   0),  # 13
+    ('M', 32,  48,  96,  18),  # 14
+    ('M', 40,  48, 104,  26),  # 15
+    ('S', 40, 152, 112,   0),  # 16
+    ('C', 40,  40, 104,   0),  # 17
+    ('C', 24,  40,  96,   0),  # 18
+    ('S', 24, 144,  88,   0),  # 19
+    # Last catch below the broken stair. Alternate which ledge moves first.
+    ('S', 48, 152,  88,   0),  # 20
+    ('C', 32,  48,  88,   0),  # 21
+    ('S', 24, 136,  96,   0),  # 22
+    ('M', 32,  48, 104,  40),  # 23
+    ('C', 32,  48, 104,   0),  # 24
+    ('S', 24, 168,  96,   0),  # 25
+    ('S', 40, 128,  88,   0),  # 26
+    ('C', 32,  40,  96,   0),  # 27
+    ('M', 32,  48, 104,   8),  # 28
+    ('S', 32, 136, 104,   0),  # 29
+    # A short crossing in three beats, then a lift into a falling slab.
+    ('S', 40, 144,  96,   0),  # 30
+    ('M', 32,  48,  88,  52),  # 31
+    ('C', 40,  40,  96,   0),  # 32
+    ('M', 32,  48, 104,  14),  # 33
+    ('S', 40, 152, 112,   0),  # 34
+    ('S', 32, 136,  96,   0),  # 35
+    ('V', 40,  48,  96,  19),  # 36
+    ('C', 40,  40, 104,   0),  # 37
+    ('S', 24, 144,  96,   0),  # 38
+    ('S', 40, 136,  88,   0),  # 39
+    # Two triples with one roof between them. One last jump to the light.
+    ('S', 48, 144,  96,   0),  # 40
+    ('C', 40,  40, 104,   0),  # 41
+    ('V', 24,  48,  96,  61),  # 42
+    ('M', 32,  48,  88,  32),  # 43
+    ('S', 40, 144,  96,   0),  # 44
+    ('M', 32,  48,  88,  46),  # 45
+    ('C', 40,  40,  96,   0),  # 46
+    ('C', 32,  40, 104,   0),  # 47
+    ('S', 32, 128, 112,   0),  # 48
+    ('T', 40, 128, 104,   0),  # 49
+]
+
 FINAL = [
-# The familiar climb. A short hop onto a lower slab leaves time to push off.
-('S',24,176,104),('S',32,160,104),('S',40,192,88),('M',40,48,88),('S',40,160,96),('S',32,160,88),('C',32,56,104),
-# See a rising rock from a long, safe terrace before the high shuttle.
-('S',40,224,96),('V',40,48,96),('S',32,152,96),('S',40,192,88),('M',40,48,80),('S',40,200,96),('C',40,56,104),('S',32,224,104),
-# A short second step between fractures. A long view from the midpoint,
-# then jump off a breaking slab to a lift and climb out of the trough.
-('C',40,56,96),('C',24,40,104),('S',40,176,96),('S',48,136,104),('S',40,224,96),('C',32,48,104),('V',40,48,96),('S',40,208,88),
-# Catch a shuttle, then climb high and drop onto a small foothold.
-('S',32,152,96),('S',40,216,88),('M',48,48,96),('C',40,56,96),('S',32,200,96),('S',40,56,80),('C',32,40,96),('S',40,200,96),
-# The last checkpoint gives a full approach to the horizontal, vertical,
-# breaking sequence. A short step sets up the final leap to the light.
-('M',40,48,96),('S',40,152,88),('S',48,184,96),('M',40,48,88),('V',40,48,96),('C',32,56,104),('S',48,192,96),('C',24,48,104),('T',48,160,104)]
+    # Reprise. A descending pair, a rising pair and a short run of three.
+    ('S',  0, 184, 104,   0),  # 0
+    ('S', 48, 168,  96,   0),  # 1
+    ('M', 40,  48,  88,  42),  # 2
+    ('C', 40,  48,  96,   0),  # 3
+    ('S', 40, 176, 112,   0),  # 4
+    ('S', 40, 152,  96,   0),  # 5
+    ('V', 48,  48,  96,  22),  # 6
+    ('M', 40,  48,  88,  26),  # 7
+    ('S', 48, 160,  96,   0),  # 8
+    ('C', 48,  40, 104,   0),  # 9
+    ('M', 40,  48, 104,  56),  # 10
+    ('C', 40,  40,  96,   0),  # 11
+    ('S', 32, 160,  96,   0),  # 12
+    # Four across the river. Two quick breaks, then climb to the high roof.
+    ('S', 56, 152,  96,   0),  # 13
+    ('M', 40,  48,  88,   8),  # 14
+    ('V', 48,  48,  96, 100),  # 15
+    ('C', 48,  40, 104,   0),  # 16
+    ('M', 40,  48, 104,   4),  # 17
+    ('S', 48, 152,  96,   0),  # 18
+    ('S', 56, 160,  88,   0),  # 19
+    ('C', 48,  40,  96,   0),  # 20
+    ('C', 40,  40,  96,   0),  # 21
+    ('S', 40, 160, 104,   0),  # 22
+    ('S', 48, 120,  88,   0),  # 23
+    ('S', 56, 168,  80,   0),  # 24
+    # Five from the rooftop, a breath, then climb against the shuttles.
+    ('M', 48,  48,  96,  32),  # 25
+    ('C', 40,  48, 104,   0),  # 26
+    ('V', 32,  48,  96,  38),  # 27
+    ('M', 40,  48,  96,   2),  # 28
+    ('C', 40,  40,  88,   0),  # 29
+    ('S', 48, 192,  96,   0),  # 30
+    ('S', 56, 152, 104,   0),  # 31
+    ('M', 40,  48,  96,  24),  # 32
+    ('M', 48,  48,  88,  36),  # 33
+    ('C', 40,  48,  96,   0),  # 34
+    ('S', 40, 160, 104,   0),  # 35
+    ('S', 56, 168, 104,   0),  # 36
+    # A long drop to the lift and a broken staircase back to the high ground.
+    ('S', 48, 152,  96,   0),  # 37
+    ('V', 48,  48,  96, 105),  # 38
+    ('M', 48,  48, 104,  10),  # 39
+    ('C', 40,  40,  96,   0),  # 40
+    ('C', 40,  40,  88,   0),  # 41
+    ('S', 40, 168,  80,   0),  # 42
+    ('S', 56, 160,  96,   0),  # 43
+    ('M', 48,  48, 104,  48),  # 44
+    ('C', 48,  40, 104,   0),  # 45
+    ('V', 32,  48,  96, 112),  # 46
+    ('S', 48, 168,  96,   0),  # 47
+    ('S', 56, 176,  88,   0),  # 48
+    # Three, then five. Catch the high shuttle and spring off the last fracture.
+    ('M', 48,  48,  96,  36),  # 49
+    ('V', 40,  48,  96,  39),  # 50
+    ('C', 40,  48, 104,   0),  # 51
+    ('S', 40, 160, 112,   0),  # 52
+    ('S', 48, 152,  96,   0),  # 53
+    ('C', 48,  40,  88,   0),  # 54
+    ('M', 40,  48,  88,  12),  # 55
+    ('V', 40,  48,  96,  92),  # 56
+    ('C', 48,  40, 104,   0),  # 57
+    ('M', 32,  48,  96,  38),  # 58
+    ('S', 48, 152,  88,   0),  # 59
+    ('C', 48,  40,  96,   0),  # 60
+    ('T', 48, 160, 104,   0),  # 61
+]
+
+# Four Easy restart sites and one Medium site. The tape records only
+# the ordinal, so existing saves follow the same fifth or halfway point.
+CHECKPOINTS = ((8,19,29,39,25), (12,24,36,48,30))
+
 
 def geometry(final):
-    defs = FINAL if final else FIRST
-    main = [(0,192,104,'S',0)]
-    for i,(kind,gap,width,y) in enumerate(defs,1):
-        x = main[-1][0]+main[-1][1]+gap
-        phase=[0,38,72,113,20,87,51][i%7]
-        if not final and i==19:phase=27  # The second follows the first one jump later.
-        if final and kind=='M':phase &= ~1  # Final shares its second tile set with lifts.
-        if kind=='V':phase={9:12,22:55,36:86}[i]
-        main.append((x,width,y,kind,phase))
-    extra=[]
+    main, extra = [], []
+    end = 0
+    for kind, gap, width, y, phase in (FINAL if final else FIRST):
+        x = end + gap
+        main.append((x, width, y, kind, phase))
+        end = x + width
     if not final:
-        for i in (4,16):
-            launch=main[i-1][0]+main[i-1][1]
-            extra += [(launch-8,104 if i==16 else 72,120,'S',0)]
-    # Overspill from the surface atlas shares the opening's hardware
-    # slots. Even after prefetch and the entire storm lead there must be
-    # no moving platform close enough to see the swap.
-    for x,w,y,kind,_ in main+extra:
+        for i, width in ((3,72), (20,104)):
+            launch = main[i][0] + main[i][1]
+            extra.append((launch-8, width, 120, 'S', 0))
+
+    # The low six bits are the main index. Bit 6 selects a lower shelf.
+    assert len(main) <= 64 and len(FIRST) <= len(FINAL)
+    for x,w,y,kind,phase in main + extra:
+        assert not ((x | w | y) & 7) and 80 <= y <= 120
         if kind in ('M','V'):
-            assert w==48 and y>=80 and main[-1][0]-x-w>=448
-        if kind=='V':
-            assert final and y==96
-            # Six contiguous map cells per row, including on a camera reversal.
-            assert x%8==0 and x%256+w<=256
-    for i in ((8,15,23,33,19) if final else (6,14,21,29,17)):
-        assert main[i][3]=='S' and main[i][1]>=128
-    return main,extra
+            assert w == 48
+        if kind == 'V':
+            # One contiguous six-cell strip, even on a camera reversal.
+            assert y == 96 and x % 256 + w <= 256
+            # Only lift patterns share VRAM with the bottom of the door.
+            # Leave room for prefetch and a reversal under pursuit.
+            assert main[-1][0] - x - w >= 448
+    for i in CHECKPOINTS[final]:
+        assert main[i][3] == 'S' and main[i][1] >= 128
+    return main, extra
+
 
 def course_headers():
     lines=['/* Authored by art/storm_courses.py. */']
     for final in (False,True):
         main,extra=geometry(final)
         name='last' if final else 'first'
+        anchors = CHECKPOINTS[final]
+        for label, values in [('SECTORS', (0, *anchors[:4])), ('CHECKPOINTS', anchors)]:
+            lines.append(f'#define {name.upper()}_{label} {{' + ','.join(map(str, values)) + '}')
         for key,group in [('steps',main),('shelves',extra)]:
             if not group:continue
             lines.append(f'static const Rock {name}_{key}[] = {{')
@@ -100,55 +213,60 @@ JOINS = ('01','10','11','12','21','22','23','32','33','00',
 # Keys are the existing platform IDs. The two low shelves are 64 and 65.
 OUTCROPS = (
     {
-         0: 'AKDFLFPB TJ MGIHFES RCQB AON',
-         1: 'RCKB J ADGIHFPB ROFLPS',
-         2: 'MGIHPB AQCKS RDES AB',
-         3: 'ACDES ADGHPB TJ RCKOFLPB RS',
-         4: 'RCDFFES MGIIHPB RCQB J AB',
-         6: 'AQKCS RQDFLFPB T ADGIHFES ACB',
-         8: 'ADFES J MGIHES RCKOFPB',
-        11: 'RCDGIHFPB RCQB MLFN AQKCS J ADPB',
-        13: 'ROFGIHFPS ACDES T ACB',
-        14: 'MFGIHLFN RCKB J ACDFLPS',
-        15: 'AOFPB RCQB J RCDGIHFPB ACDES',
-        17: 'AKDFLFLPB AQKCS T ADGHPB RQS',
-        20: 'RCQB MFGIHLFN RCDFFES J RQKCDES',
-        21: 'MGIIHPB ACDES J ROFLPB',
-        24: 'ROFPB T ADGIHFES RCKB J AON T',
-        25: 'RCDGIHFPB RQKCDES RQS',
-        28: 'ADGHPB RQDFLFPB T MGIHES RQS',
-        29: 'RCKB J MGIHFES ACDES',
-        30: 'ACDES AOFLFES AKDFES ROFPB RS',
-        33: 'RQKCDES J ADGHPB RCQB',
-        34: 'MGIHN RCKB T ADGIHFES RQKB',
-        35: 'RCKB AOFLFES ACDES',
+         0: 'RQKCDES ADGIHFPB MGIHN T J',
+         1: 'RDES MGIHPB ROFLPB MN',
+         2: 'ADGHPB J AQCKS RQKB T',
+         3: 'MGIHPB RQKB ROFLPS',
+         4: 'AOFPB AKDFLFPB T TJ J',
+         6: 'ROFPB MGIHFES RQS AB',
+         8: 'ADGHPB MGIHPB T RDES TJ',
+        10: 'MGIHFES RCKOFPB RCQB',
+        12: 'MGIHFES J RCDGIHFPB',
+        13: 'MLFN MGIIHPB J RCQB',
+        16: 'MGIHN RCKB RCDES RQKB T',
+        19: 'AQKCS MGIHPB ACDES RS',
+        20: 'RCQB MGIHN RQKCDES RS T',
+        22: 'MFGIHLFN RCKB J RCQB',
+        25: 'MGIIHPB AKDFLFPB AOFPB J',
+        26: 'MGIIHPB ADGHPB T J T',
+        29: 'MGIHN MFGIHLFN RCQB',
+        30: 'RCDGIHFPB RQS ROFPB J',
+        34: 'MGIHN ADPB AOFPB RCQB J',
+        35: 'ADGIHFPB AKDFLFLPB',
+        38: 'AOFPB TJ ADGIHFES RS J',
+        39: 'RQKCDES MFGIHLFN T J',
+        40: 'AB ADGIHFES MGIHES RS',
+        44: 'MGIHFES MFGIHLFN J T J',
+        48: 'MGIHFES ACDES ADPB',
+        49: 'AQKCS ADGIHFPB RS T',
         64: 'ADPB RCKB J',
         65: 'RCKB J MES AQKCS',
     }, {
-         0: 'RCDGIHFPB AKDFES T RCDFFES J',
-         1: 'MGIIHPB AKDFLFLPB MLFN RS',
-         2: 'ADGIHFES ACDES T ROFLPB',
-         3: 'AOFLFES ADGHPB RCQB MGIHFES',
-         5: 'AQKCS RCDGIHFPB AKDFES',
-         6: 'ADGHPB AQKCS AOFLFES AB',
-         8: 'AQKCS MGIHN RCDFFES J RQDFLFPB AB',
-        10: 'RQDFLFPB T MFGIHLFN AB',
-        11: 'RCDGIHFPB T AKDFLFLPB RCDES',
-        13: 'RCDFFES T MGIIHPB J ACDES MLFN',
-        15: 'ADGHPB AKDFES ROFLPB RCDFFES RQS',
-        18: 'MGIHES RQDFLFPB T ACDES MN',
-        19: 'MGIIHPB RQDFLFPB RS',
-        20: 'ROFLPB MGIHN RCDFFES J AOFLFES AB',
-        23: 'ACDES MGIHFES J RCDFFES ADGHPB',
-        24: 'MGIHN T ROFLPB T ADGHPB',
-        25: 'ROFLPB ADGIHFES RQKCDES MLFN AB',
-        28: 'ROFGIHFPS J ACDES AKDFES RDES',
-        29: 'RCDFFES',
-        31: 'ACDES MFGIHLFN RCDFFES MGIHN',
-        33: 'ADGIHFES RCDFFES ADPB',
-        34: 'ROFLPB AKDFES J ACDES AQKCS',
-        38: 'MFGIHLFN ADGHPB ROFLPB ADPB',
-        40: 'RCKB MGIIHPB AOFLFES RS',
+         0: 'AOFLFES ADGIHFPB MN AB RCQB',
+         1: 'MGIHN MGIHFES AKDFES ACB',
+         4: 'ADGHPB MGIHFES MGIHES MN J',
+         5: 'MGIHFES AOFPB ROFPB TJ',
+         8: 'AQCKS MGIHFES RQDFLFPB',
+        12: 'MGIHES RS ACB MLFN ADFES',
+        13: 'MGIHN AOFPB RQS RCQB TJ',
+        18: 'ROFGIHFPS RCDFFES RS J',
+        19: 'AOFLFES AQCKS MGIIHPB J',
+        22: 'ADGIHFES RDES AON AOFPB',
+        23: 'ADGHPB AQKCS ADPB',
+        24: 'AQKCS ACDES MGIHPB AOFPB',
+        30: 'ADGHPB RCKB ROFPB AKDFLFLPB',
+        31: 'AON RDES MGIHPB AKDFES',
+        35: 'RCKOFPB MGIIHPB RQKB RS',
+        36: 'MGIHFES RQDFLFPB AQCKS J',
+        37: 'MGIIHPB AOFLFES MES TJ',
+        42: 'AQCKS MGIHPB ROFLPS J MN T',
+        43: 'RCDGIHFPB RQKCDES MN T J',
+        47: 'ADGIHFES AOFLFES ROFLPB',
+        48: 'ADPB ROFGIHFPS RCKB MN RS T',
+        52: 'RQKCDES RCDGIHFPB MN RS',
+        53: 'ADGIHFES RCDES RCKB J T',
+        59: 'MGIHES J ADGIHFES MLFN',
+        61: 'MGIHES MGIHN T AOFLFES J',
     }
 )
 
@@ -189,30 +307,26 @@ def surfaces():
         starts.append(offsets)
     motion=[];reverse=[]
     shards=master('Drifting shards')
-    for variant,original in enumerate(shards):
-        # Assemble the landing from the original four native columns,
-        # reusing the two central columns. Shift after assembly so both
-        # teeth move together at every sub-tile offset, including mirrors.
-        shard=indexed(original)
-        assert shard.size == (32, 16) and np.asarray(shard)[0].all()
-        for shift in range(8):
-            im=Image.new('L',(56,16))
-            for j,col in enumerate((0,1,2,1,2,3)):
-                im.paste(shard.crop((col*8,0,col*8+8,16)),(j*8+shift,0))
-            motion.extend(add(im,x,y) for y in (0,8) for x in range(0,56,8))
-        for shift in range(8):
-            first=len(motion)-112+((8-shift)&7)*14
-            for row in (0,7):
-                line=motion[first+row:first+row+7]
-                reverse.extend(line[::-1] if shift else line[5::-1]+[0])
-        if not variant:shared=len(cells)
+    # Assemble the landing from the original four native columns,
+    # reusing the two central columns. Shift after assembly so both
+    # teeth move together at every sub-tile offset, including mirrors.
+    shard=indexed(shards[0])
+    assert shard.size == (32, 16) and np.asarray(shard)[0].all()
+    for shift in range(8):
+        im=Image.new('L',(56,16))
+        for j,col in enumerate((0,1,2,1,2,3)):
+            im.paste(shard.crop((col*8,0,col*8+8,16)),(j*8+shift,0))
+        motion.extend(add(im,x,y) for y in (0,8) for x in range(0,56,8))
+    for shift in range(8):
+        first=len(motion)-112+((8-shift)&7)*14
+        for row in (0,7):
+            line=motion[first+row:first+row+7]
+            reverse.extend(line[::-1] if shift else line[5::-1]+[0])
     motion+=reverse
-    assert 128<len(cells)<=161,len(cells)
-    # Keep both horizontal variants in First Run. In Final Run, the second
-    # is replaced by the 17 heights of a double-pointed rock. Reuse the
-    # first three columns of the master and let the LCD mirror the far half.
-    vertical={bits:id for bits,id in cells.items() if id<shared}
-    half=indexed(shards[0]).crop((0,0,24,16))
+    # Bank 0 always holds every horizontal position. Only lift cells use
+    # the slots in bank 1 that the opening can reclaim at the finish.
+    assert len(cells) <= 128
+    half=indexed(shards[1]).crop((0,0,24,16))
     lifts=[]
     for down in range(17):
         canvas=Image.new('L',(24,32))
@@ -221,12 +335,12 @@ def surfaces():
             line=[]
             for x in range(0,24,8):
                 bits=pack_tile(canvas.crop((x,y,x+8,y+8)))
-                line.append(vertical.setdefault(bits,len(vertical)))
+                line.append(cells.setdefault(bits,len(cells)))
             line+=line[::-1]
             lifts.extend(line)
             lifts.extend(4 | (8 if tile>=128 else 0) | (32 if j>=3 else 0)
                          for j,tile in enumerate(line))
-    assert shared<128<len(vertical)<=161
+    assert 128<len(cells)<=161, len(cells)
     tide=[round(-8*math.cos(i*math.pi/64)) for i in range(128)]
     assert max(abs(n-tide[i-1]) for i,n in enumerate(tide))==1
     # Store the first obstructing shelf row for every fragment so a
@@ -247,7 +361,7 @@ def surfaces():
         +'static '+array('lift_cells',lifts)+'static '+array('lift_motion',tide,'int8_t')
         +'static '+array('fall_limits',limits)+'static '+array('face_cells',faces)+'static '+array('rock_profiles',columns)
         +'static '+array('first_faces',starts[0],'uint16_t')+'static '+array('last_faces',starts[1],'uint16_t'))
-    return b''.join(cells),shared,b''.join(list(vertical)[shared:])
+    return b''.join(cells)
 
 def cloud_cells(frames):
     """Assign one stable VRAM pattern to every occupied cell of the storm."""
@@ -415,7 +529,7 @@ def landscape(final, rows, patterns):
 def main():
     course_headers()
     GEN.mkdir(exist_ok=True,parents=True)
-    tiles,shared,lifts=surfaces();colors=[]
+    tiles=surfaces();colors=[]
     animation=master('Rolling thunderheads')
     mixed,slots=cloud_cells(animation)
     storm_brush(animation, mixed, slots)
@@ -425,7 +539,6 @@ def main():
         landscape(final, rows, patterns)
     write_atlas(patterns)
     (GEN/'storm_solid.inc').write_text(f'#define SURFACE_COUNT {len(tiles)//16}\n'
-        f'#define SHARED_COUNT {shared}\n#define FINAL_COUNT {shared+len(lifts)//16}\n'
-        +'static '+array('surface_tiles',tiles)+'static '+array('lift_tiles',lifts))
+        +'static '+array('surface_tiles',tiles))
     (GEN/'storm_inks.inc').write_text('static '+array('storm_inks',[r//8+(g//8)*32+(b//8)*1024 for r,g,b in colors],'uint16_t'))
 if __name__=='__main__':main()

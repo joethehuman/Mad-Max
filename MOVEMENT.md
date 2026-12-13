@@ -10,11 +10,11 @@ Both controllers store horizontal velocity in 1/32 pixels per step. The board us
 
 - The board starts at a cruising cap of 52 and can reach 58. A clean landing with Right gives up to six more units for 24 steps. The extra speed eases out. A short release keeps earned speed. Gravel cuts the push and costs one clean landing. An active ollie at the gate finishes before the first prompt.
 - The runs cap velocity at 36 and 41. Their jump, acceleration and edge rules are shared. The top of a platform must be crossed from above. Check the feet against the current moving surface, including when Max stops or reverses. A moving slab carries the rider before personal movement, and carriage does not change the storm lead.
-- The storm stores lead in sixteenths of a pixel. It starts at 108 pixels and warns at 88. The last check uses the displayed cloud outline at Max's height. A crumbling platform has its own deadline. It cracks on contact, splits at 15, opens at 30 and drops support at 47. Pause freezes both clocks.
+- The storm stores lead in sixteenths of a pixel. It starts at 108 pixels and warns at 88. The last check uses the displayed cloud outline at Max's height. A crumbling platform has its own deadline. It splits and sounds on contact. First Run opens the fracture after 10 updates and drops support after 21. Final Run opens it after 8 and drops it after 17. A departure is still possible for four updates starting with the drop. Pause freezes both clocks.
 
 The numbered anchors are part of the save format. Preserve their meaning when editing `tools/prepare.py` and `art/storm_courses.py`. Keep the hazard layer in the editable road master aligned with the authored marks. Validate every other layer against the original if re-authoring it.
 
-Only First Run has lower recovery shelves. In Final Run the three vertical platforms move through 17 heights in 128 steps. Compare the old and new foot positions to the old and new surface heights, including at a reversal. Launch from the carried position. For a short landing in a valley, release A on the way up to leave room for the next jump.
+Only First Run has lower recovery shelves. Both courses use vertical platforms moving through 17 heights in 128 steps. Compare the old and new foot positions to the old and new surface heights, including at a reversal. Launch from the carried position. For a short landing in a valley, release A on the way up to leave room for the next jump.
 
 ## Transfer limits
 
@@ -25,7 +25,7 @@ Only First Run has lower recovery shelves. In Final Run the three vertical platf
 | Storm | 23 columns of skyline patterns cover a partially scrolled viewport plus space on both sides. Keep the spare columns accurate during a reversal. A departing moving slab must remove its old edge even if its new strip is outside the cache. |
 | Map and cloud | Align the two 32×18 map planes in `scene_work` to 32 bytes. The planes and 21 mixed patterns take 1,488 of the 1,538 bytes before alignment. The cinema and road reuse this buffer at other times. |
 | Storm VBlank | Up to four transfers, 93 blocks total. The map and leading edge take priority. Only send the next 46-block cloud cel when the rest of the list leaves space. Publish the camera with the finished list. |
-| Pattern slots | The moving surface atlas can use bank 1 IDs 128–160 until the opening takes them over. First Run uses both sideways shapes. Final Run uses the first shape and a mirrored half of the same artwork for its lifts. The generator checks the spacing to the opening. |
+| Pattern slots | Bank 0 contains both orientations of the shuttle at all eight offsets. Lift patterns can extend into bank 1 IDs 128–160 until the opening takes them over. The generator checks the last lift’s clearance and keeps its six map cells together. |
 
 Hidden pattern uploads use single 16-byte CGB general DMA transfers at double speed. Poll STAT with interrupts masked around each trigger. Keep source and destination aligned, and restore both VRAM and ROM bank selections. The build checks the linked addresses. See [Pan Docs on VRAM access](https://raw.githubusercontent.com/gbdev/pandocs/master/src/Accessing_VRAM_and_OAM.md) and [CGB DMA](https://raw.githubusercontent.com/gbdev/pandocs/master/src/VDMA.md).
 
