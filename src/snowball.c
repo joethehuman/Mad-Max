@@ -99,22 +99,6 @@ static void film_audio(uint16_t tick) {
     }
 }
 
-/* Preserve the original APU choreography, placing its light failure, cast and
-   impact on their new illustrated cues. The chapter card owns the final chime. */
-void snowball_picture_audio(uint16_t tick) BANKED {
-    static const struct {uint16_t at; uint8_t original;} cues[] = {
-        {0, 0}, {28, 19}, {64, 34},
-        {112, LIGHTS_OUT}, {121, 53}, {135, LIGHTS_OUT + 25},
-        {143, 71}, {150, 92}, {151, LIGHTS_OUT + 51},
-        {160, LIGHTS_OUT + 60}, {184, 111}, {264, 128},
-        {374, CAST}, {422, IMPACT}, {450, 174}
-    };
-    static uint8_t next;
-    if (!tick) next = 0;
-    if (next < sizeof(cues)/sizeof(cues[0]) && tick == cues[next].at)
-        film_audio(cues[next++].original);
-}
-
 static uint8_t light_at(uint16_t tick) {
     static const uint8_t flicker[]={1,0,1,2,1,2,3,2};
     static const uint8_t until[]={3,6,25,28,31,51,54,57};

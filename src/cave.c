@@ -72,26 +72,6 @@ static void capture_audio(uint8_t time) {
     }
 }
 
-void cave_picture_audio(uint16_t tick) BANKED {
-    /* The same recapture, hand-slip and shelter cues, timed to the illustrated
-       approach, ankle catch, closing light, cold stone and awakening. */
-    switch (tick) {
-    case 0: capture_audio(0); break;
-    case 8: capture_audio(24); break;      /* Shoes hit the ledge. */
-    case 115: capture_audio(48); break;
-    case 152: capture_audio(72); break;
-    case 228: capture_audio(98); break;     /* He appears in the opening. */
-    case 301: capture_audio(128); break;
-    case 361: capture_audio(184); break;    /* The root closes on her ankles. */
-    case 437: capture_audio(214); break;
-    case 529: silence(); break;
-    case 611: grit(0x55, 0x63); break;      /* The fingers lose their grip. */
-    case 627: silence(); sweep_tone(1340, 0x42, 0); cave_wind(); break;
-    case 663: case 745: case 832: sweep_tone(1832, 0x42, 0x1a); break;
-    case 669: cave_wind(); break;
-    }
-}
-
 static void stage_map(const CaveArt *art, uint8_t frame, uint8_t *high, uint8_t step) {
     /* Prepare three rows per frame on the hidden map. Reveal it as one sheet. */
     if (step < 6) cave_load_rows(art, frame, !*high, 3 * step, 3);

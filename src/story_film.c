@@ -58,25 +58,20 @@ uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED 
     uint8_t acknowledged=0;
     story_holding=0;
     story_skip_mask = skip_keys | (pending ? J_A : 0);
-    story_sound_enabled = scene != STORY_SCHOOL && scene != STORY_RELEASE;
+    story_sound_enabled = 1;
     story_recording = 1;
     story_audio_overflow = 0;
     story_fade = 0;
     story_rewind_audio();
-    for (uint16_t tick = 0; story_sound_enabled && tick < length; ++tick) {
-        switch (scene) {
-        case STORY_CEMETERY:
-            if (tick == 374) { grit(0x64, 0x93); chime(1); }
-            if (tick == 394) chime(2);
-            break;
-        case STORY_SNOW_BALL: snowball_picture_audio(tick); break;
-        case STORY_CAPTURE: cave_picture_audio(tick); break;
-        case STORY_TAPE: tape_picture_audio(tick); break;
-        case STORY_REUNION:
+    if (scene != STORY_TAPE && scene != STORY_REUNION) {
+        picture_score(scene, length);
+    } else for (uint16_t tick = 0; tick < length; ++tick) {
+        if (scene == STORY_TAPE) tape_picture_audio(tick);
+        else {
             if (tick >= length - 132 && !(fade_wait--)) {
                 ++story_fade; fade_wait = 5;
             }
-            reunion_picture_audio(); break;
+            reunion_picture_audio();
         }
         story_emit(0);
     }
