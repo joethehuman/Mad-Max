@@ -75,7 +75,24 @@ def eleven_from_max():
                     el.putpixel((eye_x-7+xx,eye_y-8+row),tuple(bytes.fromhex(c))+(255,))
         # Each cropped frame keeps Max's register and all of the body geometry.
         # Apex is raised by the master; the pose retains its own tucked legs.
-        yield el.crop((7,4,31,36))
+        cel=el.crop((7,4,31,36))
+        # Keep every silhouette pixel. Pull the cuff back, shade the rear
+        # heel with the denim shadow and pick out the leading toe in cream.
+        # This frees the extra line slots when a shot crosses the low vine.
+        def dab(x,y,hex_color):
+            cel.putpixel((x,y),(*bytes.fromhex(hex_color),255))
+        if pose in (4,5):
+            dab(4,30,deep)
+            dab(4,31,deep)
+            dab(13,24,sole)
+        if pose==6:
+            dab(10,26,cream)
+            dab(11,25,cream)
+            dab(11,26,cream)
+            dab(12,26,fold)
+        if pose==7:
+            dab(17,30,cream)
+        yield cel
 
 def sheet():
     # The atlas contains only Eleven, her opponents, and the fire-door bar.

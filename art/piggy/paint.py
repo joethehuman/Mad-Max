@@ -37,10 +37,10 @@ PALETTES = {
               '#101221 #36274e #715086 #b27ca9', '#101221 #36284d #ab5f95 #ffd09c',
               '#101221 #362343 #762e53 #c15d72', '#101221 #3e3547 #6d5774 #c18e9f',
               '#101221 #263e42 #4f8781 #a7d5bd'],
-    'ballroom': ['#101221 #252740 #3a3d59 #596583', '#101221 #352545 #725178 #c287ad',
-                 '#101221 #252940 #4e526d #9aaacf', '#101221 #252740 #725543 #e0bc91',
-                 '#101221 #3d223c #8e4169 #df728b', '#101221 #3c2a4b #78536d #806958',
-                 '#101221 #3e3154 #806c9a #d6acd4'],
+    'ballroom': ['#17182e #252940 #69314a #984030', '#101221 #352545 #725178 #c287ad',
+                 '#17182e #252940 #4e526d #9aaacf', '#252940 #282038 #384860 #f0e8d8',
+                 '#17182e #252940 #672d4b #a94969', '#17182e #252940 #a57685 #ffcd9b',
+                 '#17182e #252940 #8c7eaa #efd9ef'],
     'storm': ['#101221 #361c34 #652842 #994451', '#101221 #461a35 #8a364a #c9515b',
               '#101221 #392539 #634051 #8a6472', '#101221 #51243b #ac4252 #ffb589',
               '#101221 #43233b #87374f #db6568', '#101221 #331f2f #6c3546 #a8606c',
@@ -414,101 +414,6 @@ def root(s,x):
     s.line([(x-3,119),(x+4,117),(x+5,112)],2)
     s.line([(x+7,119),(x+11,114),(x+13,118),(x+17,118),(x+19,112)],3)
 
-def ballroom(s):
-    s.zone(0,0,160,144,0)
-    s.rect((0,0,159,143),1)
-    s.rect((0,0,159,15),0)
-    # Quiet converging roof beams instead of the repeated bright chevrons.
-    for verts in (((0,4),(33,17)), ((32,1),(57,17)), ((67,0),(75,17)),
-                  ((107,0),(99,17)), ((151,2),(121,17)), ((159,7),(139,17))):
-        s.line(verts,2)
-    s.line([(0,17),(159,17)],0)
-    s.line([(0,19),(159,19)],2)
-    s.line([(0,24),(159,24)],0)
-    s.line([(0,80),(159,80)],0)
-    # A low wall seam, pushed out from behind the characters' faces.
-    for x in (14,45,98,148):
-        s.line([(x,81),(x,89)],0)
-    s.zone(0,64,128,48,2)
-    for x in range(0,128,16):
-        s.rect((x,91,x+15,103),1)
-        s.line([(x,91),(x+15,91)],2)
-        s.line([(x+2,103),(x+1,110)],2)
-
-    s.zone(0,104,160,40,5)
-    s.rect((0,109,159,143),1)
-    s.line([(0,109),(159,109)],2)
-    for x in range(-16,176,16):
-        if x%32==0:
-            s.poly([(x,110),(x+10,110),(x+17,118),(x+3,118)],2)
-            s.poly([(x+16,119),(x+31,119),(x+38,127),(x+18,127)],2)
-        s.line([(x,110),(x+3,118),(x+6,128)],0)
-    s.line([(0,118),(159,118)],0)
-    # The same gym's half-court circle, seen flatter at the side-on camera.
-    # It is paint, not a platform: no mark at the collision/foot line.
-    s.line([(44,112),(46,110),(52,108),(61,107),(86,107),(96,108),
-            (103,110),(107,112),(103,114),(97,115),(85,116),(61,116),
-            (52,115),(46,114),(44,112)],3)
-
-    s.layer('Dance decorations')
-    s.zone(0,24,160,16,3)
-    s.line([(2,25),(20,28),(41,29),(57,30),(75,31),(101,30),(131,27),(159,24)],2)
-    # A handful of string lights, not a second bright horizontal border.
-    for x,y in ((17,28),(39,29),(54,31),(103,30),(122,29),(141,26)):
-        s.draw.point((x,y+1),3)
-    s.sign('SNOW BALL',80,33,3)
-    s.zone(64,8,32,16,2)
-    s.line([(79,6),(79,8)],2)
-    # A tiny round, faceted ball of mirror glass, not a new spotlight.
-    for y,row in enumerate((
-        '....000000....',
-        '..0033322200..',
-        '.032232222210.',
-        '03233323212110',
-        '03222222222110',
-        '02323232221110',
-        '02222222221110',
-        '02232212212110',
-        '02221212211110',
-        '01221212111110',
-        '.011111111110.',
-        '..0011111100..',
-        '....000000....',
-    ),9):
-        for x,v in enumerate(row,73):
-            if v!='.':s.draw.point((x,y),int(v))
-
-    # The Snow Ball film's three cool paper stars. The gap on the right keeps
-    # the hanging Max pose and Vecna's tells clear, with no competing pink bulbs.
-    for x,y,r in ((28,47,7),(57,53,5),(105,47,6)):
-        s.zone(x-r,40,r*2+1,24,2)
-        s.line([(x,38),(x,y-r)],2)
-        s.line([(x-r,y),(x+r,y)],3)
-        s.line([(x,y-r),(x,y+r)],3)
-        s.line([(x-r+2,y-1),(x-r+4,y),(x-r+2,y+1)],2)
-        s.line([(x+r-2,y-1),(x+r-4,y),(x+r-2,y+1)],2)
-        s.line([(x-1,y-r+2),(x,y-r+4),(x+1,y-r+2)],2)
-        s.line([(x-1,y+r-2),(x,y+r-4),(x+1,y+r-2)],2)
-        for j in (-1,1):
-            for k in (-1,1):
-                s.line([(x+j*2,y+k*2),(x+j*(r-2),y+k*(r-2))],2)
-                s.draw.point((x+j*(r-2),y+k*(r-2)),3)
-        s.draw.point((x,y),2)
-
-    # Dim backboard reappears on axis from the establishing shot. The lines
-    # share a wall ink, not the brighter action/foreground palette.
-    s.rect((73,60,88,67),2)
-    s.rect((74,61,87,66),1)
-    s.line([(78,65),(78,63),(83,63),(83,65)],2)
-    s.line([(76,67),(85,67)],2)
-    s.line([(77,68),(79,72),(82,72),(84,68)],2)
-
-    s.zone(0,80,32,32,1)
-    s.rect((5,87,22,107),0)
-    s.rect((7,88,20,104),2)
-    s.draw.ellipse((9,91,18,100),fill=1,outline=3)
-    s.draw.point((12,94),3)
-
 def storm(s):
     w=s.width
     s.zone(0,0,w,144,1)
@@ -538,10 +443,9 @@ def storm(s):
 
 def room_art():
     for kind,name,w,doors,roots in ROOMS:
-        if kind in ('hall','class','west'):continue # authored by school_course.rooms()
+        if kind in ('hall','class','west','ballroom'):continue # school_course.rooms() and dance.py
         s=Scene(kind,w)
-        if kind=='ballroom': ballroom(s)
-        elif kind=='storm': storm(s)
+        if kind=='storm': storm(s)
         else: corridor(s,kind)
         s.layer('Doorways and hazards')
         for x, label, pal in doors: door(s,x,label,pal)
@@ -555,29 +459,7 @@ def room_art():
             s.line([(x-3,111),(x-1,116),(x-1,121)],3)
             s.line([(x+gap,119),(x+gap,116),(x+gap+3,113)],3)
             s.line([(x+3,123),(x+7,122),(x+9,126)],2)
-        if kind!='ballroom':
-            s.write(name)
-            continue
-        s.rect((137,83,153,119),0)
-        s.line([(138,84),(152,84),(152,116)],3)
-        s.rect((140,87,151,119),1)
-        s.line([(145,94),(144,115),(140,118)],2)
-        # Frame 1 has an exit bound in vines. Frame 2 adds the encroaching
-        # left wall. Frame 3 clears the door and pulls the roots off the floor.
-        variants=[(label,[im,im,im]) for label,im,_ in s.layers]
-        s.layer('Vecna’s vines')
-        s.zone(136,80,24,40,4)
-        s.zone(0,96,24,24,4)
-        for x in (136,143,150):
-            s.poly([(x,118),(x+7,101),(x+2,93),(x+7,82),(x+11,95),(x+7,105),(x+5,119)],0)
-            s.line([(x+1,117),(x+6,106),(x+7,99),(x+5,94),(x+7,86)],2)
-            s.draw.point((x+6,104),3)
-        bars=s.image.copy()
-        for x in (0,7,14,21):
-            s.poly([(x-5,119),(x,109),(x-2,98),(x+3,102),(x+4,110),(x+9,119)],0)
-            s.line([(x,118),(x+2,111),(x+1,104)],2)
-        variants.append(('Vecna’s vines',[bars,s.image,Image.new('L',(160,144),255)]))
-        s.write(name,variants)
+        s.write(name)
 
 SPRITE_INKS=[
     ('#211722','#e88c94','#ffe6bc'),('#27192b','#aa5b68','#ffd09b'),

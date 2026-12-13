@@ -196,6 +196,25 @@ def journey():
             compare(f"journey/{r}/{i}", got, cgb(im)[:128])
 
 
+def pinned(image, actor, atlas, expected):
+    """Assemble the stationary portrait from the wall and four OBJ accents."""
+    positions = atlas["pig_cameo_0"][1:].reshape(-1, 4)
+    assert len(positions) <= 4, "Max leaves too few slots for a live fight"
+    tiles = indices(atlas["pig_cameo_tiles"])
+    inks = dict(zip((1, 2, 4), atlas["pig_cameo_inks"].reshape(3, 4)))
+    for dx, dy, tile, attr in positions:
+        x = int(dx) + BOUND_WORLD[0] - 32
+        y = int(dy) + BOUND_WORLD[1] - 40
+        bits = tiles[tile]
+        if attr & 32:
+            bits = bits[:, ::-1]
+        if attr & 64:
+            bits = bits[::-1]
+        image[y:y+8, x:x+8][bits != 0] = inks[attr & 7][bits[bits != 0]]
+    for (x, y), value in actor.items():
+        expected[y + BOUND_WORLD[1] - 36, x + BOUND_WORLD[0] - 16] = words(tuple(bytes.fromhex(value)))
+
+
 def school():
     actor = load(ROOT)[0]
     for n, name in [(0, "Main Hall"), (1, "Classrooms"), (2, "West Wing"), (6, "Snow Ball")]:
@@ -203,7 +222,8 @@ def school():
         pal = d[f"pig_colors_{n}"]
         if n == 6:
             wall = pal.copy()
-            wall[16:28] = unit("pig_data.c")["pig_wall_colors"]
+            atlas = unit("pig_data.c")
+            wall[16:28] = atlas["pig_wall_colors"]
         base = d[f"pig_columns_{n}"].reshape(-1, 18, 2).transpose(1, 0, 2)
         for i, im in enumerate(master("piggy/" + name)):
             cells = base.copy()
@@ -215,13 +235,11 @@ def school():
             attrs = pairs[:, 1]
             ids = pairs[:, 0].astype(int) + (attrs & 8).astype(int) * 16
             got = raster(d[f"pig_patterns_{n}"], ids, attrs, pal, im.width // 8)
-            mask = np.ones(got.shape, bool)
+            expected = cgb(im)
             if n == 6 and i < 2:
                 got[48:120] = raster(d["pig_patterns_6"], ids, attrs, wall, im.width // 8)[48:120]
-                for x, y in actor:
-                    mask[y + BOUND_WORLD[1] - 36, x + BOUND_WORLD[0] - 16] = False
-            expected = cgb(im)
-            compare(f"school/{name}/{i}", got, expected, mask)
+                pinned(got, actor, atlas, expected)
+            compare(f"school/{name}/{i}", got, expected)
         if n == 6:
             active = pal.copy()
             active[4:8] = words([(32, 40, 64), (72, 80, 104), (176, 64, 96), (248, 144, 136)])
@@ -353,7 +371,7 @@ def storms():
                     compare(f"opening/{name}", got, src, np.asarray(model)[:, :, 3] == 0)
 
 
-def objects():
+def school_objects():
     from piggyart import SPRITE_INKS, OBJ_BASE
 
     atlas = unit("pig_data.c")
@@ -383,7 +401,22 @@ def objects():
     )
     for i, ink in enumerate(inks):
         parts = atlas[f"pig_pose_{i}"]
-        if i < 8 or not parts[0]:
+        if i < 8:
+            # Eleven has independent skin, fabric and denim objects.
+            # Reconstruct them with the actual OBJ inks in the cartridge.
+            actual = np.full((32, 24), 0xffff, dtype=np.uint16)
+            obj = atlas["pig_obj_colors"].reshape(8, 4)
+            for offset, y, slot in parts[1:].reshape(-1, 3):
+                x = offset & 31
+                ink = (0, 7, 5)[offset >> 5]
+                tile = resident(True)[int(slot) - OBJ_BASE]
+                dest = actual[y:y+8, x:x+8]
+                assert np.all(dest[tile != 0] == 0xffff)
+                dest[tile != 0] = obj[ink][tile[tile != 0]]
+            cel = f.crop((i*24, 0, i*24 + 24, 32))
+            compare(f"Eleven/{i}", actual, np.where(np.asarray(cel)[:, :, 3], cgb(cel), 0xffff))
+            continue
+        if not parts[0]:
             continue
         main = resident(8 <= i < 22)
         canvas = np.zeros((32, 24), dtype="uint8")
@@ -408,7 +441,6 @@ def objects():
             dest[patch != 0] = patch[patch != 0]
         ink = 1 if i in (9, 10) else 2 if i in (11, 12) else 3
         check_cel(f"combat cels/motion {i}", canvas, motion.crop((i * 32, 0, i * 32 + 32, 32)), ink)
-    journey_actors()
 
 
 def journey_actors():
@@ -541,7 +573,8 @@ if __name__ == "__main__":
     school()
     storms()
     moving_platforms()
-    objects()
+    school_objects()
+    journey_actors()
     boards()
     print("Verified RGB555 pixels by family", dict(counts))
     print("Total comparisons", sum(counts.values()))

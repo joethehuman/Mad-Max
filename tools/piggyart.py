@@ -59,15 +59,16 @@ def scene(i, kind, name, width, masters, pinned_accents):
                 p = next((j for j,g in enumerate(groups) if used.issubset(g) and (kind!="ballroom" or j!=1)),None)
                 if p is None:
                     raise ValueError(f'{name} tile at {x},{y} uses colors outside a single CGB palette')
+                # Preserve both shades under the lit whip, including tiles
+                # with nothing but the flat wall colour.
+                if kind=="ballroom" and used.issubset(groups[2]):
+                    p=2
                 if kind=="ballroom" and len(maps)<2 and y>=48:
                     assert p<4 or y>=120, ("banner palette below banners",x,y,p)
-                    p,values=cameo.bound_base(cell,x,y,p,groups[p],masters[0],pinned_accents)
+                    p,values=cameo.bound_base(cell,x,y,p,groups,masters[0],pinned_accents)
                 else:
                     values=[groups[p].index(v) for v in cell]
                 pixels = tile(values)
-                # The live fight borrows the speaker palette for illuminated
-                # vines. Its housing shares the existing lilac doorway trim;
-                # the released and cold-recap plate keeps its original palette.
                 idx = patterns.setdefault(pixels,len(patterns))
                 tilemap.append((idx if idx<128 else idx-128,p|(8 if idx>=128 else 0)))
         maps.append(tilemap)
@@ -161,7 +162,14 @@ def sprites():
         for y in range(0,32,8):
             palette=ink
             colors=[(0,0,0,0)]+[tuple(bytes.fromhex(v[1:]))+(255,) for v in SPRITE_INKS[palette]]
-            for x in range(0,24,8):
+            # Pack the tapered lower arc as one offset tile. The shaft
+            # and the wider crest still occupy two adjacent objects.
+            starts = range(0,24,8)
+            if i==34:
+                bounds=sheet.crop((ox,oy+y,ox+24,oy+y+8)).getbbox()
+                if bounds and bounds[2]-bounds[0]<=8:
+                    starts=(min(bounds[0],8),)
+            for x in starts:
                 pixels = [colors.index(v) for v in sheet.crop((ox+x,oy+y,ox+x+8,oy+y+8)).getdata()]
                 if not any(pixels):
                     continue

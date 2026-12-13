@@ -27,23 +27,31 @@ def load(root):
                     if (p:=cel.getpixel((xx,yy)))[3]})
     return out
 
-# Banner palettes 4–6 are free below scanline 48. Keep the gym wall inks
-# alongside Max's native inks so the stationary pose costs few objects.
+# Below the truss and lights, the three banner palettes hold Max's
+# jacket, skin and hair. Her trainers reuse the cool doorway palette.
 WALL_PALETTES=(
-    ('252940','278eb5','282038','384860'),
-    ('252940','4e526d','282038','984030'),
-    ('252740','3a3d59','384860','984030'),
+    ('252940','282038','984030','f8c098'),
+    ('252940','282038','278eb5','384860'),
+    ('252940','282038','984030','d87840'),
 )
 WALL_GROUPS=[tuple((*bytes.fromhex(ink),255) for ink in pal) for pal in WALL_PALETTES]
 
-def bound_base(cell,ox,oy,slot,group,master,accents):
+
+def bound_base(cell,ox,oy,slot,groups,master,accents):
+    group=groups[slot]
     keys=[(ox+i%8-BOUND_WORLD[0]+16,oy+i//8-BOUND_WORLD[1]+36) for i in range(64)]
     if not any(k in master for k in keys):
         return slot,[group.index(c) for c in cell]
     exposed={c for c,k in zip(cell,keys) if k not in master}
     target=[(*bytes.fromhex(master[k]),255) if k in master else c for c,k in zip(cell,keys)]
-    choices=[(slot,group)]+[(4+i,g) for i,g in enumerate(WALL_GROUPS) if exposed.issubset(g)]
-    slot,group=max(choices,key=lambda pair:sum(c in pair[1] for c in target))
+    available=[groups[3],*WALL_GROUPS]
+    choices=[(slot,group)]+[(3+i,g) for i,g in enumerate(available) if exposed.issubset(g)]
+    # Prefer the fewest overlay objects, then the least overdraw. Two gold
+    # sleeve pixels can otherwise require an entire extra object per arm.
+    def cost(pair):
+        remaining={k:master[k] for k,c in zip(keys,target) if c not in pair[1]}
+        return len(row(remaining,oy-52)),len(remaining)
+    slot,group=min(choices,key=cost)
     packed=[]
     for k,c in zip(keys,target):
         if c not in group:

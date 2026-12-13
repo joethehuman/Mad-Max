@@ -133,3 +133,75 @@ def gym(p):
     globe(p)
     curtains(p,True)
     court(p,True)
+
+
+def speaker(p):
+    p.box(16,63,31,86,I)
+    p.frame(17,64,30,85,B)
+    p.box(18,65,29,84,A)
+    for r,y in ((2,69),(4,78)):
+        p.oval(24-r,y-r,24+r,y+r,I,B)
+        p.line(B,23,y,24,y)
+    p.line(I,15,86,32,86,width=2)
+
+
+def arena(phase):
+    from piggy.paint import palette
+    colors=palette('ballroom')
+    p=Plate((160,144),[colors[i][:3] for i in (0,1,10,11,2,3,13,14,18,19,22,23,26,27)])
+    p.box(0,0,159,143,I)
+    p.box(0,0,159,87,A)
+    p.line(B,16,49,143,49)
+    p.line(I,0,50,159,50,width=2)
+    for x in range(36,88,16):
+        p.line(B,x,57,x,83)
+    p.line(B,16,55,143,55)
+    p.line(B,16,85,87,85)
+    ceiling(p)
+    court(p,False)
+    p.line(B,76,96,83,96,width=2)
+    p.line(B,77,101,81,101)
+    for x in (39,119):
+        p.line(B,x,95,x,101)
+        p.line(B,x-2,96,x+2,96)
+        p.line(B,x-1,104,x+1,104)
+        p.line(B,x,106,x,108)
+    p.line(B,0,120,159,120)
+    p.layer('Winter decorations')
+    globe(p)
+    curtains(p,False)
+    p.layer('Speakers and exit')
+    # The speaker and open door remain in the empty-room tableau.
+    speaker(p)
+    if phase==2:
+        p.box(135,54,159,87,I)
+        p.box(137,56,155,87,B)
+        p.box(138,57,153,87,I)
+        p.line(C,139,58,152,58)
+        p.box(140,60,151,87,A)
+        p.poly(C,144,82,151,82,151,87,140,87)
+        p.line(B,144,85,151,85)
+        return p
+    p.layer('Bindings')
+    # The two wrist tethers meet the dark tendrils to either side of Max.
+    p.line(I,88,87,95,78,94,73,98,66,102,67,106,71,111,74,width=3)
+    p.line(D,88,87,95,78,94,73,98,66,102,67,106,71,111,74)
+    p.line(I,88,66,93,69,95,75,98,75,101,72)
+    p.line(D,94,77,98,77,101,75)
+    p.line(I,136,75,142,69,145,61,149,58,157,48,width=4)
+    p.line(D,136,74,142,69,145,61,149,58,157,48,width=2)
+    p.line(I,140,62,145,64,155,77,156,86,width=4)
+    p.line(D,139,62,145,64,155,77,156,86)
+    p.line(I,142,69,147,70,147,75,142,81,143,87,width=3)
+    # Only the rust-coloured strand passes through the wrist cells.
+    p.box(112,72,143,79,A)
+    p.line(E,137,74,141,71)
+    if phase:
+        p.line(I,0,52,6,59,4,67,9,80,8,86,width=5)
+        p.line(D,0,52,6,59,4,67,9,80,8,86)
+        p.line(I,4,67,10,62,14,65,width=2)
+    return p
+
+
+if __name__=='__main__':
+    save_layers(ART/'piggy/Snow Ball.aseprite',[arena(i) for i in range(3)])

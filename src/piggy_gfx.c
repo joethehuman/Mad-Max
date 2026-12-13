@@ -383,20 +383,36 @@ static void cameo(uint8_t pose,uint8_t world,uint8_t feet) {
         object((int16_t)world+part[0]-32, (int16_t)feet+part[1]-40, part[2],part[3]);
 }
 
+static void ballroom_cast(void);
+
 static void actors(void) {
     uint8_t face=pig_left?S_FLIPX:0;
     uint8_t blink=pig_invincible>12 && (pig_invincible&4);
     art(pig_pose,pig_x,pig_y,(blink?ITEM_INK:ELEVEN_INK)|face,0);
-    /* The player is always first; keep the suspended face intact before
-       the remaining arena budget goes to projectiles and hit sparks. */
-    if(pig_room==BALLROOM)cameo(0,124,88);
+    /* Reserve complete silhouettes before optional sparks and accents.
+       Max's four highlights sit on top of her stationary wall portrait. */
+    if(pig_room==BALLROOM){
+        cameo(0,124,88);
+        ballroom_cast();
+    }
     if(pig_pulse_live)
         art(SWISH,pig_pulse_x,pig_pulse_y+8,PSYCHIC_INK|(pig_pulse_left?S_FLIPX:0),2);
     if(pig_fx_ticks && pig_fx!=SWISH) {
         int16_t x=pig_x+(pig_left?-13:13);
         art(pig_fx,x,pig_y-12,pig_fx==CRACK?HAZARD_INK:PSYCHIC_INK,1);
     }
-    if(pig_room==BALLROOM)return;
+    if(pig_room==BALLROOM){
+        if(!pig_outro){
+            /* The BG holds the entire vine even on a saturated scanline. Bring its
+               rose pigment across decorations whose original palette has no red. */
+            for(uint8_t i=vine_first;i<vine_end && object_slot<40;++i){
+                if(!vine_accent[i])continue;
+                if(vine_axis==6)motion((i&1)?WHIP_BEND:WHIP,8*i+4,99,VECNA_INK);
+                else motion((i&1)?SHAFT_BEND:SHAFT,pig_drop_x,(i+1)*8,HAZARD_INK);
+            }
+        }
+        return;
+    }
     for(uint8_t i=0;i<ENEMY_LIMIT;++i) {
         const PigEnemy *a=pig_enemies+i;
         if(!a->hp && !a->timer)continue;
@@ -464,13 +480,6 @@ static void ballroom_cast(void) {
     uint8_t feet=pig_boss_y;
     uint8_t action=pig_boss_action;
     uint8_t pose=VECNA_STAND,extended=0;
-    if(action==FALL_TELL || action==CEILING_FALL){
-        motion(VINE_TIP,pig_drop_x,pig_drop_y,HAZARD_INK);
-    }else if(action==WALL_PUNCH && pig_vine_tip!=PUNCH_ROOT){
-        motion(WHIP_TIP,(int16_t)pig_vine_tip+(pig_boss_left?4:-3),99,prop);
-    }else if(action==SWEEP){
-        motion(RUNNER,pig_sweep_x,120-((pig_beat>>2)&1),HAZARD_INK|(prop&S_FLIPX));
-    }
     if(pig_phase_time>4 || action==BOSS_REEL || action==BOSS_DOWN){
         pose=VECNA_HURT;
         x+=pig_boss_left?2:-2;
@@ -487,12 +496,12 @@ static void ballroom_cast(void) {
     }
     if(extended)motion(pose,x,feet,prop);
     else art(pose,x,feet,prop,0);
-    /* The BG holds the entire vine even on a saturated scanline. Bring its
-       rose pigment across decorations whose original palette has no red. */
-    for(uint8_t i=vine_first;i<vine_end && object_slot<40;++i){
-        if(!vine_accent[i])continue;
-        if(vine_axis==6)motion((i&1)?WHIP_BEND:WHIP,8*i+4,99,VECNA_INK);
-        else motion((i&1)?SHAFT_BEND:SHAFT,pig_drop_x,(i+1)*8,HAZARD_INK);
+    if(action==FALL_TELL || action==CEILING_FALL){
+        motion(VINE_TIP,pig_drop_x,pig_drop_y,HAZARD_INK);
+    }else if(action==WALL_PUNCH && pig_vine_tip!=PUNCH_ROOT){
+        motion(WHIP_TIP,(int16_t)pig_vine_tip+(pig_boss_left?4:-3),99,prop);
+    }else if(action==SWEEP){
+        motion(RUNNER,pig_sweep_x,118-((pig_beat>>2)&1),HAZARD_INK|(prop&S_FLIPX));
     }
     if(action==BOSS_OPEN && !pig_phase_time)
         art(STAR,x,feet-28-((pig_boss_ticks>>3)&1),PSYCHIC_INK,1);
@@ -502,7 +511,7 @@ static void ballroom_cast(void) {
         art(CRACK,x+(pig_boss_left?-6:6),feet-14,PSYCHIC_INK,1);
     if(action==SWEEP_TELL && pig_boss_ticks<20){
         int8_t offset=pig_boss_left?-8:8;
-        motion(RUNNER,x+offset,122+(pig_boss_ticks>>3),HAZARD_INK|(prop&S_FLIPX));
+        motion(RUNNER,x+offset,120+(pig_boss_ticks>>3),HAZARD_INK|(prop&S_FLIPX));
     }
 }
 
@@ -522,9 +531,10 @@ void pig_draw(void) BANKED {
         return;
     }
     memset(usage,118,sizeof(usage));object_slot=0;
-    if(pig_outro && pig_door_open)art(pig_pose,pig_x,120,ELEVEN_INK|(pig_left?S_FLIPX:0),0);
-    else actors();
-    if(pig_room==BALLROOM)ballroom_cast();
+    if(pig_outro && pig_door_open){
+        art(pig_pose,pig_x,120,ELEVEN_INK|(pig_left?S_FLIPX:0),0);
+        ballroom_cast();
+    }else actors();
     for(uint8_t i=object_slot;i<40;++i)shadow_OAM[i].y=0;
     commit_actor_frame((uint8_t)pig_camera);
     reveal_room();
