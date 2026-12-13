@@ -8,7 +8,6 @@ import numpy as np
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "tools"))
 from lettering import lettering, centered
-from creel_rose import rose
 from export_ase import frames
 from functools import lru_cache
 @lru_cache(None)
@@ -66,70 +65,153 @@ class Atlas:
         tiles=b"".join(self.tiles)
         (out/filename).write_text(f"#define BOARD_TILE_COUNT {len(self.tiles)}\n"+arr("board_patterns",tiles)+"".join(self.output))
         print(filename,len(self.tiles),"tiles")
+# 16x16 engraved silhouettes. The identical matrices are struck dark into
+# the brass clues and in ivory on both the tumblers and the memory strip.
+INLAYS = (
+    (
+        "................",
+        ".......###......",
+        "......####......",
+        ".....#####......",
+        "....######......",
+        "....##.###......",
+        ".......###......",
+        ".......###......",
+        ".......###......",
+        ".......###......",
+        ".......###......",
+        ".......###......",
+        "......#####.....",
+        "...##########...",
+        "...##########...",
+        "................",
+    ),
+    (
+        "................",
+        "...#........#...",
+        "...#........#...",
+        "...##..##..##...",
+        ".#..########..#.",
+        ".##...####...##.",
+        "..############..",
+        "......####......",
+        "...##########...",
+        "..##.######.##..",
+        ".##..######..##.",
+        ".#..########..#.",
+        "...##.####.##...",
+        "...#........#...",
+        "...#........#...",
+        "................",
+    ),
+    (
+        "................",
+        ".....######.....",
+        "...##########...",
+        "..###......###..",
+        "..##...#....##..",
+        ".##....#.....##.",
+        ".##....#.....##.",
+        ".##....##....##.",
+        ".##....###...##.",
+        ".##......##..##.",
+        ".##..........##.",
+        "..##........##..",
+        "..###......###..",
+        "...##########...",
+        ".....######.....",
+        "................",
+    ),
+    (
+        "................",
+        "......####......",
+        "....##....##....",
+        "...##..##..##...",
+        "...#..#..##.#...",
+        "...##..##..##...",
+        "...###...####...",
+        "....###.####....",
+        "......####......",
+        ".......##.......",
+        "...##..##..###..",
+        "...###.##.###...",
+        "....########....",
+        ".......##.......",
+        ".......##.......",
+        "................",
+    ),
+)
 def symbol(d,x,y,s,ink=3):
-    if s==0:
-        d.polygon([(x+3,y+5),(x+8,y+1),(x+10,y+1),(x+10,y+12),
-                   (x+13,y+12),(x+13,y+14),(x+3,y+14),(x+3,y+12),
-                   (x+7,y+12),(x+7,y+5),(x+4,y+7)], fill=ink)
-    elif s==1:
-        # Four bent legs on either side of the narrow waist.
-        legs = [((6,5),(4,4),(3,1)), ((6,7),(2,5),(1,3)),
-                ((6,8),(2,8),(0,11)), ((6,10),(4,12),(3,14))]
-        for leg in legs:
-            for mirror in (False,True):
-                d.line([(x+(15-px if mirror else px),y+py) for px,py in leg],fill=ink)
-        d.ellipse((x+6,y+3,x+9,y+7),fill=ink)
-        d.ellipse((x+5,y+7,x+10,y+12),fill=ink)
-    elif s==2:
-        d.ellipse((x+1,y+1,x+14,y+14),outline=ink,width=2)
-        d.line([(x+7,y+4),(x+7,y+8),(x+10,y+10)],fill=ink)
-        d.point((x+8,y+8),fill=ink)
-    else:
-        rose(d,x+3,y+1,ink,ink)
+    rows=INLAYS[s]
+    assert len(rows)==16 and all(len(row)==16 for row in rows)
+    for dy,row in enumerate(rows):
+        for dx,ch in enumerate(row):
+            if ch=="#":d.point((x+dx,y+dy),ink)
+
+def label(draw, text, cx, top, ink):
+    # This typeface trims the left and right sidebearings of narrow letters.
+    width=lettering(ImageDraw.Draw(Image.new("L",(1,1))),text,0,0,1)-1
+    lettering(draw,text,cx-width//2,top,ink)
+
 atlas=Atlas()
-clock=details('Clock mechanism')[0].copy();d=ImageDraw.Draw(clock)
-d.rectangle((34,1,126,12),fill=1,outline=0)
-centered(d,"HENRY'S CLOCK",4,3)
-# The third line is a permanent record of the player's last submission.
-# It lines up exactly with the two engraved clues above, including the totals.
-d.rectangle((4,16,155,80),fill=2,outline=0)
-d.rectangle((5,64,154,79),fill=0)
-for x in (81,114): d.line((x,17,x,79),fill=1)
-lettering(d,"TRIES",41,22,0)
-lettering(d,"IN",93,17,0)
-lettering(d,"PLACE",83,25,0)
-lettering(d,"OUT OF",119,17,0)
-lettering(d,"PLACE",120,25,0)
+clock=Image.new("L",(160,120))
+d=ImageDraw.Draw(clock)
+# Raised walnut pediment, incised brass table, recessed last-try strip.
+for y,left,c in ((0,13,2),(1,11,1),(2,9,1),(3,8,1),(4,7,2),(5,6,1),
+                 (6,5,1),(7,5,1),(8,5,2),(9,5,1),(10,5,1),(11,5,2)):
+    d.line((left,y,159-left,y),fill=c)
+d.rectangle((32,0,127,12),0)
+d.rectangle((33,1,126,11),1)
+centered(d,"HENRY'S CLOCK",3,3)
+for x in (20,139):
+    d.rectangle((x-5,4,x+5,8),1)
+    d.line((x-4,6,x+4,6),2)
+    d.rectangle((x-1,5,x+1,7),3)
+d.rectangle((3,14,156,80),1)
+d.rectangle((5,16,154,63),2)
+d.rectangle((5,64,154,79),0)
+for x in (80,113):d.line((x,16,x,79),fill=1)
+label(d,"CLUES",43,20,0)
+for x,word in ((96,"IN"),(136,"OUT OF")):
+    label(d,word,x,16,0)
+    label(d,"PLACE",x,24,0)
 for idx,(seq,n) in enumerate([((0,1,2),3),((1,2,3),2)]):
     y=32+idx*16
     for j,s in enumerate(seq):symbol(d,32+j*16,y,s,0)
-    lettering(d,str(idx+1)+".",14,y+4,0)
-    lettering(d,"0",94,y+4,0);lettering(d,str(n),134,y+4,0)
-lettering(d,"LAST",7,68,3)
-for x in (38,54,70,94,134):lettering(d,"-",x,68,2)
-# Round the lower rail and keep its highlights clear of the moving hands.
-d.rectangle((5,81,154,119),fill=0)
-d.rounded_rectangle((6,82,153,118),4,fill=1,outline=2)
-for x in (12,147):
-    d.ellipse((x-2,97,x+2,101),fill=2,outline=0)
-    d.line((x-1,100,x+1,98),fill=3)
-for x in [30,70,110]:
-    d.rounded_rectangle((x-2,83,x+20,108),3,fill=2,outline=0)
-    d.rectangle((x,86,x+17,104),fill=0)
-    d.line((x,105,x+17,105),fill=3)
+    label(d,str(idx+1)+".",18,y+4,0)
+    label(d,"0",96,y+4,0);label(d,str(n),136,y+4,0)
+label(d,"LAST",18,68,3)
+for x in (40,56,72,96,136):label(d,"-",x,68,2)
+
+# Dial centers are half-pixels: 39.5, 79.5 and 119.5. The two-pixel
+# highlight breaks only at the bevels. Keep 2px of air inside every rim.
+d.rectangle((3,81,156,117),1)
+d.line((3,81,156,81),2)
+d.line((4,117,155,117),2)
+for x in (14,145):
+    for dy,row in enumerate(('0022200','0211120','2111312','2113112','2131112','0211120','0022200')):
+        for i,c in enumerate(row):d.point((x+i-3,93+dy),int(c))
+for x in (40,80,120):
+    for dy,cut in enumerate([3,1,1]+[0]*20+[1,1,3]):
+        y=83+dy
+        d.line((x-13+cut,y,x+12-cut,y),0)
+    for dy,cut in enumerate([2,1]+[0]*20+[1,2]):
+        y=84+dy
+        d.line((x-12+cut,y,x+11-cut,y),3 if dy==0 else 2)
+        if 2<=dy<22:d.line((x-10,y,x+9,y),0)
 def clock_ink(x,y):
-    return 1 if 16<=y else 0
+    return 1 if y>=16 else 0
 atlas.item("clock_lid",clock,clock_ink)
 for name,s in zip(("one","spider","clock_face","rose"),range(4)):
     im=Image.new("L",(16,16));symbol(ImageDraw.Draw(im),0,0,s);atlas.item(name,im,lambda x,y:1)
 for n in range(4):
     im=Image.new("L",(16,16))
-    lettering(ImageDraw.Draw(im),str(n),6,4,3)
+    label(ImageDraw.Draw(im),str(n),8,4,3)
     atlas.item("total_"+str(n),im,lambda x,y:1)
 for name,selected in [('caret_on',True),('caret_off',False)]:
-    im=Image.new('L',(8,8),1);dl=ImageDraw.Draw(im)
-    dl.line((0,6,7,6),fill=2);dl.line((0,7,7,7),fill=0)
-    if selected:dl.polygon([(0,5),(3,1),(6,5)],3)
+    im=clock.crop((32,112,48,120));dl=ImageDraw.Draw(im)
+    if selected:
+        for y in range(4):dl.line((7-y,y,8+y,y),3)
     atlas.item(name,im,lambda x,y:1)
 won=details('Clock mechanism')[1].copy();d=ImageDraw.Draw(won)
 d.rectangle((15,1,144,13),fill=0,outline=2)
