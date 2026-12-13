@@ -82,7 +82,7 @@ def hall_clock(p):
     p.box(79,74,95,106,M)
     p.box(81,76,93,105,I)
     p.box(82,77,92,103,I)
-    p.line(I,84,78,84,101);p.line(I,90,78,90,101)
+    p.line(M,81,78,81,101);p.line(M,93,78,93,101)
     for x in (78,95):
         p.box(x,77,x+1,104,M)
         p.line(O,x,79,x,100)
@@ -94,6 +94,7 @@ def hall_clock(p):
     p.line(O,87,78,87,97)
     p.oval(83,93,91,101,O,I)
     p.oval(85,94,89,98,L)
+    p.line(O,86,98,89,96)
     p.dot(89,99,O)
     p.box(76,104,98,111,M,I)
     p.line(O,77,105,97,105)
@@ -126,19 +127,36 @@ def hall_clock(p):
 
 
 def rafters(p,x,used):
-    """Splintered ends sit above a recessed header and the unlit floor below."""
-    p.poly(I,x-8,38,x+8,38,x+14,46,x+12,48,x-12,48,x-14,46)
-    p.line(M,x-9,38,x+8,38,x+12,42)
-    p.line(S,x-9,40,x+8,40,x+10,42)
-    p.line(S,x-7,42,x+7,42)
+    """A foreshortened well cut through the continuous front of the beam."""
+    # Far rim and the dark outside face of the joist, visible through the gap.
+    p.poly(I,x-10,36,x+9,36,x+15,46,x+12,48,x-13,48,x-15,46)
+    p.line(M,x-10,36,x+9,36)
+    p.line(S,x-9,38,x+8,38,width=2)
+    p.line(M,x-8,38,x-8,40)
+    p.line(M,x+7,38,x+7,40)
+    # Jagged nearer ends in silhouette, lit on the upper edges only.
     for side in (-1,1):
-        a=x+side*14
-        p.poly(M,a,40,a-4*side,40,a-2*side,42,a-5*side,44,a,46)
-        p.line(O,a,44,a-3*side,43,a-1*side,42)
-        p.line(I,a,46,a-1*side,47)
-    # One end of a loose board slips down into the well after the first use.
-    p.line(M,x-12,46,x-6,46 if used else 44,width=2)
-    p.line(O,x-12,45,x-6,45 if used else 43)
+        a=x-1 if side==1 else x
+        def edge(n):
+            return a+n*side
+        p.line(M,edge(10),37,edge(14),43,width=2)
+        p.line(O,edge(10),37,edge(13),42)
+        p.poly(M,edge(15),41,edge(8),42,edge(12),44,edge(9),46,
+               edge(13),47,edge(15),47)
+        p.line(O,edge(15),42,edge(7),42,edge(11),43)
+        p.line(O,edge(15),45,edge(10),45)
+        p.line(I,edge(14),47,edge(12),47)
+    # The loose board tips down after use. Its broken end never spans the well.
+    if used:
+        p.poly(M,x-10,42,x-7,44,x-5,47,x-8,46)
+        p.line(O,x-10,42,x-6,47)
+    else:
+        p.poly(M,x-12,42,x-5,39,x-4,41,x-10,44)
+        p.line(O,x-12,42,x-4,39)
+    # Two short splinters show the exposed thickness below the front lip.
+    p.poly(I,x+1,47,x+7,45,x+3,52)
+    p.line(M,x+5,46,x+3,50)
+    p.line(I,x-4,47,x-4,49)
 
 
 def lamp(p,x,y):
@@ -161,7 +179,11 @@ def hall(p,used):
         p.box(x,25,x+14,97,I)
         p.oval(x+2,16,x+12,35,B)
         p.box(x+2,26,x+12,95,B)
-        p.line(G,x+4,20,x+4,36)
+        # A leaded crossing near the crown, with one light-facing edge.
+        p.line(I,x+2,22,x+7,17,x+12,22)
+        p.line(I,x+2,22,x+7,27,x+12,22)
+        p.line(G,x+4,22,x+6,20)
+        p.line(G,x+4,28,x+4,33)
         p.line(G,x+4,51,x+4,54)
         p.line(M,x,97,x+14,97)
         p.line(I,x+7,16,x+7,96)
@@ -216,6 +238,7 @@ def hall(p,used):
     p.line(M,50,111,57,95);p.line(M,74,111,67,95)
     newel(p,50,112,10);newel(p,74,112,10)
     p.shade((72,40,110,47),(S,I))
+    p.shade((104,32,111,39),(S,I))
     p.shade((104,56,111,79),(S,I))
     p.layer('Clock and joinery')
     hall_clock(p)
@@ -362,15 +385,6 @@ def chest(p,x,y,w,h):
     p.dot(mid,y-h+5,I)
 
 
-def laundry(p,x,y):
-    # A red blanket left in the chute and draped over its receiving trunk.
-    p.box(x,y,x+12,y+5,R,I)
-    p.poly(R,x+1,y+2,x+10,y+2,x+11,y+12,x+6,y+10,x+2,y+13)
-    p.line(I,x+1,y+1,x+1,y+13,x+6,y+11,x+11,y+13,x+10,y+3)
-    p.line(S,x+5,y+4,x+4,y+10)
-    p.line(O,x+8,y+4,x+9,y+9)
-
-
 def dining(p):
     sash(p,88,16,72,64)
     for x,sign in ((76,1),(171,-1)):curtain(p,x,16,79,sign)
@@ -490,12 +504,37 @@ def portrait(p):
         p.poly(O,cx+z,cy-5,cx+4*z,cy-3,cx+6*z,cy+1,cx+4*z,cy+1,
                cx+3*z,cy+5,cx,cy+5,cx-2*z,cy+2)
         p.line(I,cx+2*z,cy-1,cx+3*z,cy-1)
-        if i==2:p.oval(cx-8,cy-7,cx-3,cy-2,S)
+        if i==0:
+            # Short hair, a small Eton collar.
+            p.line(S,cx-2,cy-5,cx+3,cy-4,width=2)
+            p.line(M,cx-3,cy-5,cx-1,cy-6)
+        if i==2:
+            # Turned head, hair pinned up and one pearl.
+            p.oval(cx-8,cy-7,cx-3,cy-2,S)
+            p.line(M,cx-6,cy-5,cx-3,cy-5)
+            p.dot(cx-4,cy+2,O)
         if i in (1,3):
             p.poly(S,cx+z,cy-5,cx-4*z,cy,cx-3*z,cy+8,cx-7*z,cy+9,cx-7*z,cy-4,cx,cy-8)
         p.poly(S,cx-9,y+h-4,cx-8,cy+9,cx,cy+4,cx+8,cy+9,cx+9,y+h-4)
         p.poly(M,cx-5,cy+6,cx,cy+8,cx+5,cy+6,cx,cy+12)
         p.line(O,cx,cy+7,cx+3*z,cy+6)
+        if i==0:
+            p.poly(O,cx-4,cy+6,cx-1,cy+7,cx-2,cy+9)
+            p.poly(O,cx+4,cy+6,cx+1,cy+7,cx+2,cy+9)
+        elif i==1:
+            # Ribbon in the little girl's bob.
+            p.poly(M,cx+2,cy-6,cx+7,cy-8,cx+7,cy-4)
+            p.poly(M,cx+6,cy-6,cx+1,cy-8,cx+1,cy-4)
+            p.dot(cx+4,cy-6,O)
+            p.line(M,cx+3,cy+1,cx+3,cy+4,cx+5,cy+5)
+        elif i==3:
+            # A side part, moustache, raised collar and narrow tie.
+            p.line(M,cx-4,cy-7,cx+1,cy-6,cx+5,cy-3)
+            p.line(S,cx-4,cy+2,cx-1,cy+2,cx,cy+3)
+            p.poly(I,cx+4,cy-1,cx+9,cy,cx+8,cy+8,cx+4,cy+6)
+            p.poly(O,cx-4,cy+6,cx,cy+7,cx+4,cy+6,cx,cy+13)
+            p.line(I,cx,cy+8,cx,cy+17)
+            p.line(M,cx+1,cy+9,cx+1,cy+16)
     lamp(p,204,36)
     stairs(p,40,128,m.PORTRAIT)
 
