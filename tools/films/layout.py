@@ -16,7 +16,10 @@ PLANES = ((0, 2880, 0), (2880, 5760, 1), (5760, PICTURE, 1))
 # budget. divide_group moves part of it ahead of the VBlank page flip.
 SETUP_CYCLES = 48
 BLOCK_CYCLES = 16
-FIELD_BUDGET = 2020
+# Reserve a further scanline and change for the four-voice score, input
+# polling at holds and the first row of a newly lit page. Merge short
+# runs at authoring time so the cap costs ROM, never extra display fields.
+FIELD_BUDGET = 1760
 MAX_BLOCKS = 128
 
 

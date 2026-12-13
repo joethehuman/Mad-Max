@@ -1,5 +1,6 @@
 #pragma bank 123
 #include "story_film.h"
+#include "score.h"
 #include "mind.h"
 #include "tape.h"
 #include "vecna.h"
@@ -155,7 +156,7 @@ static void bedside(void) {
         if (frame == BUTTON_DOWN) {
             patch(BED_BANK, bedside_press);
             tape_music_begin();
-            grit(0x24, 0xb1);
+            grit(0x24,0x61);
         }
         if (frame == BUTTON_DOWN + 10) patch(BED_BANK, bedside_release);
         if (frame >= BUTTON_DOWN + 15 && !((frame - BUTTON_DOWN - 15) & 7u))
@@ -223,9 +224,16 @@ extern const struct { uint16_t bedside, press, shaft, flare; } story_tape_marks;
 void tape_picture_audio(uint16_t tick) BANKED {
     tape_elapsed = tick;
     if (!tick) { tape_shot = 1; silence(); }
-    if (tick == 50) grit(0x56, 0x61);
+    if (tick == 22) round_note(N_C4,156,SOFT);
+    if (tick == 50) grit(0x56,0x41);
+    if (tick == 67) grit(0x45,0x22);
+    if (tick == 112) round_note(N_G3,162,SOFT);
+    if (tick == 184) bell(N_Eb4,0x26);
+    if (tick == 209) pluck(N_G4,0x25);
+    if (tick == 241) grit(0x23,0x11);
     if (tick == story_tape_marks.bedside) tape_shot = 2;
-    if (tick == story_tape_marks.press) { tape_music_begin(); grit(0x24, 0xb1); }
+    if (tick == story_tape_marks.press) { tape_music_begin(); grit(0x24,0x61); }
+    if (tick == story_tape_marks.press+2) grit(0x45,0x32);
     if (tick == story_tape_marks.shaft) tape_shot = 3;
     if (tick >= story_tape_marks.flare) tape_music_tick(TAPE_MUSIC_OPENING);
     else if (tick >= story_tape_marks.shaft) tape_music_tick(TAPE_MUSIC_ROCK);

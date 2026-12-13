@@ -1,4 +1,5 @@
 #include "story_film.h"
+#include "score.h"
 #include "mind.h"
 #include "campaign.h"
 #include "piggy.h"
@@ -340,7 +341,7 @@ void main(void){
             continue;
         }
         if(chapter_state==PAUSED){
-            if(hit&J_START){chapter_state=RIDE;HIDE_WIN;action_start();}
+            if(hit&J_START){pause_sound(1);chapter_state=RIDE;HIDE_WIN;action_start();}
             else if(hit&J_B){chapter_state=TITLE;menu_page=MAIN_MENU;}
             vsync();continue;
         }

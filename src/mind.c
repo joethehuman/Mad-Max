@@ -1,4 +1,5 @@
 #pragma bank 56
+#include "score.h"
 #include "mind_maze.h"
 #include "campaign.h"
 #include "snowball.h"
@@ -99,11 +100,11 @@ static void enter(uint8_t room,uint8_t x,uint8_t fresh){
     save_room();last_keys=joypad();
 }
 static uint8_t pause_maze(void){
-    field_strip(STRIP_PAUSE_2);
+    pause_sound(0);field_strip(STRIP_PAUSE_2);
     for(;;){
         vsync();uint8_t k=joypad(),edge=k&~last_keys;last_keys=k;
         if(edge&J_B){save_room();return 1;}
-        if(edge&J_START){HIDE_WIN;hud(nearby(),1);return 0;}
+        if(edge&J_START){pause_sound(1);HIDE_WIN;hud(nearby(),1);return 0;}
     }
 }
 static uint8_t use_exit(uint8_t index,uint8_t edge){

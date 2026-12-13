@@ -1,4 +1,5 @@
 #pragma bank 107
+#include "score.h"
 #include "vecna.h"
 #include "mind.h"
 #include "campaign.h"
@@ -149,22 +150,26 @@ static void hud(uint8_t request){
     }else if(request || h!=last_hint)field_hint(FIELD_ACTION,prompts[h]);
     last_hint=h;
 }
-/* Holly's four-bar question leaves space around the walking and the objects.
-   A low reply enters beyond the sighting shelf. The boards have their own
-   close mechanical sounds and freeze the walking pulse. */
+/* Holly's question travels with the pair. The answering voice enters
+   when she joins Max, then drops an octave on the far side of the ridge. */
 static uint8_t journey_beat, journey_wait;
 static void journey_music(void){
-    static const uint16_t notes[]={1627,0,0,1547,0,0,1714,0,1673,0,0,0,1547,0,0,0};
+    static const uint16_t notes[][8]={
+        {N_Eb4,0,0,N_C4,0,0,N_G4,0},{N_F4,0,0,0,N_C4,0,0,0},
+        {N_Eb4,0,N_G4,0,N_Bb4,0,0,N_G4},{0,0,N_C5,0,0,0,N_Bb4,0},
+        {N_Ab4,0,0,N_G4,0,0,N_Eb4,0},{N_F4,0,N_G4,0,0,0,N_D4,0}
+    };
+    static const uint8_t verse[]={0,1,2,3,0,4,5,1};
+    static const uint16_t roots[]={N_C4,N_Ab3,N_Eb4,N_C4,N_C4,N_Ab3,N_Bb3,N_C4};
     if(journey_wait){--journey_wait;return;}
     journey_wait=vecna_room==JOURNEY_HOUSE?20:25;
-    uint16_t f=notes[journey_beat];
-    if(f){
-        NR21_REG=0x80;NR22_REG=0x34;NR23_REG=f;NR24_REG=0x80|(f>>8);
-    }
-    if(vecna_progress&J_SIGHT && journey_beat==10){
-        NR10_REG=0;NR11_REG=0x80;NR12_REG=0x25;NR13_REG=(uint8_t)1205;NR14_REG=0x84;
-    }
-    journey_beat=(journey_beat+1)&15;
+    uint8_t i=journey_beat&7,bar=(journey_beat++>>3)&7;
+    uint16_t f=notes[verse[bar]][i];
+    if(f)pluck(f,0x36);
+    if(!i || (i==4 && (bar&1)))round_note(roots[bar],215,SOFT);
+    if(!(vecna_progress&J_TALKED))return;
+    if(i==2 && (bar&1))bell(vecna_progress&J_SIGHT?N_Eb3:N_Eb4,0x26);
+    if(i==5 && !(bar&1))bell(vecna_progress&J_SIGHT?N_G3:N_G4,0x25);
 }
 static void frame(uint8_t moving){
     uint8_t pose;
@@ -364,10 +369,10 @@ uint8_t vecna_play(uint8_t resume) BANKED {
         }
         uint8_t k=joypad(),e=k&~last_keys;last_keys=k;
         if(e&J_START){
-            field_strip(STRIP_PAUSE_5);
+            pause_sound(0);field_strip(STRIP_PAUSE_5);
             do{vsync();k=joypad();e=k&~last_keys;last_keys=k;}while(!(e&(J_START|J_B)));
             if(e&J_B){journey_ready=0;return VECNA_TITLE;}
-            HIDE_WIN;last_hint=NO_HINT;continue;
+            pause_sound(1);HIDE_WIN;last_hint=NO_HINT;continue;
         }
         if((e&J_DOWN)&&hint()==SHAFT){
             descend();save_track_clear(VECNA_TRACK);journey_ready=0;return VECNA_THRESHOLD;

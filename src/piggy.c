@@ -1,4 +1,5 @@
 #pragma bank 134
+#include "score.h"
 #include "story_film.h"
 #include "piggy.h"
 #include "mind.h"
@@ -659,8 +660,8 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             if(e&J_B){pig_end_wall();return 0;}
         }else if(paused){
             if(e&J_B){pig_end_wall();return 0;}
-            if(e&J_START)paused=0;
-        }else if(e&J_START){tutorial=0;paused=1;silence();}
+            if(e&J_START){pause_sound(1);paused=0;}
+        }else if(e&J_START){tutorial=0;paused=1;pause_sound(0);}
         else if(pig_freeze){
             if(e&J_A)jump_buffer=5;
             --pig_freeze;

@@ -1,4 +1,5 @@
 #pragma bank 111
+#include "score.h"
 #include "first_run.h"
 #include "motion_video.h"
 #include "campaign.h"
@@ -509,7 +510,7 @@ static void warn(void){
     if(!warning_clock){
         run_warning=1;warning_hold=6;
         warning_clock=run_gap<=CLOSE_AT*16u?24:36;
-        grit(0x65,0x93);
+        grit(0x65,0x73);
     }
 }
 static void miss(uint8_t why){
@@ -518,13 +519,13 @@ static void miss(uint8_t why){
     run_state=RETRY;run_fail=why;age=0;
     field_strip(why==OVERTAKEN?STRIP_RETRY_STORM:
                 slab_fell?STRIP_RETRY_CRUMBLE:STRIP_RETRY_FALL);
-    silence();run_noise(0x67,0x94);
+    silence();run_noise(0x67,0x73);bell(N_G2,0x54);
 }
 static void finish(void){
     action_end();run_warning=warning_hold=0;
     save_track_clear(finale?FINAL_RUN_TRACK:FIRST_RUN_TRACK);
     run_state=CLEAR;run_fail=0;age=0;clear_walk=0;
-    vx=0;run_noise(0x34,0x52);
+    vx=0;run_noise(0x34,0x32);
     field_strip(finale?STRIP_SAY_LUCAS:STRIP_SAY_LIGHT);
 }
 static uint8_t overlaps(const Rock *r){
@@ -578,7 +579,7 @@ static void motion(uint8_t keys,uint8_t newly){
     }
     if(newly&J_A)pressed_age=QUEUE;
     if(pressed_age && (run_support!=NONE || coyote)){
-        slab_fell=0;vy=-TAKEOFF;run_support=NONE;coyote=0;pressed_age=0;air=0;run_noise(0x22,0x52);
+        slab_fell=0;vy=-TAKEOFF;run_support=NONE;coyote=0;pressed_age=0;air=0;run_noise(0x22,0x32);
     }
     if(pressed_age)--pressed_age;
     if(coyote)--coyote;
@@ -597,7 +598,7 @@ static void motion(uint8_t keys,uint8_t newly){
                 slab_fell=0;run_support=found;foot_y=hit;vy=0;air=0;
                 const Rock *r=rock(found);
                 if(r->kind==CRUMBLE && !crack_time[found])crack_time[found]=1;
-                else run_noise(0x44,0x52);
+                else run_noise(0x44,0x42);
                 if(r->kind==THRESHOLD){finish();return;}
                 if(found<EXTRA){
                     run_step=found;
@@ -630,8 +631,8 @@ static void score(void){
     if(run_state==CHASING){
         warn();
         if(run_support<EXTRA && crack_time[run_support]==1){
-            if(warning_hold)grit(0x65,0xc2);
-            else grit(0x53,0xa2);
+            if(warning_hold)grit(0x65,0x92);
+            else grit(0x53,0x82);
         }
     }
 }
@@ -662,13 +663,13 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
                 run_state=OUTSIDE;tape_music_end();
                 return FIRST_RUN_EXIT;
             }
-            if(newly&J_START){run_state=CHASING;HIDE_WIN;font_load();warning_hold=warning_clock=0;action_start();}
+            if(newly&J_START){pause_sound(1);run_state=CHASING;HIDE_WIN;font_load();warning_hold=warning_clock=0;action_start();}
             vsync();continue;
         }
         ++age;
         if(run_state==CHASING){
             if(newly&J_START){
-                action_end();pressed_age=0;run_state=RUN_PAUSE;silence();field_strip(finale?STRIP_PAUSE_6:STRIP_PAUSE_4);vsync();continue;
+                action_end();pressed_age=0;run_state=RUN_PAUSE;pause_sound(0);field_strip(finale?STRIP_PAUSE_6:STRIP_PAUSE_4);vsync();continue;
             }
             motion(keys,newly);
         }else if(run_state==RETRY){

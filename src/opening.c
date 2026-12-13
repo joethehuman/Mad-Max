@@ -1,6 +1,7 @@
 #pragma bank 60
 #include "campaign.h"
 #include "mind.h"
+#include "opening_audio.h"
 
 uint8_t opening_page, opening_cursor;
 static uint8_t last_keys, direct_list, new_from_preview;
@@ -34,7 +35,9 @@ void opening_dedication(void) BANKED {
     dedication_background();
     for (uint8_t elapsed = 0; elapsed < 150; ++elapsed) {
         vsync();
-        if (joypad() & (J_A | J_START)) break;
+        if(elapsed<6)NR50_REG=(elapsed+1)*17;
+        if (joypad() & (J_A | J_START)) {NR50_REG=0x66;break;}
+        dedication_music(elapsed);
     }
 }
 
@@ -108,28 +111,35 @@ uint8_t opening_menu(uint8_t first_page) BANKED {
     if (first_page==MAIN_MENU) cursor=saves[0].occupied || saves[1].occupied;
     if (first_page==TRACK_LIST) cursor=track_cursor();
     open_page(first_page,cursor);
+    deck_start();
     uint8_t sampled=sys_time;
     for (;;) {
         if(sampled==(uint8_t)sys_time) vsync();
         sampled=sys_time;
+        deck_tick();
         uint8_t keys=joypad(), hit=keys & ~last_keys;
         last_keys=keys;
         if (opening_page==MAIN_MENU && (keys&(J_START|J_SELECT))==(J_START|J_SELECT) && (hit&(J_START|J_SELECT))) {
-            dev_slot(1);course_assist=MODE_MEDIUM;open_page(DEV_TRACKS,0);
+            deck_key(KEY_OPEN);dev_slot(1);course_assist=MODE_MEDIUM;open_page(DEV_TRACKS,0);
         } else if(difficulty_focus() && (hit&(J_LEFT|J_RIGHT|J_A))){
             uint8_t mode=(course_assist+((hit&J_LEFT)?2:1))%3;
             if(opening_page==TRACK_LIST)course_set_assist(mode);else course_assist=mode;
-            track_card(0);
-        } else if (hit & J_B) back();
+            deck_key(KEY_MODE);track_card(0);
+        } else if (hit & J_B) {
+            if(opening_page!=MAIN_MENU)deck_key(KEY_CLOSE);
+            back();
+        }
         else if (hit & (J_A | J_START)) {
             if(difficulty_focus())continue;
+            uint8_t was=opening_page;
             uint8_t track=choose();
-            if (track) { remember_play(track); chime(5); return track; }
+            if (track) { remember_play(track); deck_key(KEY_PLAY); return track; }
+            deck_key(was==opening_page?KEY_LOCKED:KEY_OPEN);
         } else if (hit & (J_UP | J_DOWN | J_SELECT)) {
             uint8_t count=choice_count(), old=opening_cursor;
             if (hit & J_UP) opening_cursor=old ? old-1 : count-1;
             else opening_cursor=old+1 == count ? 0 : old+1;
-            if(old!=opening_cursor)track_card(0);
+            if(old!=opening_cursor){deck_key(KEY_MOVE);track_card(0);}
         } else if(opening_page==MAIN_MENU)track_card(2);
     }
 }

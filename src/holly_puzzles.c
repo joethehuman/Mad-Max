@@ -1,4 +1,5 @@
 #pragma bank 228
+#include "score.h"
 #include "holly_puzzles.h"
 #include "holly_board_art.h"
 #include "mind.h"
@@ -23,7 +24,23 @@ static uint8_t notice_done(uint8_t input) {
     return 1;
 }
 
+/* The quiet voice is independent of lock position, line of sight and
+   stone layout. Leave the other three free for the player's hands. */
+static uint16_t thought;
+static void board_tone(void) {
+    switch(thought++){
+        case 0:   round_note(N_C4,192,SOFT);break;
+        case 58:  round_note(N_G4,111,SOFT);break;
+        case 185: round_note(N_Eb4,171,SOFT);break;
+        case 259: round_note(N_F4,112,SOFT);break;
+        case 336: round_note(N_Ab3,186,SOFT);break;
+        case 463: round_note(N_Eb4,165,SOFT);break;
+        case 548: round_note(N_G3,234,SOFT);break;
+        case 739: thought=0;break;
+    }
+}
 static void open_board(void) {
+    thought=0;
     silence();
     tape_dim_display();
     SPRITES_8x8;
@@ -44,6 +61,7 @@ static uint8_t leave_board(uint8_t solved) {
     return solved;
 }
 static uint8_t pressed(uint8_t keys) {
+    board_tone();
     uint8_t edges = keys & ~previous_keys;
     previous_keys = keys;
     return edges;
@@ -121,7 +139,7 @@ uint8_t holly_clock(void) BANKED {
         if (edge & J_B) return leave_board(0);
         if (edge & J_A) {
             if (test_lock(wheel)) break;
-            grit(0x56, 0x52);
+            grit(0x56, 0x42);bell(N_C3,0x32);
             continue;
         }
         uint8_t move = direction(keys, edge, 9);
@@ -131,7 +149,10 @@ uint8_t holly_clock(void) BANKED {
         if (move == J_RIGHT) selected = selected == 2 ? 0 : selected + 1;
         if (move == J_UP) wheel[selected] = (wheel[selected] + 1) & 3;
         if (move == J_DOWN) wheel[selected] = (wheel[selected] + 3) & 3;
-        if (move == J_UP || move == J_DOWN) grit(0x17, 0x51);
+        if (move == J_UP || move == J_DOWN) {
+            grit(0x17,0x31);
+            pluck(move==J_UP?N_Bb4:N_G4,0x32);
+        } else grit(0x15,0x21);
         clock_wheels(wheel, selected);
     }
     mind_sound(3);
@@ -234,11 +255,11 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
         if (move == J_DOWN && zoom > 0) --zoom;
         if (edge & J_A) {
             angle = (angle + 1) & 3;
-            grit(0x19, 0x42);
+            grit(0x19,0x31);pluck(N_C4,0x32);
         }
         if (old_pan!=pan || old_zoom!=zoom || (edge&J_A)) {
             uint8_t next=focused(pan,zoom,angle);
-            if (old_zoom!=zoom) grit(0x32, 0x32);
+            if (old_zoom!=zoom) {grit(0x32,0x22);pluck(zoom>old_zoom?N_G4:N_Eb4,0x32);}
             if (old_pan!=pan || old_zoom!=zoom) change_view(zoom,pan,angle,next);
             else { turn_cap(angle,next); vsync(); }
             if (old_zoom!=zoom) {
@@ -381,7 +402,7 @@ static void stone_step(uint8_t dir) {
         /* One knock per attempted shove, even when the pad stays down. */
         repeat_key=0;
         motion=BLOCK;ticks=4;
-        grit(0x14,0x94);
+        grit(0x44,0x42);bell(N_C3,0x32);
         stone_card(cave_floor[dest]?"ROCK IN THE WAY":"AGAINST THE WALL",40);
         return;
     }
@@ -393,7 +414,7 @@ static void stone_step(uint8_t dir) {
     motion=next==SHAFT?FINISH:PUSH;
     if(motion==PUSH)player_cell=next;
     ticks=7;
-    grit(0x45,0x73);
+    grit(0x45,0x43);
 }
 static void animate_move(void) {
     static const int8_t slide[]={0,-1,-3,-6,-10,-14,-16};
@@ -416,7 +437,7 @@ static void animate_move(void) {
             position(stones[moving_rock],slide[ticks]-7,&x,&y);
             piece(EFFECT_OAM,DUST,5,x+4,y+7);
         }
-        if(!ticks)grit(0x62,0x92);
+        if(!ticks){grit(0x62,0x52);bell(N_G2,0x42);}
     }
     ENABLE_OAM_DMA;
 }
@@ -456,7 +477,7 @@ uint8_t holly_rocks(void) BANKED {
             if(keys&J_SELECT){
                 if(!reset){queued=repeat_key=0;stone_card("HOLD TO RESET",0);}
                 if(reset<RESET_HOLD && ++reset==RESET_HOLD){
-                    reset_stones();grit(0x34,0x63);stone_card("STARTING OVER",36);
+                    reset_stones();grit(0x34,0x43);stone_card("STARTING OVER",36);
                 }
             }else if(reset){
                 if(reset<RESET_HOLD)stone_card("HOLD t TO RESET",60);
