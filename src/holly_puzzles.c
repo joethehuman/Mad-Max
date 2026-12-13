@@ -211,7 +211,7 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
         sight_label(0);
     } else {
         holly_confirm_view(1);
-        board_notice(FIELD_CLUE,"BRANCHES BLOCK IT.","TRY THE PINE.",40);
+        board_notice(FIELD_CLUE,"BRANCHES BLOCK IT.","",40);
     }
     turn_cap(angle,0);
     vsync();
