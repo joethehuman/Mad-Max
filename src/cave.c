@@ -77,7 +77,7 @@ void cave_picture_audio(uint16_t tick) BANKED {
        approach, ankle catch, closing light, cold stone and awakening. */
     switch (tick) {
     case 0: capture_audio(0); break;
-    case 46: capture_audio(24); break;      /* Shoes hit the ledge. */
+    case 8: capture_audio(24); break;      /* Shoes hit the ledge. */
     case 115: capture_audio(48); break;
     case 152: capture_audio(72); break;
     case 228: capture_audio(98); break;     /* He appears in the opening. */

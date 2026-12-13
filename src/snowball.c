@@ -155,6 +155,8 @@ static void hold_cast(void) {
 void snowball_film(uint8_t return_mode) BANKED {
     static const uint16_t black[32]={0};
     uint8_t illustrated = story_play(STORY_SNOW_BALL, 0, 0);
+    /* Track 03 opens over Eleven's arrival. Do not load a duplicate card. */
+    if (illustrated && !return_mode) { snow_frame=0; return; }
     vsync();
     blanks();
     flags();

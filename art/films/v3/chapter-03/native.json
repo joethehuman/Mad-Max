@@ -134,5 +134,27 @@
     17
   ],
   "captions": [],
-  "caption_text": []
+  "caption_text": [],
+  "intertitles": [
+    {
+      "start": 78,
+      "end": 128,
+      "style": "voice",
+      "text": "ELEVEN\nRUN, MAX!",
+      "at": [
+        109,
+        58
+      ]
+    },
+    {
+      "start": 179,
+      "end": 218,
+      "style": "track",
+      "text": "04\nFIRST RUN",
+      "at": [
+        8,
+        8
+      ]
+    }
+  ]
 }
