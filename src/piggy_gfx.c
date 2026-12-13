@@ -383,6 +383,31 @@ static void cameo(uint8_t pose,uint8_t world,uint8_t feet) {
         object((int16_t)world+part[0]-32, (int16_t)feet+part[1]-40, part[2],part[3]);
 }
 
+static void blocked_pulse(const PigEnemy *perch){
+    /* Choose once, as Eleven can still walk during the deflection. Against
+       the rail there is no space for a wave to return past her face. */
+    static uint8_t close_hit;
+    uint8_t age=13-perch->flash;
+    int16_t x=perch->x;
+    if(age<=1)close_hit=x-(int16_t)pig_x<42;
+    if(close_hit){
+        /* The pulse crumples against the crosspiece and falls in two sparks. */
+        x-=10;
+        if(x<(int16_t)pig_x+13)x=pig_x+13;
+        if(age<5)art(SWISH,x-3,112,PSYCHIC_INK,2);
+        if(age<7)art(CRACK,x+4,106,PSYCHIC_INK,1);
+        if(age>=5){
+            uint8_t fall=age-4;
+            art(STAR,x+2+fall,108+fall,PSYCHIC_INK,1);
+            art(STAR,x+2-(fall>>1),106+2*fall,PSYCHIC_INK,1);
+        }
+    }else{
+        if(age<5)art(CRACK,x-6,108,ITEM_INK,1);
+        if(age<8)art(SWISH,x-8-2*age,112-age,PSYCHIC_INK|S_FLIPX,2);
+        else art(AURA,x-16-age,112-2*age,PSYCHIC_INK,1);
+    }
+}
+
 static void actors(void) {
     uint8_t face=pig_left?S_FLIPX:0;
     uint8_t blink=pig_invincible>12 && (pig_invincible&4);
@@ -425,14 +450,8 @@ static void actors(void) {
         pose+=a->kind==GUARD?GUARD_STAND:SMALL_STAND;
         art(pose,a->x,a->y,ink|flip,0);
         if(a->flash){
-            if(a->action==CLING){
-                /* A low shot folds back off the steel face. Match the
-                   incoming wave, then let it break up above the rail. */
-                uint8_t age=13-a->flash;
-                if(age<5)art(CRACK,a->x-6,108,ITEM_INK,1);
-                if(age<8)art(SWISH,a->x-8-2*age,112-age,PSYCHIC_INK|S_FLIPX,2);
-                else art(AURA,a->x-16-age,112-2*age,PSYCHIC_INK,1);
-            }else art(AURA,a->x+(a->left?-11:11),a->y-12,PSYCHIC_INK,1);
+            if(a->action==CLING)blocked_pulse(a);
+            else art(AURA,a->x+(a->left?-11:11),a->y-12,PSYCHIC_INK,1);
         }
         if(a->action==RECOVER)art(STAR,a->x,a->y-26,PSYCHIC_INK,1);
     }
