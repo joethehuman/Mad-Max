@@ -29,8 +29,7 @@ BUILD = ROOT / "build/films"
 SDK = Path.home() / "Library/Application Support/modretro-chromatic/toolchain/.local/gbdk/bin"
 
 
-def native_plan(name, folder):
-    plan = json.loads((folder / "native.json").read_text())
+def native_plan(name, plan):
     indices, ticks = plan["frames"], plan["ticks"]
     if (not indices or len(indices) != len(ticks) or indices != sorted(set(indices))
             or any(type(i) is not int or i < 0 for i in indices)
@@ -53,10 +52,10 @@ def native_plan(name, folder):
     return indices, ticks, captions, states
 
 
-def selected_images(source, atlas, indices, captions, finish=None, notes=()):
+def selected_images(source, atlas, indices, captions, finish, art, notes):
     # One Aseprite frame per original source cel. A change in cartridge
     # exposure timings cannot slide a retouch onto the wrong drawing.
-    paint = iter(ase_frames(finish)) if finish is not None else None
+    paint = ase_frames(finish, data=art)
     grid = Image.open(BytesIO(atlas)).convert("RGB") if atlas else None
     selected = {source_index: index for index, source_index in enumerate(indices)}
     with Image.open(BytesIO(source)) as master:
@@ -65,10 +64,9 @@ def selected_images(source, atlas, indices, captions, finish=None, notes=()):
         if grid and grid.size != (8 * 160, ((master.n_frames + 7) // 8) * 144):
             raise ValueError("Expected an eight-column full-color atlas for the complete master")
         for source_index, cel in enumerate(ImageSequence.Iterator(master)):
-            if paint is not None:
-                overlay = next(paint, None)
-                if overlay is None or overlay[0].size != master.size:
-                    raise ValueError(f"{finish}: wrong size or missing frame {source_index+1}")
+            overlay = next(paint, None)
+            if overlay is None or overlay[0].size != master.size:
+                raise ValueError(f"{finish}: wrong size or missing frame {source_index+1}")
             if source_index not in selected:
                 continue
             index = selected[source_index]
@@ -77,15 +75,14 @@ def selected_images(source, atlas, indices, captions, finish=None, notes=()):
                 picture = grid.crop((x, y, x + 160, y + 144))
             else:
                 picture = cel.convert("RGB")
-            if paint is not None:
-                picture.paste(overlay[0], (0, 0), overlay[0])
+            picture.paste(overlay[0], (0, 0), overlay[0])
             if index in captions:
                 letter_picture(picture, captions[index], "prompt")
             for note in notes:
                 if note["start"] <= source_index < note["end"]:
                     letter_picture(picture, note["text"], note["style"], note.get("at"))
             yield picture
-        if paint is not None and next(paint, None) is not None:
+        if next(paint, None) is not None:
             raise ValueError(f"{finish}: more frames than source")
 
 
@@ -96,12 +93,13 @@ def cel_key(picture, algorithm, landmarks):
 def compile_film(name):
     folder = ROOT / "art/films/v3" / name
     source = folder / "motion.gif"
-    indices, ticks, captions, states = native_plan(name, folder)
+    plan_bytes = (folder / "native.json").read_bytes()
+    plan = json.loads(plan_bytes)
+    indices, ticks, captions, states = native_plan(name, plan)
     converter = SDK / "png2hicolorgb"
     source_bytes = source.read_bytes()
     atlas = folder / "rgb.png"
     atlas_bytes = atlas.read_bytes() if atlas.is_file() else b""
-    plan = json.loads((folder / "native.json").read_text())
     eyes, notes = plan.get("eyes_xy"), plan.get("intertitles", [])
     covered = set(captions)
     for note in notes:
@@ -111,12 +109,13 @@ def compile_film(name):
             raise ValueError(f"{name}: missing or overlapping intertitle")
         covered.update(visible)
     finish = folder / "finish.aseprite"
-    if not finish.exists():
-        finish = None
-    art = finish.read_bytes() if finish else b""
+    # The per-cel converter and the later shot-wide palette fit have to
+    # see exactly the layers that were hashed, even if the artist saves
+    # the file again while the converter runs.
+    art = finish.read_bytes()
 
     def pictures():
-        return selected_images(source_bytes, atlas_bytes, indices, captions, finish, notes)
+        return selected_images(source_bytes, atlas_bytes, indices, captions, finish, art, notes)
 
     if eyes is not None and len(eyes) != len(indices):
         raise ValueError(f"{name}: expected eye landmarks for every selected exposure")
@@ -129,7 +128,7 @@ def compile_film(name):
     algorithm = sha256(portrait_dependency + Path(__file__).with_name("encode.py").read_bytes()
                        + repr(CONVERT).encode() + converter.read_bytes()).digest()
     typesetting = Path(__file__).with_name("film_type.py").read_bytes() if notes or captions else b""
-    digest = sha256(source_bytes + atlas_bytes + art + (folder / "native.json").read_bytes()
+    digest = sha256(source_bytes + atlas_bytes + art + plan_bytes
                     + inspect.getsource(native_plan).encode() + inspect.getsource(selected_images).encode()
                     + typesetting + algorithm
                     + (ROOT / "tools/lettering.py").read_bytes() + (ROOT / "tools/export_ase.py").read_bytes()).hexdigest()

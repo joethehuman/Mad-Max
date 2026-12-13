@@ -9,8 +9,9 @@ from pathlib import Path
 from PIL import Image
 
 
-def layered_frames(path):
-    data = path.read_bytes()
+def layered_frames(path, *, data=None):
+    if data is None:
+        data = path.read_bytes()
     size, magic, count, width, height, depth = struct.unpack_from('<I5H', data)
     if magic != 0xa5e0 or depth != 32 or size != len(data):
         raise ValueError(f'{path} requires the Aseprite application')
@@ -48,8 +49,8 @@ def layered_frames(path):
                                             for _, name, x, y, cel in sorted(cels)]
 
 
-def frames(path):
-    for size, duration, cels in layered_frames(path):
+def frames(path, *, data=None):
+    for size, duration, cels in layered_frames(path, data=data):
         canvas = Image.new('RGBA', size)
         for _, x, y, cel in cels:
             canvas.alpha_composite(cel, (x, y))
