@@ -80,25 +80,6 @@ for c in chars:
     fonts.extend(tilebytes(cell))
 registry+=array('font',fonts)
 
-# Reversed 3x5 lettering on an eight-pixel tape tab. Four adjacent tile
-# slots are shared by all roles since only one card is visible at a time.
-small_caps=dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (
-    "25755","65656","34443","65556","74647","74644","34553","55755","72227",
-    "11152","55655","44447","57755","57555","25552","65644","25573","65655",
-    "34216","72222","55557","55552","55775","55255","55222","71247")))
-tab_data=[]
-for label in ("ACTION","CLUE","PAUSED","RETRY","MAX","HOLLY","ELEVEN","VECNA","LUCAS","CASE","GOAL","VOICE"):
-    pixels=np.zeros((8,32),dtype=np.uint8)
-    width=len(label)*4+4
-    pixels[:7,4:4+width]=3
-    pixels[6,4:4+width]=2
-    pixels[[0,6],4]=pixels[[0,6],width+3]=0
-    for i,char in enumerate(label):
-        for y,row in enumerate(small_caps[char],1):
-            for x in range(3):
-                if int(row)&(4>>x):pixels[y,7+4*i+x]=0
-    tab_data.append(b"".join(tilebytes(pixels[:,x:x+8]) for x in range(0,32,8)))
-(GEN/"field_tabs.inc").write_text("static "+array("tabs",b"".join(tab_data)))
 # Dedication inks for the silver player, blue cassette label, orange foam and shared case edges.
 DEDICATION_SWATCHES = (
     "202838 484850 b8b8b8 f0f0e8", "202838 101018 484850 f8e0b0",

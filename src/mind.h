@@ -26,9 +26,6 @@ extern uint16_t mind_flags,mind_x,mind_mask;
 void silence(void);void chime(uint8_t);void grit(uint8_t,uint8_t);
 #include "field_card_ids.h"
 void field_strip(uint8_t card) BANKED;
-extern uint8_t field_typeset;
-enum FieldRole { FIELD_ACTION, FIELD_CLUE, FIELD_PAUSE, FIELD_RETRY, FIELD_MAX,
-    FIELD_HOLLY, FIELD_ELEVEN, FIELD_VECNA, FIELD_LUCAS, FIELD_CASE, FIELD_GOAL, FIELD_VOICE };
 void field_fade(void) BANKED;
 extern uint8_t field_pending;
 enum { DOOR_MARGIN = 3, FIELD_TUTORIAL_FRAMES = 180 };
@@ -36,15 +33,12 @@ static inline uint8_t door_frame_distance(uint8_t x,uint8_t left,uint8_t right) 
     if(x<left)return left-x;
     return x>right?x-right:0;
 }
-void field_hint(uint8_t role,const char *text) NONBANKED;
+void field_hint(uint8_t card) BANKED;
 void field_linger_hint(void) BANKED;
-void field_prompt(uint8_t role,const char *first,const char *second) NONBANKED;
 void field_dismiss(void) NONBANKED;
 uint8_t field_acknowledge(void) BANKED;
 uint8_t field_wait(void) BANKED;
-void field_tag(uint8_t role) BANKED;
-void field_card(uint8_t role,const char *first,const char *second) NONBANKED;
-void line(uint8_t,const char *);void font_load(void);void blanks(void);void flags(void);
+void font_load(void);void blanks(void);void flags(void);
 void draw_max(uint8_t,uint8_t,uint8_t,uint8_t);
 void mind_play(uint8_t resume) BANKED;
 void mind_music(void) BANKED;

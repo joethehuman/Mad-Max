@@ -264,7 +264,7 @@ static void window_text(void) {
         last_hit=pig_strip==STRIP_RETRY_ELEVEN?6:0;
         if(pig_strip!=PIG_NO_STRIP)field_strip(pig_strip);
         else if(pig_health!=RECAP_NO_HEARTS){
-            line(0,"");move_win(7,136);SHOW_WIN;
+            VBK_REG=0;fill_win_rect(0,0,20,1,208);move_win(7,136);SHOW_WIN;
         }else {HIDE_WIN;}
     }
     if(pig_room!=FIRST_RUN && pig_health!=RECAP_NO_HEARTS && (pig_dirty || last_health!=pig_health)){
@@ -461,7 +461,7 @@ static void ballroom_cast(void) {
     uint8_t prop=VECNA_INK|(pig_boss_left?0:S_FLIPX);
     if(pig_outro && !pig_door_open){
         uint8_t t=DEFEAT_END-pig_boss_ticks;
-        int8_t recoil=t<8?t/2:4;
+        int8_t recoil=t<8?(t>>1):4;
         int16_t x=(int16_t)pig_boss_x+(pig_pulse_left?-recoil:recoil);
         /* Keep the split face in frame even after the retreat to the wall. */
         if(x>147)x=147;

@@ -4,7 +4,8 @@ from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 from openingplay import Run
-from holly_boards_play import caption
+from field_cards import completed, directions
+from holly_boards_play import assert_panel
 from course_puzzles import check_door_hint, move, old_tape, resume, wait
 
 def maze(run,capture=lambda name:None,detours=False,cold=None):
@@ -76,7 +77,7 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
                             ('left',((42,'NURSERY'),(16,'BACK STAIRS')))):
         for x,label in stops:
             wait(run,lambda:run.word('mind_x')==x,(direction,))
-            assert run.g.memory[0xff40]&0x20 and caption(run,1).endswith(label)
+            assert_panel(run, directions("UP", label))
     if detours:
         run.step(80,'right');assert run.word('mind_x')==62
     take(36,5);take(21,6)
@@ -119,7 +120,8 @@ def maze(run,capture=lambda name:None,detours=False,cold=None):
     # The next track opens with the corridor film before loading its playable room.
     if run.byte('dev_mode'):
         wait(run,lambda:run.g.memory[0xff40]&0x20)
-        assert caption(run,2).endswith('BACK TO TITLE')
+        assert_panel(run, completed(True))
+        run.step(2);capture('snow-ball-return')
         run.press('a')
     wait(run,lambda:run.byte('campaign_track')==3 or run.byte('chapter_state')!=9,limit=1800)
 

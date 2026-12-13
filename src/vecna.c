@@ -137,17 +137,17 @@ static uint8_t hint(void){
     }
     return NO_HINT;
 }
-static const char *const prompts[]={""," u TALK TO HOLLY",""," u WOODLAND PATH",
-    " u RIDGE PATH"," u ENTER HOUSE"," u OPEN DRAWER","",
-    " u USE TELESCOPE",""," u ENTER CAVE"," u INSPECT STONES"," d CLIMB DOWN"};
+static const uint8_t prompts[]={0,STRIP_UP_TALK_TO_HOLLY,0,STRIP_UP_WOODLAND_PATH,
+    STRIP_UP_RIDGE_PATH,STRIP_UP_ENTER_HOUSE,STRIP_UP_OPEN_DRAWER,0,
+    STRIP_UP_USE_TELESCOPE,0,STRIP_UP_ENTER_CAVE,STRIP_UP_INSPECT_STONES,STRIP_DOWN_CLIMB_DOWN};
 static void hud(uint8_t request){
     if(field_pending)return;
     uint8_t h=hint();
-    if(!*prompts[h]){
+    if(!prompts[h]){
         if(last_hint==SHELTER_DOOR || last_hint==PINE || last_hint==FRONT_DOOR ||
                 last_hint==CAVE_DOOR || last_hint==SHAFT)field_dismiss();
         else field_linger_hint();
-    }else if(request || h!=last_hint)field_hint(FIELD_ACTION,prompts[h]);
+    }else if(request || h!=last_hint)field_hint(prompts[h]);
     last_hint=h;
 }
 /* Holly's question travels with the pair. The answering voice enters
@@ -218,10 +218,6 @@ static void enter(uint8_t room,uint8_t port){
         (mind_face?vecna_x+14:vecna_x-15);
     place_partner(holly);repaint();checkpoint(port);
 }
-static void dialogue(uint8_t role,const char *first,const char *second){
-    field_prompt(role,first,second);
-    last_keys=field_wait();last_hint=NO_HINT;
-}
 static void ascend(uint8_t room){
     HIDE_WIN;
     uint8_t target=feature_x[vecna_room];
@@ -256,7 +252,8 @@ static void interact(void){
     case SHELF_NO_GLASS:
         if(!ridge_explained){
             ridge_explained=1;
-            dialogue(FIELD_MAX,"IT'S TOO BLURRY.","I NEED A TELESCOPE.");
+            field_strip(STRIP_SAY_BLUR);
+            last_keys=field_wait();last_hint=NO_HINT;
         }
         break;
     case SCOPE_VIEW:

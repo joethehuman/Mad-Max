@@ -46,13 +46,6 @@ static void upload_film(void) NONBANKED {
     title_rows(18);
 }
 
-static void caption_tiles(void) {
-    VBK_REG=1;
-    fill_win_rect(0,0,20,2,15);
-    VBK_REG=0;
-    field_prompt(FIELD_VECNA,"MAXINE.","");
-}
-
 static void pulse(uint8_t channel, uint16_t pitch, uint8_t envelope) {
     if (channel==1) {
         APU_WRITE(NR10_REG, 0); APU_WRITE(NR11_REG, 0x40); APU_WRITE(NR12_REG, envelope);
@@ -153,7 +146,7 @@ void snowball_film(uint8_t return_mode) BANKED {
     SHOW_BKG;
 
     if (illustrated) {
-        if (!return_mode) title_rows(2);
+        if (!return_mode) title_rows(3);
         else {
             mind_face=0;
             set_bkg_palette(0,8,snow_bg_pal+32u*3);
@@ -177,10 +170,10 @@ void snowball_film(uint8_t return_mode) BANKED {
             y -= flight * 2;
             pose = tick < IMPACT ? 40 : 37;  /* Recoil, then brace against the brickwork. */
         }
-        if (tick==VECNA_LINE) caption_tiles();
+        if (tick==VECNA_LINE) field_strip(STRIP_SAY_CURSE);
         if (tick==TITLE_AT-42) {
             HIDE_WIN;
-            if (!return_mode) title_rows(2);
+            if (!return_mode) title_rows(3);
         }
         draw_max(pose,x,y,0);
         uint8_t next=light_at(tick);
@@ -197,7 +190,7 @@ void snowball_film(uint8_t return_mode) BANKED {
     if (return_mode) {
         /* The dance really happened; the selected tape ends here. Keep Max and
            the actual gym visible instead of announcing a chapter we will not play. */
-        field_card(FIELD_GOAL,"TRACK 02 COMPLETE",return_mode==2?"a BACK TO TITLE":"a TRACK LIST");
+        field_strip(return_mode==2?STRIP_RETURN_TITLE:STRIP_RETURN_TAPE);
     } else {
         HIDE_SPRITES;
         DISABLE_OAM_DMA;

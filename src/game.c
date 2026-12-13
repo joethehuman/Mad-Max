@@ -22,27 +22,7 @@ uint16_t timer;
 static uint8_t last,ride_replay,previous_count;
 static uint8_t loaded=255,slot;
 static volatile uint8_t cam_latch,pending;
-uint8_t font_id(char c){const char *p=glyphs;while(*p && *p!=c)++p;return *p?208+(uint8_t)(p-glyphs):208;}
-void line(uint8_t y,const char *s){
-    uint8_t row[20], attrs[20];
-    for(uint8_t i=0;i<20;i++){
-        char c=*s ? *s++ : ' ';
-        attrs[i]=15;
-        switch(c){
-        case 'a': row[i]=239;break; case 'b': row[i]=240;break;
-        case 's': row[i]=241;break; case 't': row[i]=242;break;
-        case 'r': attrs[i]|=S_FLIPX; /* fall through */
-        case 'l': row[i]=243;break;
-        case 'd': attrs[i]|=S_FLIPY; /* fall through */
-        case 'u': row[i]=244;break;
-        default: row[i]=font_id(c);break;
-        }
-    }
-    VBK_REG=1;set_win_tiles(0,y,20,1,attrs);
-    VBK_REG=0;set_win_tiles(0,y,20,1,row);
-}
 void font_load(void){
-    field_typeset=0;
     VBK_REG=1;set_bkg_data(208,strlen(glyphs),font);
     fill_win_rect(0,0,20,5,15);VBK_REG=0;
 }
@@ -357,9 +337,9 @@ void main(void){
         }else if(chapter_state==TRANCE){
             if(timer==1 || timer==39){
                 if(!(hit&J_A)){draw_max(skate_pose(j),world_x-camera,pavement()-z,(uint8_t)camera);continue;}
-                field_dismiss();
+                /* Keep the first line on the LCD until Vecna replaces it. */
                 if(timer==1){chime(2);timer=37;}
-                else{chime(1);timer=76;}
+                else{field_dismiss();chime(1);timer=76;}
             }
             if(timer==38)road_caption(20);
             if(timer==0)chime(3);

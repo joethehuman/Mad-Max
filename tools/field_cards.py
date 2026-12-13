@@ -6,7 +6,7 @@ same IDs as the dynamic type, and leave the combat heart cells alone.
 from PIL import Image, ImageDraw
 import numpy as np
 
-from lettering import lettering
+from lettering import centered, lettering
 from palette import GEN, array, tilebytes, file
 from track_card import TITLES
 
@@ -205,25 +205,221 @@ def pack(name, image):
     return bytes(patterns), bytes(slots[key] for key in keys)
 
 
+def directions(direction, label):
+    """Door legends clear the floor. Only the control changes on the drops."""
+    image = Image.new("L", (160, 16))
+    d = ImageDraw.Draw(image)
+    d.line((0, 0, 159, 0), fill=1)
+    d.rounded_rectangle((5, 3, 17, 13), radius=3, fill=3)
+    if direction == "LOCK":
+        d.arc((9, 5, 13, 9), 180, 360, fill=0)
+        d.rectangle((8, 8, 14, 11), fill=0)
+        d.point((11, 9), 3)
+    else:
+        d.rectangle((10, 6, 12, 11), fill=0)
+        for i in range(4):
+            y = 5+i if direction == "UP" else 11-i
+            d.line((11-i, y, 11+i, y), fill=0)
+    ink(d, label, 24, 5)
+    for x in (141, 146, 151):
+        d.line((x-3, 11, x, 5), fill=1 if x == 141 else 2, width=2)
+    return image
+
+
+def hint_cards():
+    import sys
+    from prepare import ROOT
+    sys.path.insert(0, str(ROOT / "art"))
+    try:
+        from maze_map import rooms
+    finally:
+        sys.path.pop(0)
+    captions = {d.card: (d.direction, d.label) for r in rooms if r for d in r.doors}
+    for label in ("TALK TO HOLLY", "WOODLAND PATH", "RIDGE PATH", "ENTER HOUSE", "OPEN DRAWER",
+                  "USE TELESCOPE", "ENTER CAVE", "INSPECT STONES", "CLIMB DOWN"):
+        direction = "DOWN" if label == "CLIMB DOWN" else "UP"
+        captions[direction + "_" + label.replace(" ", "_")] = direction, label
+    for key, text in sorted(captions.items()):
+        yield key, directions(*text)
+
+
+# Compact legends for the console's longer button names. Use 5x7 for all prose.
+SMALL = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (
+    "25755","65656","34443","65556","74647","74644","34553","55755","72227",
+    "11152","55655","44447","57755","57555","25552","65644","25573","65655",
+    "34216","72222","55557","55552","55775","55255","55222","71247")))
+
+
+def long_key(d, x, y, label):
+    d.rounded_rectangle((x, y, x+4*len(label)+2, y+6), radius=2, fill=3)
+    for i, c in enumerate(label):
+        for row, mask in enumerate(SMALL[c]):
+            for col in range(3):
+                if int(mask) & (4 >> col):
+                    d.point((x+2+i*4+col, y+1+row), 0)
+
+
+def pad(d, x, y, axis):
+    if axis == "all":
+        d.rectangle((x, y+2, x+8, y+4), fill=3)
+        d.rectangle((x+3, y-1, x+5, y+7), fill=3)
+        d.point((x+4, y+3), 0)
+        return
+    for i in range(9):
+        r = min(i, 8-i)
+        h = r if r < 3 else 0
+        if axis == "x":
+            d.line((x+i, y+3-h, x+i, y+3+h), fill=3)
+        else:
+            d.line((x+4-h, y+i-1, x+4+h, y+i-1), fill=3)
+
+
+def board_rule(d):
+    d.line((5, 11, 154, 11), fill=1)
+
+
+def dials():
+    image, d = lines()
+    board_rule(d)
+    ink(d, "SET THE DIALS", 5, 1)
+    long_key(d, 98, 1, "SELECT")
+    ink(d, "HELP", 131, 1)
+    pad(d, 5, 16, "x")
+    ink(d, "PICK", 17, 16)
+    pad(d, 42, 15, "y")
+    ink(d, "TURN", 54, 16)
+    for x, key, label in ((80, "A", "TEST"), (119, "B", "BACK")):
+        button(d, x, 15, key)
+        ink(d, label, x+13, 16)
+    return image
+
+
+def guess(exact, misplaced):
+    image, d = lines()
+    pill(d, 5, 3, "LAST TRY")
+    ink(d, str(exact), 67, 3)
+    ink(d, "IN PLACE", 80, 3)
+    ink(d, str(misplaced), 67, 14)
+    ink(d, "OUT OF PLACE", 80, 14)
+    return image
+
+
+def sights(zoom, focus):
+    image, d = lines()
+    board_rule(d)
+    if focus:
+        pill(d, 5, 2, "IN FOCUS")
+    else:
+        ink(d, "LINE UP SIGHTS", 5, 1)
+    pad(d, 94, 2, "y")
+    ink(d, "ZOOM", 106, 1)
+    pill(d, 137, 2, str(zoom)+"X")
+    pad(d, 5, 16, "x")
+    ink(d, "AIM", 17, 16)
+    button(d, 44, 15, "A")
+    ink(d, "TURN CAP", 58, 16)
+    button(d, 111, 15, "B")
+    ink(d, "LOWER", 125, 16)
+    return image
+
+
+def stones(message):
+    image, d = lines()
+    board_rule(d)
+    if message == "HOLD SELECT TO RESET":
+        ink(d, "HOLD", 5, 1)
+        long_key(d, 32, 1, "SELECT")
+        ink(d, "TO RESET", 63, 1)
+    else:
+        ink(d, message, 5, 1)
+    button(d, 113, 2, "B")
+    ink(d, "UNDO", 130, 1)
+    pad(d, 5, 15, "all")
+    ink(d, "PUSH", 17, 16)
+    long_key(d, 44, 16, "START")
+    ink(d, "BACK", 69, 16)
+    long_key(d, 97, 16, "SELECT")
+    ink(d, "RESET", 126, 16)
+    return image
+
+
+def reply(speaker, first, second):
+    image, d = lines()
+    d.rounded_rectangle((4, 2, 37, 10), 2, fill=3)
+    ink(d, speaker, 7 if len(speaker) == 5 else 10 if len(speaker) == 4 else 13, 3, 0)
+    button(d, 40, 3, "A")
+    d.line((6, 17, 46, 17), fill=1)
+    ink(d, first, 54, 1)
+    ink(d, second, 54, 16)
+    return image
+
+
+def notice(text):
+    image, d = lines()
+    centered(d, text, 8, 3)
+    d.line((6, 11, 18, 11), fill=2)
+    d.line((141, 11, 153, 11), fill=2)
+    return image
+
+
+def completed(dev):
+    image, d = lines()
+    ink(d, "02", 5, 2, 2)
+    ink(d, "COMPLETE", 26, 2)
+    board_rule(d)
+    button(d, 5, 15, "A")
+    ink(d, "BACK TO TITLE" if dev else "TRACK LIST", 21, 15)
+    return image
+
+
+def board_cards():
+    yield "SAY_BLUR", reply("MAX", "TOO BLURRY.", "I NEED A TELESCOPE.")
+    yield "SAY_DIALS", reply("CLUE", "ROW 1 HAS ALL 3.", "ALL OUT OF PLACE.")
+    yield "SAY_GLASS", dialogue("FOUND", "A BRASS TELESCOPE!")
+    yield "SAY_RIDGE", reply("HOLLY", "TRY THE RIDGE BY", "THE OLD PINE.")
+    yield "SAY_CAVE", reply("HOLLY", "A CAVE BELOW", "THE WHITE LEDGE!")
+    yield "DIALS", dials()
+    for exact in range(3):
+        for misplaced in range(4):
+            yield f"TRY_{exact}_{misplaced}", guess(exact, misplaced)
+    for zoom in range(1, 4):
+        yield f"ZOOM_{zoom}", sights(zoom, False)
+    yield "FOCUS", sights(2, True)
+    yield "BRANCHES", notice("BRANCHES BLOCK IT.")
+    for tag, text in (("STONES", "UNCOVER THE SHAFT"), ("NOTHING", "NOTHING TO UNDO"),
+                      ("UNDONE", "PUSH UNDONE"), ("BLOCKED", "ROCK IN THE WAY"),
+                      ("WALL", "AGAINST THE WALL"), ("HOLD", "HOLD SELECT TO RESET"),
+                      ("RESET", "STARTING OVER")):
+        yield tag, stones(text)
+    yield "SHAFT", notice("SHAFT OPEN")
+    yield "RETURN_TAPE", completed(False)
+    yield "RETURN_TITLE", completed(True)
+
+
 def build_cards():
-    # A contiguous dictionary serves the 48-tile font window even in rooms
-    # with both pattern banks full. The DMA source must stay 16-byte aligned.
-    atlas, names, deck, records = {}, [], [], []
-    for name, image in cards():
-        tiles, ids = pack(name, image)
-        names.append("STRIP_" + name)
-        records.append(len(deck))
-        deck.append(len(tiles)//16)
-        deck.extend(ids)
-        for i in range(0, len(tiles), 16):
-            offset = 16 * atlas.setdefault(tiles[i:i+16], len(atlas))
-            deck.extend((offset & 255, offset >> 8))
-    (GEN/"field_card_ids.h").write_text("#pragma once\nenum { " + ", ".join(names) + " };\n")
+    # Each region has a separate 16-byte aligned pattern atlas. IDs stay
+    # global across decks so room geometry only carries one byte per door.
+    names, records, bounds = [], [], []
+    for bank, group, panels in ((27, "field", cards()), (95, "hint", hint_cards()),
+                                (127, "board", board_cards())):
+        atlas, deck = {}, []
+        bounds.append(f"FIRST_{group.upper()}={len(names)}")
+        for name, image in panels:
+            tiles, ids = pack(name, image)
+            names.append("STRIP_" + name)
+            records.append(len(deck))
+            deck.append(len(tiles)//16)
+            deck.extend(ids)
+            for i in range(0, len(tiles), 16):
+                offset = 16 * atlas.setdefault(tiles[i:i+16], len(atlas))
+                deck.extend((offset & 255, offset >> 8))
+        size = len(atlas)*16 + len(deck)
+        print(f"{group}: {len(atlas)} patterns, {size} bytes")
+        assert size <= 16384
+        file(bank, group+"_plates", array(group+"_patterns", b"".join(atlas)) + array(group+"_plates", deck))
+    assert len(names) == len(set(names)) <= 256
+    (GEN/"field_card_ids.h").write_text("#pragma once\nenum { " + ", ".join(names+bounds) + " };\n")
     (GEN/"field_cards.inc").write_text("static " + array("strips", records, "uint16_t"))
-    file(27, "field_plates", array("field_patterns", b"".join(atlas)) + array("field_plates", deck))
-    size = len(atlas)*16 + len(deck)
-    assert size <= 16384
-    print(f"{len(names)} native field cards, {len(atlas)} patterns, {size} bytes")
 
 
 if __name__ == "__main__":

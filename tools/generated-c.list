@@ -2,6 +2,7 @@ aisle_col0.c
 aisle_col40.c
 aisle_col80.c
 bedside.c
+board_plates.c
 booth_col0.c
 booth_col40.c
 booth_patterns.c
@@ -40,6 +41,7 @@ hand_col0.c
 hand_patterns.c
 hatch_col0.c
 hatch_patterns.c
+hint_plates.c
 journey_room_0.c
 journey_room_1.c
 journey_room_2.c

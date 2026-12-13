@@ -43,20 +43,10 @@ static uint8_t nearby(void){
     }
     return nearest;
 }
-static void command(const char *key,const char *name){
-    char text[21];uint8_t i=0;
-    while(*key && i<20)text[i++]=*key++;
-    while(*name && i<20)text[i++]=*name++;
-    text[i]=0;field_card(FIELD_ACTION,text,"");
-}
 static void hud(uint8_t at,uint8_t redraw){
     if(field_pending || (!redraw && at==prompt_id))return;
     if(at==255)HIDE_WIN;
-    else{
-        const MazeDoor *d=doors+at;
-        if(d->kind==MZ_BLOCKED)field_card(FIELD_CLUE,d->label,"");
-        else command(d->kind==MZ_DROP?" d ":" u ",d->label);
-    }
+    else field_strip(doors[at].card);
     prompt_id=at;
 }
 static void speak(uint8_t kind){

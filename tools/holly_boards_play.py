@@ -1,10 +1,27 @@
 """Controller probes for the clock, optical sighting and cave floor in Chapter 5."""
-GLYPHS = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-:.'!+>#*?"
+import numpy as np
+
+from field_cards import dials, dialogue, guess, notice, reply, sights, stones
+from palette import tilebytes
 
 
-def caption(run, row):
-    tiles = run.g.memory[0, 0x9C00 + row*32:0x9C00 + row*32 + 20]
-    return "".join(GLYPHS[t - 208] if 208 <= t < 208+len(GLYPHS) else "?" for t in tiles).rstrip()
+def assert_panel(run, expected):
+    """Check every shade of the live window, including icons and the plate's position.
+
+    Read the map and both VRAM banks directly. This also works at a threshold
+    crossing before the emulator has scanned out a full frame in the new room.
+    """
+    m = run.g.memory
+    assert m[0xff40] & 0x20 and m[0xff4b] == 7 and m[0xff4a] == 144 - expected.height
+    patterns = bytes(m[1, 0x8d00:0x9000])
+    pixels = np.asarray(expected)
+    for y in range(0, expected.height, 8):
+        row = 0x9c00 + (y // 8) * 32
+        assert bytes(m[1, row:row+20]) == bytes([15])*20
+        for i, tile in enumerate(m[0, row:row+20]):
+            x = 8*i
+            ofs = (tile - 208)*16
+            assert ofs >= 0 and patterns[ofs:ofs+16] == tilebytes(pixels[y:y+8, x:x+8]), (x, y, tile)
 
 
 def ready(run, board):
@@ -21,7 +38,7 @@ def finish(run, board):
         if run.byte("holly_board") != board:
             return
         run.step(1)
-    raise AssertionError(("puzzle did not close", board, caption(run, 2)))
+    raise AssertionError(("puzzle did not close", board))
 
 
 def clock(run, capture=lambda label: None):
@@ -29,20 +46,19 @@ def clock(run, capture=lambda label: None):
     capture("clock-drawer")
     run.press("select")
     capture("clock-help")
-    assert caption(run, 1) == "ROW 1 HAS ALL THREE"
-    assert caption(run, 2) == "IN THE WRONG SPOTS."
+    assert_panel(run, reply("CLUE", "ROW 1 HAS ALL 3.", "ALL OUT OF PLACE."))
     run.check_prompt();run.press("a")
-    assert caption(run, 2).endswith("BACK")
+    assert_panel(run, dials())
     run.press("a")  # One / one / one, only the middle copy counts.
-    assert caption(run, 1) == "1 IN PLACE" and caption(run, 2) == "0 OUT OF PLACE"
+    assert_panel(run, guess(1, 0))
     assert not run.byte("field_pending")
     for key in ("up", "right", "up", "up"):  # Spider / clock face / one.
         run.press(key)
     run.press("a")
-    assert caption(run, 1) == "0 IN PLACE" and caption(run, 2) == "3 OUT OF PLACE"
+    assert_panel(run, guess(0, 3))
     capture("clock-wrong-guess")
     run.step(130)
-    assert caption(run, 2).endswith("BACK")
+    assert_panel(run, dials())
     def last_try():
         return [run.g.memory[0, 0x9800 + row*32:0x9814 + row*32] for row in (8,9)]
     recorded = last_try()
@@ -51,10 +67,12 @@ def clock(run, capture=lambda label: None):
         assert last_try() == recorded
     capture("clock-next-try")
     run.press("a")
-    assert caption(run, 1)=="A BRASS TELESCOPE!" and run.byte("field_pending")
+    assert_panel(run, dialogue("FOUND", "A BRASS TELESCOPE!"))
+    assert run.byte("field_pending")
     capture("clock-telescope")
     run.step(10);run.step(90,"a")
-    assert caption(run, 2)=="THE OLD PINE." and run.byte("field_pending")
+    assert_panel(run, reply("HOLLY", "TRY THE RIDGE BY", "THE OLD PINE."))
+    assert run.byte("field_pending")
     assert run.byte("holly_board")==1 and not run.byte("journey_ready")
     capture("holly-ridge-clue")
     run.press("a");finish(run, 1)
@@ -63,15 +81,14 @@ def clock(run, capture=lambda label: None):
 def scope(run, aligned=True, capture=lambda label: None):
     ready(run, 2)
     if not aligned:
-        assert "BRANCHES" in caption(run, 1)
+        assert_panel(run, notice("BRANCHES BLOCK IT."))
         capture("telescope-branches")
         assert not run.byte("field_pending")
         finish(run, 2)
         return
     # A single finish on all three rings. Partial settings must not reveal the answer.
-    def sight(locked=False):
-        label = "IN FOCUS" if locked else "LINE UP SIGHTS"
-        assert caption(run, 0).endswith(label)
+    def sight(zoom=1, locked=False):
+        assert_panel(run, sights(zoom, locked))
         oam = run.g.memory[0xFE00:0xFEA0]
         palettes = {oam[i+3] & 7 for i in range(0, len(oam), 4)
                     if 0 < oam[i] < 136 and 0 < oam[i+1] < 168}
@@ -79,33 +96,34 @@ def scope(run, aligned=True, capture=lambda label: None):
 
     sight()
     run.press("select")
-    assert caption(run, 2).endswith("LOWER") and not run.byte("field_pending")
+    assert_panel(run, sights(1, False))
+    assert not run.byte("field_pending")
     for _ in range(4):
         run.press("right")
     sight()
     capture("telescope-1x")
     run.press("up")
-    assert caption(run, 1).endswith("2X"), caption(run, 1)
+    assert_panel(run, sights(2, False))
     run.step(36)
     assert run.byte("holly_board") == 2  # Right zoom, wrong cap orientation.
-    sight()
+    sight(2)
     capture("telescope-cap")
     run.press("up")
-    assert caption(run, 1).endswith("3X"), caption(run, 1)
+    assert_panel(run, sights(3, False))
     run.press("a")
     run.step(36)
     assert run.byte("holly_board") == 2  # Right cap, wrong zoom.
-    sight()
+    sight(3)
     # Land on the correct zoom, then rotate all the way around to the right
     # angle again. The last A stays down through the confirmation.
     run.press("a"); run.press("down")
     run.press("a"); run.press("a")
     run.step(12, "a")
-    sight(True)
+    sight(2, True)
     capture("telescope-focus")
     run.step(42, "a")
     assert run.byte("field_pending")
-    assert "WHITE LEDGE" in caption(run, 2), caption(run, 2)
+    assert_panel(run, reply("HOLLY", "A CAVE BELOW", "THE WHITE LEDGE!"))
     capture("telescope-matched")
     run.step(38)
     run.press("a");run.step(30);capture("telescope-cave")
@@ -115,7 +133,8 @@ def scope(run, aligned=True, capture=lambda label: None):
 def rocks(run, capture=lambda label: None):
     ready(run, 3)
     capture("cave-board")
-    assert caption(run, 1)=="UNCOVER THE SHAFT" and not run.byte("field_pending")
+    assert_panel(run, stones("UNCOVER THE SHAFT"))
+    assert not run.byte("field_pending")
     key_for = {"L":"left", "R":"right", "U":"up", "D":"down"}
 
     def follow(steps):
@@ -127,28 +146,31 @@ def rocks(run, capture=lambda label: None):
 
     start = board()
     run.press("b")
-    assert caption(run, 1) == "NOTHING TO UNDO"
+    assert_panel(run, stones("NOTHING TO UNDO"))
     # Try the rock at the left wall, walk away and undo the push.
     follow("LLDDR")
     run.press("b")
-    assert caption(run, 1) == "PUSH UNDONE"
+    assert_panel(run, stones("PUSH UNDONE"))
     assert board() != start
     capture("cave-undo")
     run.press("select")
-    assert caption(run, 1).endswith("TO RESET") and board() != start
+    assert_panel(run, stones("HOLD SELECT TO RESET"))
+    assert board() != start
     run.step(42,"select")
     run.step(6)
-    assert board() == start and caption(run, 1) == "STARTING OVER"
+    assert board() == start
+    assert_panel(run, stones("STARTING OVER"))
     capture("cave-reset")
     # Go round the left stone instead. Run two rocks together at the bend.
     follow("LDDLDRR")
     blocked = board()
     run.press("right")
-    assert caption(run, 1) == "ROCK IN THE WAY" and board() == blocked
+    assert_panel(run, stones("ROCK IN THE WAY"))
+    assert board() == blocked
     assert not run.byte("field_pending")
     capture("cave-blocked")
     follow("DRURRRUUL")
-    assert caption(run, 1) == "SHAFT OPEN", caption(run, 1)
+    assert_panel(run, notice("SHAFT OPEN"))
     run.step(18)
     capture("cave-uncovered")
     assert not run.byte("field_pending")
