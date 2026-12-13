@@ -37,6 +37,8 @@ static void film_maps(void) {
 }
 
 uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED {
+    uint8_t replay=scene==STORY_SNOW_REPLAY;
+    if(replay)scene=STORY_SNOW_BALL;
     story_bank = story_catalog[scene];
     if (!story_bank) return 0;
     story_address = story_addresses[scene];
@@ -53,7 +55,7 @@ uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED 
     DISABLE_OAM_DMA;
     const uint16_t length = story_lengths[scene];
     uint16_t score_start = tape_score_frame;
-    uint8_t pending=scene==STORY_TAPE?2:scene==STORY_SNOW_BALL;
+    uint8_t pending=scene==STORY_TAPE || replay?2:scene==STORY_SNOW_BALL;
     uint8_t acknowledged=0;
     story_holding=0;
     story_skip_mask = skip_keys | (pending ? J_A : 0);
@@ -89,6 +91,13 @@ uint8_t story_play(uint8_t scene, uint8_t skip_keys, uint8_t skip_after) BANKED 
             last = keys;
         }
         if (!--story_ticks) {
+            /* State 3 is the final unlettered shot of Track 02. Only
+               replays flip to the return bar on the hidden page. A held
+               during the closing shot cannot dismiss the return prompt. */
+            if(story_caption_state==3){
+                if(!replay)break;
+                acknowledged=0;
+            }
             if(story_caption_state==2){
                 story_holding=1;
                 last=story_keys;

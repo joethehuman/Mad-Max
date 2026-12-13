@@ -138,8 +138,6 @@ road9.c
 roof_col0.c
 roof_col40.c
 sheet.c
-snowball_art.c
-snowball_tiles.c
 stone_art.c
 storm_sector_0.c
 storm_sector_1.c

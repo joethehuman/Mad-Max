@@ -215,6 +215,34 @@ def compile_film(name):
     return payloads, ticks, fades, states
 
 
+def add_replay_prompt(payloads, ticks, fades, states):
+    """Preload a replay-only transport bar under the existing Snow Ball close.
+
+    Palette register four is replaced immediately before y=128 and on
+    alternate lines thereafter. Leave every earlier pixel and pen alone.
+    """
+    from encode import decode, TILES_SIZE, write_tiles, write_palettes
+    from field_cards import replay_bar
+
+    assert not states[-1]
+    bank = bytearray(payloads[-1])
+    for y in (16, 17):
+        offset = TILES_SIZE + y*32
+        bank[offset:offset+20] = bytes([8 | 4])*20
+    groups, indices, palettes = decode(bank)
+    slots = np.unique(groups[128:])
+    assert not np.intersect1d(slots, groups[:128]).size
+    indices[128:] = np.asarray(replay_bar())
+    palettes[slots] = ((24, 24, 32), (104, 72, 64), (248, 160, 88), (248, 224, 184))
+    write_tiles(bank, indices)
+    write_palettes(bank, palettes)
+    states[-1] = 3
+    states.append(2)
+    ticks.append(1)
+    fades.append(0)
+    payloads.append(bytes(bank))
+
+
 def main():
     rom_path = Path(sys.argv[1])
     rom = bytearray(rom_path.read_bytes())
@@ -222,6 +250,8 @@ def main():
         r"^DEF (\S+) 0x([\da-fA-F]+)$", rom_path.with_suffix(".noi").read_text(), re.M)}
     BUILD.mkdir(parents=True, exist_ok=True)
     films = [(name, *compile_film(name)) for name in NAMES]
+    # The normal campaign reference stops before this optional A hold.
+    add_replay_prompt(*films[NAMES.index("chapter-02")][1:])
     embed(rom, symbols, films)
     tape = json.loads((ROOT / "art/films/v3/chapter-05/native.json").read_text())
     marks = [tape[key] for key in ("bedside_tick", "play_tick", "shaft_tick", "flare_tick")]

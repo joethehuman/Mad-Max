@@ -26,7 +26,6 @@ mkdir -p build/gen
 (cd build/gen && "$py" -B ../../tools/sprites.py)
 "$py" -B tools/pack.py
 "$py" -B tools/mindart.py
-"$py" -B tools/snowball.py
 "$py" -B tools/piggyart.py
 "$py" -B tools/vecnaart.py
 "$py" -B art/storm_courses.py

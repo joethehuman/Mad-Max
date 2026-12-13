@@ -362,13 +362,14 @@ def notice(text):
     return image
 
 
-def completed(dev):
-    image, d = lines()
-    ink(d, "02", 5, 2, 2)
-    ink(d, "COMPLETE", 26, 2)
-    board_rule(d)
-    button(d, 5, 15, "A")
-    ink(d, "BACK TO TITLE" if dev else "TRACK LIST", 21, 15)
+def replay_bar():
+    image = Image.new("L", (160, 16))
+    d = ImageDraw.Draw(image)
+    d.line((0, 0, 159, 0), fill=1)
+    ink(d, "02", 6, 5, 2)
+    ink(d, "COMPLETE", 26, 5)
+    button(d, 103, 5, "A")
+    ink(d, "RETURN", 118, 5)
     return image
 
 
@@ -392,8 +393,6 @@ def board_cards():
                       ("RESET", "STARTING OVER")):
         yield tag, stones(text)
     yield "SHAFT", notice("SHAFT OPEN")
-    yield "RETURN_TAPE", completed(False)
-    yield "RETURN_TITLE", completed(True)
 
 
 def build_cards():
