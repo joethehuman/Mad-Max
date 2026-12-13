@@ -32,7 +32,7 @@ def solve():
     for state in states:
         player, rocks = state
         # Two sprites across per piece. Include the moving piece on both
-        # source and destination rows, plus room for two single-cell effects.
+        # source and destination rows, plus Max's detail overlay and one effect.
         rows = Counter(i // WIDTH for i in (*rocks, player))
         actors = max(actors, max(rows.values()))
         if SHAFT not in rocks:

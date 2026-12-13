@@ -243,17 +243,46 @@ for data,ink in exact_cells(floor,inks(TERRAIN),"Shaft floor"):
     ids.append(index & 255)
     attrs.append(ink | (8 if index>=256 else 0))
 atlas.output.extend((arr("floor_map",ids),arr("floor_attr",attrs)))
+# Keep the poses fully painted in the master. At most one eight-pixel
+# detail strip overlaps each half of Max, even while she is pushing.
 parts=[]
+detail_tiles=[]
+detail_x=[]
+piece_inks=inks(PIECES)
 for i,(im,_) in enumerate(frames(journey/"Shaft pieces.aseprite")):
-    assert im.size==(16,16) and (i<8 or (im.getbbox()[2]<=8 and im.getbbox()[3]<=8))
-    # The first eight frames occupy four consecutive tiles. The rest are
-    # the two faces, dust, the reflection, and the impact star.
-    cells=exact_cells(im,inks(PIECES),"Shaft pieces")
-    expected=([0,0,1,1] if i<2 else [2,2,3,3]) if i<8 else [[4],[4],[5],[6],[7]][i-8]
-    for (data,ink),owner in zip(cells,expected):
-        assert ink==owner,(i,ink,owner)
-        parts.append(data)
-assert len(parts)==37
+    assert im.size==(16,16)
+    if i==0 or i>=7:
+        expected=(0,0,1,1) if i==0 else ((5,5,7)[i-7],)
+        if i>=7:
+            assert im.getbbox()[2]<=8 and im.getbbox()[3]<=8
+            im=im.crop((0,0,8,8))
+        for (data,ink),owner in zip(exact_cells(im,piece_inks,"Shaft pieces"),expected):
+            assert ink==owner,(i,ink,owner)
+            parts.append(data)
+        continue
+    for half,accent in enumerate((4,6)):
+        base=Image.new("L",(16,8))
+        extra=Image.new("L",(16,8))
+        primary=piece_inks[2+half]
+        for y in range(8):
+            for x in range(16):
+                *color,alpha=im.getpixel((x,y+8*half))
+                assert alpha in (0,255)
+                if not alpha:continue
+                color=tuple(color)
+                if color in primary[1:]:
+                    base.putpixel((x,y),primary.index(color))
+                else:
+                    assert color in piece_inks[accent][1:],(i,x,y,color)
+                    extra.putpixel((x,y),piece_inks[accent].index(color))
+        box=extra.getbbox() or (0,0,0,0)
+        assert box[2]-box[0]<=8,("Max detail too wide",i,half)
+        left=min(8,box[0])
+        detail_x.append(left)
+        detail_tiles.append(pat(extra.crop((left,0,left+8,8))))
+        parts.extend(pat(base.crop((x,0,x+8,8))) for x in (0,8))
+assert len(parts)==31 and len(detail_tiles)==12
+parts.extend(detail_tiles)
 atlas.output.extend((arr("board_colors",stone_colors(TERRAIN),"uint16_t"),
                      arr("piece_colors",stone_colors(PIECES),"uint16_t"),
                      arr("piece_patterns",b"".join(parts))))
@@ -261,6 +290,7 @@ atlas.finish("holly_stone_art.h")
 assert 1<=len(ROCKS)<=8 and all(0<i%WIDTH<WIDTH-1 and WIDTH<i<len(CELLS)-WIDTH for i in FLOOR)
 (out/"holly_stone_layout.h").write_text(
     f"enum {{ START_CELL={START}, SHAFT={SHAFT}, STONES={len(ROCKS)}, COLUMNS={WIDTH} }};\n"
+    + arr("detail_x",detail_x)
     + arr("stone_start",ROCKS)
     + arr("cave_floor",(int(i in FLOOR) for i in range(len(CELLS))))
     + arr("cell_x",(i%WIDTH*16 for i in range(len(CELLS))))

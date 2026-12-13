@@ -274,10 +274,10 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
 #include "holly_stone_layout.h"
 
 enum { UNDO_COUNT=64, RESET_HOLD=32 };
-enum { PIECE=0, COVER=4, FRONT=8, SIDE=12, BACK=16,
-       BRACED=12, FACE=32, PROFILE, DUST, GLEAM, KNOCK };
-/* The face, dust and impact star must be in front of the larger pieces. */
-enum { EFFECT_OAM=0, FACE_OAM=2, BODY_OAM=3, ROCK_OAM=7 };
+enum { PIECE=0, FRONT=4, SIDE=8, BACK=12, BRACED=12,
+       DUST=28, GRIT, KNOCK, DETAILS };
+/* One effect plus one detail tile per line leaves space for four pieces. */
+enum { EFFECT_OAM=0, FACE_OAM=1, CLOTHES_OAM=2, BODY_OAM=3, ROCK_OAM=7 };
 enum { WALK, PUSH, BLOCK, FINISH };
 static const int8_t delta[]={-1,1,-COLUMNS,COLUMNS};
 static uint8_t player_cell, stones[STONES], history[UNDO_COUNT], head, count;
@@ -321,7 +321,7 @@ static void position(uint8_t cell,int8_t offset,uint8_t *x,uint8_t *y) {
 static void draw_rock(uint8_t index,int8_t offset) {
     uint8_t x,y,cell=stones[index];
     position(cell,offset,&x,&y);
-    four_tiles(ROCK_OAM+4*index,cell==SHAFT?COVER:PIECE,0,x,y,0);
+    four_tiles(ROCK_OAM+4*index,PIECE,0,x,y,0);
 }
 static void draw_walker(int8_t offset) {
     uint8_t x,y,flip=facing==1?S_FLIPX:0;
@@ -329,14 +329,16 @@ static void draw_walker(int8_t offset) {
     uint8_t pose=facing==3?FRONT:facing==2?BACK:SIDE;
     if(ticks && (motion==PUSH || motion==FINISH || (motion==BLOCK && moving_rock<STONES)))pose+=BRACED;
     four_tiles(BODY_OAM,pose,2,x,y,flip);
-    if(facing==2)hide_sprite(FACE_OAM);
-    else piece(FACE_OAM,facing<2?PROFILE:FACE,4|flip,x+(facing==0?2:flip?6:4),y+2);
+    uint8_t accent=(pose-FRONT)>>1;
+    uint8_t face=detail_x[accent],clothes=detail_x[accent+1];
+    piece(FACE_OAM,DETAILS+accent,4|flip,x+(flip?8-face:face),y);
+    piece(CLOTHES_OAM,DETAILS+accent+1,6|flip,x+(flip?8-clothes:clothes),y+8);
 }
 static void place_pieces(void) {
     DISABLE_OAM_DMA;
     for(uint8_t i=0;i<STONES;++i)draw_rock(i,0);
     draw_walker(0);
-    hide_sprite(EFFECT_OAM);hide_sprite(EFFECT_OAM+1);
+    hide_sprite(EFFECT_OAM);
     ENABLE_OAM_DMA;
 }
 static void reset_stones(void) {
@@ -424,15 +426,14 @@ static void open_shaft(void) {
     move_win(7,120);
     for(uint8_t i=0;i<76;++i){
         vsync();
-        if(i==0){holly_shaft_light(1);chime(4);}
+        if(i==0)chime(4);
         if(i==8)chime(7);
-        if(i==16){holly_shaft_light(0);chime(10);}
+        if(i==16)chime(10);
+        /* Loose grit falls between the rails, then a smaller trickle. */
         DISABLE_OAM_DMA;
-        if(i<24){
-            uint8_t rise=i>>1;
-            piece(EFFECT_OAM,GLEAM,6,x-2,y+8-rise);
-            piece(EFFECT_OAM+1,GLEAM,6,x+10,y+4-rise);
-        }else{hide_sprite(EFFECT_OAM);hide_sprite(EFFECT_OAM+1);}
+        if(i<12)piece(EFFECT_OAM,i<6?DUST:GRIT,5,x+4,y-2+i);
+        else if(i>=17 && i<26)piece(EFFECT_OAM,GRIT,5,x+3,y+i-17);
+        else hide_sprite(EFFECT_OAM);
         ENABLE_OAM_DMA;
     }
 }

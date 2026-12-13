@@ -472,17 +472,26 @@ def boards():
     compare("stone board/floor", actual, cgb(master("vecna/journey/Shaft floor")[0]))
     pieces = indices(d["piece_patterns"])
     colors = d["piece_colors"].reshape(-1, 4)
+    offsets = unit("holly_stone_layout.h", 228)["detail_x"]
     for i, im in enumerate(master("vecna/journey/Shaft pieces")):
-        size = 16 if i < 8 else 8
-        first = 4*i if i < 8 else 32+i-8
+        size = 16 if i < 7 else 8
+        first = 4*i if i < 7 else 28+i-7
         cell = np.asarray(im)[:size, :size]
         actual = np.zeros((size, size), dtype=np.uint16)
         for j in range((size//8)**2):
-            owner = (0 if i<2 else 2) + j//2 if i<8 else (4,4,5,6,7)[i-8]
+            owner = (0 if i==0 else 2) + j//2 if i<7 else (5,5,7)[i-7]
             tile = pieces[first+j]
             x, y = 8*(j%2), 8*(j//2)
-            assert np.array_equal(tile != 0, cell[y:y+8,x:x+8,3] != 0)
             actual[y:y+8,x:x+8] = colors[owner, tile]
+        if 1 <= i <= 6:
+            for half, owner in enumerate((4, 6)):
+                index = (i-1)*2+half
+                tile = pieces[31+index]
+                x,y = int(offsets[index]),8*half
+                strip = actual[y:y+8,x:x+8]
+                assert not (strip[tile != 0]).any()
+                strip[tile != 0] = colors[owner, tile[tile != 0]]
+        assert np.array_equal(actual != 0, cell[:, :, 3] != 0)
         compare("stone board/piece " + str(i), actual, words(cell))
     # Compare the fixed outer housing across every field of view and optical pan.
     from PIL import Image, ImageDraw
