@@ -99,13 +99,6 @@ for label in ("ACTION","CLUE","PAUSED","RETRY","MAX","HOLLY","ELEVEN","VECNA","L
                 if int(row)&(4>>x):pixels[y,3+4*i+x]=0
     tab_data.append(b"".join(tilebytes(pixels[:,x:x+8]) for x in range(0,32,8)))
 (GEN/"field_tabs.inc").write_text("static "+array("tabs",b"".join(tab_data)))
-# The last four inks are also used for the live lettering on the J-card.
-MENU_SWATCHES = (
-    "202838 303848 485868 80b8b0", "202838 985048 e88058 f8b868",
-    "202838 407078 80b8b0 f8e0b0", "202838 985048 d8b888 f8e0b0",
-    "f8e0b0 d8b888 80b8b0 202838", "f8e0b0 d8b888 407078 786858",
-    "202838 303848 485868 f8e0b0", "202838 303848 407078 80b8b0",
-)
 # Dedication inks for the silver player, blue cassette label, orange foam and shared case edges.
 DEDICATION_SWATCHES = (
     "202838 484850 b8b8b8 f0f0e8", "202838 101018 484850 f8e0b0",
@@ -159,33 +152,8 @@ def plate(name, bank, ticks, tiles, palettes):
     registry += 'const Shot '+name+'_shots[]={{'+f'{bank},{ticks},{key}'+'}};\n'
 
 
-title=Image.open(BUILD/'title.png').convert('RGB')
-plate('title',24,1,*opening_tiles(title,MENU_SWATCHES))
-# The bottom edge of the cassette shares tile row 11 with the top pixel
-# of the first menu highlight. Keep the seven artwork rows in both states.
-strip=title.crop((24,88,136,96))
-rows=[]
-attrs=[]
-for selected in (False,True):
-    if selected:strip.paste((248,224,176),(0,7,112,8))
-    tiles,_=opening_tiles(strip,MENU_SWATCHES)
-    rows.extend(raw for raw,_ in tiles)
-    attrs.extend(8|pal for _,pal in tiles)
-menu="static "+array("sleeve_edge",b"".join(rows))+"static "+array("sleeve_attr",attrs)
-# Six-pixel letter advances leave clear gaps between the three checkboxes.
-from PIL import ImageDraw
-from lettering import lettering
-for mode,name in enumerate(("hard","easy","medium")):
-    band=Image.new("L",(144,8));draw=ImageDraw.Draw(band)
-    for left,label in ((0,"EASY"),(46,"MEDIUM"),(108,"HARD")):
-        draw.rectangle((left,1,left+6,7),outline=3)
-        if label.lower()==name:draw.line([(left+1,4),(left+3,6),(left+6,2)],fill=3)
-        lettering(draw,label,left+9,1,3)
-    tiles=b"".join(tilebytes(np.asarray(band)[:,x:x+8]) for x in range(0,144,8))
-    menu+="static "+array("mode_"+name,tiles)
-(GEN/"menu_details.inc").write_text(menu)
 from track_card import build_card
-build_card(GEN,array)
+build_card()
 rise, rise_palettes, rise_accents, rise_objects = encode_levitation()
 # An incremental build can still have banks from an earlier, longer timeline.
 for stale in GEN.glob('rise*.c'):
@@ -214,6 +182,5 @@ with (GEN/"rise0.c").open("a") as legacy:
 plate('other',55,1,*classify([Image.open(BUILD/'other.png')],reserve_ui=True))
 # Banks 56–60 hold gameplay and menus. Room data starts at 64.
 plate('dedication',61,1,*opening_tiles(Image.open(BUILD/'dedication.png'),DEDICATION_SWATCHES))
-plate('liner',62,1,*opening_tiles(Image.open(BUILD/'liner.png'),MENU_SWATCHES))
 (GEN/'registry.c').write_text('#include "game.h"\n'+registry)
 print(f'Packed {width} road columns and {len(rise)} exact levitation cels.')

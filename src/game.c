@@ -254,23 +254,16 @@ static const uint8_t *paint_shot(const Shot *s){
     VBK_REG=0;
     return p;
 }
-static const uint16_t black[32]={0};
 uint8_t scene_work[1538];
 
-/* The caller supplies a palette for a cold load. A live transition leaves
-   the card black while the caller draws its text, then reveals it together. */
-void opening_background(const Shot *shot, const uint16_t *colors) {
+void dedication_background(void) {
     uint8_t caller = CURRENT_BANK;
-    if (colors) {
-        DISPLAY_OFF;
-    } else {
-        vsync();
-        set_bkg_palette(0,8,black);
-    }
-    blanks(); flags(); paint_shot(shot);
-    if (colors) set_bkg_palette(0,8,colors);
-    font_load(); SHOW_BKG;
+    tape_dim_display();
+    paint_shot(dedication_shots);
     SWITCH_ROM(caller);
+    vsync();
+    set_bkg_palette(0,8,dedication_pal);
+    SHOW_BKG;
 }
 void road_column(uint16_t col){
     uint8_t caller=CURRENT_BANK;

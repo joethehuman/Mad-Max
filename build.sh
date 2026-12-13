@@ -17,6 +17,7 @@ mkdir -p build/gen
 "$ase" -b 'art/Wheel shadow.aseprite' --save-as build/shadow.png
 "$ase" -b 'art/After School.aseprite' --save-as build/ride.png
 "$ase" -b 'art/Campaign.aseprite' --save-as build/title.png
+"$ase" -b art/Reels.aseprite --sheet build/reels.png --sheet-columns 6 --data build/reels.json --format json-array
 "$ase" -b art/Dedication.aseprite --save-as build/dedication.png
 "$ase" -b 'art/Tape Liner.aseprite' --save-as build/liner.png
 "$ase" -b 'art/Tape Status Glyphs.aseprite' --save-as build/tape-status.png

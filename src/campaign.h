@@ -56,6 +56,6 @@ extern uint8_t opening_page,opening_cursor;
 void track_card(uint8_t fresh) BANKED;
 void opening_dedication(void) BANKED;
 uint8_t opening_menu(uint8_t first_page) BANKED;
-void opening_background(const Shot *shot, const uint16_t *colors);
+void dedication_background(void);
 uint8_t font_id(char c);
 #endif
