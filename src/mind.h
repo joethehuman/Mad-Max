@@ -36,11 +36,10 @@ static inline uint8_t door_frame_distance(uint8_t x,uint8_t left,uint8_t right) 
 void field_hint(uint8_t card) BANKED;
 void field_linger_hint(void) BANKED;
 void field_dismiss(void) NONBANKED;
-uint8_t field_acknowledge(void) BANKED;
-uint8_t field_wait(void) BANKED;
 void font_load(void);void blanks(void);void flags(void);
 void draw_max(uint8_t,uint8_t,uint8_t,uint8_t);
 void mind_play(uint8_t resume) BANKED;
+void mind_score_start(void) BANKED;
 void mind_music(void) BANKED;
 void mind_sound(uint8_t cue) BANKED;
 #endif

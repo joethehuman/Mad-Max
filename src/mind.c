@@ -3,6 +3,7 @@
 #include "mind_maze.h"
 #include "campaign.h"
 #include "story_film.h"
+#include "skate.h"
 #include "maze_layout.h"
 #include "tape.h"
 
@@ -140,7 +141,8 @@ static uint8_t use_exit(uint8_t index,uint8_t edge){
 void mind_play(uint8_t resume) BANKED {
     const SaveGame *s=saves+active_slot;
     uint8_t film=dev_mode || s->cleared>=2?STORY_SNOW_REPLAY:STORY_SNOW_BALL;
-    chapter_state=9;silence();mind_flags=0;mind_face=0;mind_step=0;
+    if(chapter_state!=END){silence();mind_score_start();}
+    chapter_state=9;mind_flags=0;mind_face=0;mind_step=0;
     if(resume==2){mind_room=CONTACT;story_play(film,0,0);return;}
     uint8_t room=resume?s->room:MAZE_GRAVE,x=resume?(uint8_t)s->x:24;
     if(room>=MAZE_ROOM_COUNT || room==CONTACT){room=MAZE_GRAVE;x=24;}

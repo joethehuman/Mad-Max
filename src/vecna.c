@@ -153,7 +153,7 @@ static void hud(uint8_t request){
 /* Holly's question travels with the pair. The answering voice enters
    when she joins Max, then drops an octave on the far side of the ridge. */
 static uint8_t journey_beat, journey_wait;
-static void journey_music(void){
+void journey_music(void) BANKED {
     static const uint16_t notes[][8]={
         {N_Eb4,0,0,N_C4,0,0,N_G4,0},{N_F4,0,0,0,N_C4,0,0,0},
         {N_Eb4,0,N_G4,0,N_Bb4,0,0,N_G4},{0,0,N_C5,0,0,0,N_Bb4,0},
@@ -236,9 +236,9 @@ static void interact(void){
         mind_face=vecna_x>vecna_holly_x;
         frame(0);
         field_strip(STRIP_SAY_CREEK);
-        field_acknowledge();
+        holly_wait(MORE_DIALOGUE);
         field_strip(STRIP_SAY_BOX);
-        last_keys=field_wait();last_hint=NO_HINT;
+        last_keys=holly_wait(LAST_PAGE);last_hint=NO_HINT;
         vecna_progress|=J_TALKED;checkpoint(JOURNEY_LEFT);place_partner(vecna_holly_x);
         partner_left=!mind_face;repaint();break;
     case SHELTER_DOOR:ascend(JOURNEY_WOODS);break;
@@ -253,7 +253,7 @@ static void interact(void){
         if(!ridge_explained){
             ridge_explained=1;
             field_strip(STRIP_SAY_BLUR);
-            last_keys=field_wait();last_hint=NO_HINT;
+            last_keys=holly_wait(LAST_PAGE);last_hint=NO_HINT;
         }
         break;
     case SCOPE_VIEW:
@@ -362,7 +362,7 @@ uint8_t vecna_play(uint8_t resume) BANKED {
     for(;;){
         if(field_pending){
             /* A held on arrival belongs to the preceding action. */
-            last_keys=field_wait();continue;
+            last_keys=holly_wait(LAST_PAGE);continue;
         }
         uint8_t k=joypad(),e=k&~last_keys;last_keys=k;
         if(e&J_START){

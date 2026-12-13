@@ -39,6 +39,23 @@ static void board_tone(void) {
         case 739: thought=0;break;
     }
 }
+/* Continue the current room or puzzle phrase underneath the text.
+   Only a new A press turns a page, including after a held interaction. */
+uint8_t holly_wait(uint8_t last_page) BANKED {
+    uint8_t last=joypad();
+    for(;;){
+        vsync();
+        uint8_t keys=joypad();
+        if(holly_board)board_tone();
+        else journey_music();
+        if(keys & ~last & J_A){
+            grit(0x24,0x12);
+            if(last_page)field_dismiss();
+            return keys;
+        }
+        last=keys;
+    }
+}
 static void open_board(void) {
     thought=0;
     silence();
@@ -84,7 +101,7 @@ static uint8_t direction(uint8_t held, uint8_t edges, uint8_t interval) {
     return 0;
 }
 static void board_wait(void) {
-    previous_keys=field_wait();
+    previous_keys=holly_wait(LAST_PAGE);
     repeat_key=0;
 }
 static void clock_wheels(const uint8_t *wheel, uint8_t selected) {
@@ -149,7 +166,7 @@ uint8_t holly_clock(void) BANKED {
         vsync();
     }
     field_strip(STRIP_SAY_GLASS);
-    field_acknowledge();
+    holly_wait(MORE_DIALOGUE);
     field_strip(STRIP_SAY_RIDGE);
     board_wait();
     return leave_board(1);

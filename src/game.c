@@ -291,6 +291,7 @@ static void end_card(void){
     set_bkg_palette(7,1,tape_font_colors);
     SHOW_BKG;SHOW_SPRITES;
     chapter_state=END;
+    mind_score_start();
 }
 void main(void){
     uint8_t menu_page=MAIN_MENU;
@@ -311,7 +312,7 @@ void main(void){
             if(ride_replay && (hit&(J_START|J_A|J_B))){chapter_state=TITLE;menu_page=TRACK_LIST;}
             else if(hit&(J_START|J_A))track=2;
             else if(hit&J_B){chapter_state=TITLE;menu_page=TRACK_LIST;}
-            else vsync();
+            else{mind_music();vsync();}
             if(!track)continue;
         }
         if(track){

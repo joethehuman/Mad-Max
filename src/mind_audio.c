@@ -1,8 +1,13 @@
 #pragma bank 59
 #include "mind_maze.h"
 #include "score.h"
+#include "skate.h"
 
 static uint8_t phase,wait,ring;
+void mind_score_start(void) BANKED {
+    phase=ring=0;
+    wait=12;
+}
 void mind_sound(uint8_t cue) BANKED {
     ring=15;
     if(cue==3)chime(8);
@@ -25,11 +30,14 @@ void mind_music(void) BANKED {
     static const uint16_t dance[]={N_D4,N_C4,N_Bb3,N_A3,N_D4,N_F4,N_C4,N_D4};
     if(ring)--ring;
     if(wait){--wait;return;}
-    uint8_t back=mind_room>=MAZE_LOBBY;
+    /* The first bar can begin on the cemetery card. Crossing into the
+       playable graveyard leaves it running, even on a quick A press. */
+    uint8_t room=chapter_state==END?MAZE_GRAVE:mind_room;
+    uint8_t back=room>=MAZE_LOBBY;
     uint8_t step=phase&7,bar=(phase++>>3)&7;
-    wait=mind_room==MAZE_DANCE?16:back?19:22;
-    if((mind_room==MAZE_HALL || mind_room==MAZE_WEST ||
-        mind_room==MAZE_RAFTERS || mind_room==MAZE_EAST)
+    wait=room==MAZE_DANCE?16:back?19:22;
+    if((room==MAZE_HALL || room==MAZE_WEST ||
+        room==MAZE_RAFTERS || room==MAZE_EAST)
         && !(step&3) && !ring)grit((step&4)?0x17:0x27,0x21);
     uint16_t root=back?dance[bar]:cellar[bar];
     if(!step)round_note(root,228,SOFT);
