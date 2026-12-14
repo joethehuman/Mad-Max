@@ -14,7 +14,7 @@ Both controllers store horizontal velocity in 1/32 pixels per step. The board us
 
 The numbered anchors are part of the save format. Preserve their meaning when editing `tools/prepare.py` and `art/storm_courses.py`. Keep the hazard layer in the editable road master aligned with the authored marks. Validate every other layer against the original if re-authoring it.
 
-Only First Run has lower recovery shelves. Both courses use vertical platforms moving through 17 heights in 128 steps. Compare the old and new foot positions to the old and new surface heights, including at a reversal. Launch from the carried position. For a short landing in a valley, release A on the way up to leave room for the next jump.
+Both courses have a single route. Shuttles move 18 pixels either way in a 128-step cycle or 24 pixels either way in 160 steps. The longer cycle has its own clock so it does not jump at byte wrap. Lifts reach 16 pixels above and below the center in 128 steps. After the storm warning, its advance slows while Max has footing, especially on a carrier. The storm still closes if she stands still. Compare the old and new foot positions to the old and new surface heights, including at a reversal. Launch from the carried position. For a short landing in a valley, release A on the way up to leave room for the next jump.
 
 ## Transfer limits
 
@@ -31,12 +31,12 @@ Hidden pattern uploads use single 16-byte CGB general DMA transfers at double sp
 
 ## Focused checks
 
-Use the same local Python and ROM as in the [build guide](README.md#building-and-testing). Run the full campaign when changing the shared renderer or chapter handoffs. The following checks cover the road retries and last Easy checkpoint, the two types of moving terrain, both recovery routes, and the linked movement art.
+Use the same local Python and ROM as in the [build guide](README.md#building-and-testing). Run the full campaign when changing the shared renderer or chapter handoffs. The following checks cover the road retries and last Easy checkpoint, the two types of moving terrain, phase windows, repeated versus adaptive inputs, and the linked movement art.
 
 ```sh
 python tools/course_ride_play.py 'build/Mad Max.gbc' /tmp/max-board
 python tools/storm_course_play.py 'build/Mad Max.gbc' --mechanics
-python tools/storm_course_play.py 'build/Mad Max.gbc' --track 4 --alternate
+python tools/storm_course_play.py 'build/Mad Max.gbc' --compare
 python tools/storm_course_play.py 'build/Mad Max.gbc' --easy
 python tools/check_gameplay_art.py 'build/Mad Max.gbc'
 python tools/check_gameplay_vram.py 'build/Mad Max.gbc' /tmp/max-display
