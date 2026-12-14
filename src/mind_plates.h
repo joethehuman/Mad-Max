@@ -26,8 +26,8 @@ static inline void load_maze_plate(const MazePlate *p){
         set_data((uint8_t*)0x9000,p->patterns+4096u,(upper>128u?128u:upper)*16u);
         if(upper>128u)set_data((uint8_t*)0x8800,p->patterns+6144u,(upper-128u)*16u);
     }
-    VBK_REG=1;set_bkg_tiles(0,0,p->cols,16,p->attrs);
-    VBK_REG=0;set_bkg_tiles(0,0,p->cols,16,p->map);
+    VBK_REG=1;set_bkg_tiles(0,0,p->cols,18,p->attrs);
+    VBK_REG=0;set_bkg_tiles(0,0,p->cols,18,p->map);
     /* A few map cells under the same dark transition as the plate.
        Changes to the shared hall are visible on all four floors. */
     const Ajar *door=p->doors;
@@ -36,7 +36,6 @@ static inline void load_maze_plate(const MazePlate *p){
         VBK_REG=1;set_bkg_tiles(door->x,door->y,door->w,door->h,door->tiles+door->w*door->h);
         VBK_REG=0;set_bkg_tiles(door->x,door->y,door->w,door->h,door->tiles);
     }
-    VBK_REG=1;fill_bkg_rect(0,16,32,2,8);VBK_REG=0;fill_bkg_rect(0,16,32,2,208);
     memcpy(maze_room_colors,p->palette,sizeof(maze_room_colors));
 }
 #endif

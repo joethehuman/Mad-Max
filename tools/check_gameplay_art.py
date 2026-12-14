@@ -157,7 +157,7 @@ def ride_materials(actual):
 
 def maze_backdrop(room, im):
     """Details such as the broken beams live directly on the room master."""
-    return cgb(im)[:128, :maze_map.rooms[room].width].copy()
+    return cgb(im)[:144, :maze_map.rooms[room].width].copy()
 
 
 def maze():
