@@ -92,8 +92,9 @@ static void load_colors_and_tiles(const PigScene *s) NONBANKED {
 static void reveal_colors(uint8_t bank,const uint16_t *colors) NONBANKED {
     uint8_t old=CURRENT_BANK;
     SWITCH_ROM(bank);
-    set_bkg_palette(0,8,colors);
+    set_bkg_palette(0,intro_active?7:8,colors);
     SWITCH_ROM(old);
+    if(intro_active)set_bkg_palette(7,1,tape_font_colors);
 }
 
 static void queue(uint8_t x, uint8_t y, uint8_t id, uint8_t attr) {
@@ -185,6 +186,18 @@ static void reveal_room(void) {
     }
     SHOW_SPRITES;
     room_covered=0;
+}
+
+/* The title and controls share the tape gold until the window clears.
+   Return palette 7 to the room before the first health display. */
+uint8_t pig_intro(void) BANKED {
+    uint16_t hud[4];
+    intro_stage(3);
+    pig_draw();
+    if(!intro_wait())return 0;
+    read_bank(scene->room,hud,(const uint8_t *)(scene->colors+28),sizeof(hud));
+    set_bkg_palette(7,1,hud);
+    return 1;
 }
 
 static void ballroom_tiles(void) {

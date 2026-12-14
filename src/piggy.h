@@ -63,6 +63,7 @@ void piggy_release_recap(void) BANKED;
 uint8_t piggy_play(uint8_t entry) BANKED;
 void pig_end_wall(void) BANKED;
 void pig_load(void) BANKED;
+uint8_t pig_intro(void) BANKED;
 void pig_draw(void) BANKED;
 void pig_cue(uint8_t cue) BANKED;
 void pig_score(void) BANKED;

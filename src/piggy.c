@@ -618,11 +618,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
     pig_health=FULL_HEALTH;paused=pig_beat=0;
     if(start==HALL)story_play(STORY_SCHOOL, 0, 0);
     enter(start);
-    if(start==HALL){
-        intro_stage(3);
-        pig_draw();
-        if(!intro_wait()){silence();return 0;}
-    }
+    if(start==HALL && !pig_intro()){silence();return 0;}
     pig_dirty=1;
     if(entry==PIG_RELEASE){
         pig_door_open=pig_outro=1;pig_boss_phase=4;

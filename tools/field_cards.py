@@ -361,8 +361,7 @@ def chapter_card(track):
     """Title on the room map, controls on the window. Share one tile budget."""
     image = Image.new("L", (160, 48))
     d = ImageDraw.Draw(image)
-    # The heart palette reverses the two middle values in the school.
-    accent, rule = (1, 2) if track == 3 else (2, 1)
+    accent, rule = 2, 1
     ink(d, f"0{track}", 6, 8, accent)
     for x in (22, 26):
         d.line((x, 14, x+3, 8), fill=accent, width=2)

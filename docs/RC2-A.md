@@ -16,7 +16,9 @@ The ride and maze backgrounds reach the bottom edge when the window closes. Maze
 
 ## RC2-B coordination
 
-Keep the first-hall call in `src/piggy.c` after the school arrival and the first draw in `src/piggy_gfx.c` with window updates suppressed while `intro_active` is set. Refresh the health HUD on release using `pig_dirty`. RC2-B owns the health layout, combat and related checks. If the HUD palette changes, check the two middle inks in `chapter_card(3)` and the health assertions in `tools/full_course_campaign.py`. Keep `pig_end_wall()` darkening the complete field before unregistering the gym palette split.
+Keep the first-hall `pig_intro()` call after the school arrival. Its first draw uses `tape_font_colors` for palette 7. The title number, slashes and PLAY share the gold ink used by the other chapter cards. On release it restores the actual room’s palette 7, so the health artwork can use its own inks. Leave the card indices alone when integrating the waffle HUD.
+
+In `pig_draw()`, suppress both `window_text()` and the post-commit window move while `intro_active` is set. Keep `pig_dirty` on release and on each new room. RC2-B owns the health layout, combat and related checks. Keep `pig_end_wall()` darkening the complete field before unregistering the gym palette split. Check the title color with `tools/chapter_intro_play.py` and the health assertions with `tools/full_course_campaign.py`.
 
 ## RC2-C coordination
 
