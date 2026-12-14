@@ -126,7 +126,7 @@ box(0,88,159,95,pink)
 box(0,96,159,103,apricot)
 box(0,104,159,143,haze)
 -- Stagger the sky in short ordered runs. Keep a quiet band behind
--- the lettering and stop before the silhouette of the clock tower.
+-- the lettering and taper the lower bands into the glow around the sun.
 local weave={{0,8,2,10},{12,4,14,6},{3,11,1,9},{15,7,13,5}}
 local function twilight(top,depth,upper,lower)
   for y=top,top+depth-1 do
@@ -141,6 +141,8 @@ twilight(45,13,night,deep)
 twilight(66,7,deep,plum)
 twilight(76,5,plum,mauve)
 twilight(84,4,mauve,pink)
+twilight(92,4,pink,apricot)
+twilight(100,4,apricot,haze)
 -- Thin bands of cirrus are held off the school clock.
 path({0,69,22,69,25,70,46,70},plum)
 box(126,65,159,67,plum);ln(119,68,158,68,plum)
