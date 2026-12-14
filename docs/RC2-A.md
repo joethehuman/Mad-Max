@@ -1,6 +1,6 @@
 # RC2-A presentation and integration
 
-This branch starts at RC1 `2e052b7`. It keeps both battery formats, the cassette menus, dedication and music. Use the combined cartridge for the final hardware pass.
+This branch starts at RC1 `2e052b7`. It keeps the two tape slots, the save layout, the cassette menus, dedication and music. Use the combined cartridge for the final hardware pass.
 
 ## Player flow
 
@@ -23,6 +23,8 @@ Keep the first-hall call in `src/piggy.c` after the school arrival and the first
 - `src/first_run.c` stages each storm entrance after the first render and restores palette 7 on release. Preserve the retry, saved-ledge and pending-film bypasses. Keep the outgoing window and world together until the film takes over. If the Lucas encounter changes the last line or its trigger, adapt `enter_opening()` in the campaign replay to match.
 - `src/vecna.c` defers the first shelter hint until the title clears. Leave Holly’s current hint and puzzle state in charge after that. Changes to the controller routes belong in `tools/storm_course_play.py` and `tools/holly_journey_play.py`.
 - If a control changes, update the corresponding instruction in `tools/field_cards.py`. Keep the single fresh-press gate at each entrance.
+
+RC2-C at `e72e113` also touches `README.md`, `src/first_run.c`, `tools/field_cards.py`, `tools/full_course_campaign.py` and `tools/storm_course_play.py`. Keep its new board cards between `SAY_BLUR` and `SAY_CAVE`, the new movement driver and the Lucas stop. In the replay, Chapter 4 still advances twenty steps and Chapter 6 stays beside Lucas. Both tracks need the fresh entrance press before the driver starts.
 
 ## Checks after integration
 
