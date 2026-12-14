@@ -1,6 +1,7 @@
 """Controller replay of the new school course using a private completed-Ch2 tape."""
 import argparse
 from binascii import crc_hqx
+from functools import lru_cache
 import hashlib
 import io
 from pathlib import Path
@@ -8,6 +9,8 @@ import re
 import tempfile
 
 from pyboy import PyBoy
+from export_ase import frames
+from piggy_hud import EFFECTS, FX_BASE, WAFFLE_BASE
 
 
 EMERGE, DORMANT, PERCH, DIVE = range(6, 10)
@@ -17,6 +20,22 @@ AMBUSH_DOORS = {1: 256, 5: 712, 6: 124}
 WAFFLES = (364, 396, 504)
 EXIT_CENTERS = (659, 824, 1016)
 EXIT_WAVES = (3, 6, 10)
+
+
+@lru_cache(None)
+def meter_cels(name, punch=False):
+    path=Path(__file__).resolve().parents[1]/'art/piggy'/(name+'.aseprite')
+    cels=[im.convert('RGB').point(lambda n: n & 248) for im,_ in frames(path)]
+    if punch:
+        # The binding meter borrows the warmer attack inks during the punch.
+        warmer={(176,64,96):(176,72,80), (248,144,136):(248,168,128)}
+        for cel in cels:
+            for y in range(cel.height):
+                for x in range(cel.width):
+                    color=cel.getpixel((x,y))
+                    if color in warmer:cel.putpixel((x,y),warmer[color])
+    return cels
+
 
 def seeded_tape():
     record=bytearray((77,88,7,1,0,0,39,0,0,0,116,0,2,0,1,0,0,0,0))
@@ -77,17 +96,20 @@ class Run:
         if not self.artifacts:return
         self.gb.screen.image.save(self.artifacts/(label+'.png'))
 
-    def boot(self,easy=False,room=0,cold=False):
-        self.step([],300);assert self.mem('opening_page')==1
-        self.tap('down')  # Track List opens the saved tape's track and difficulty controls.
-        for _ in range(2):self.tap('a')
-        assert self.mem('opening_page')==5
-        if easy and not cold:
-            for _ in range(4):self.tap('down')
-            self.tap('right')
-            for _ in range(4):self.tap('up')
-        if easy:assert self.mem('course_assist')==1
+    def boot(self,mode=0,room=0,cold=False):
+        self.step([],300)
+        assert self.mem('opening_page')==1 and self.mem('opening_cursor')==1
+        if not cold:
+            self.tap('down')  # Track List opens the saved tape's difficulty controls.
+            for _ in range(2):self.tap('a')
+            assert self.mem('opening_page')==5
+            if mode:
+                for _ in range(4):self.tap('down')
+                self.tap('right' if mode==1 else 'left')
+                for _ in range(4):self.tap('up')
+        # Cold boots use Continue directly on the title.
         self.tap('a')
+        assert self.mem('course_assist')==mode
         for _ in range(550):
             if self.mem('campaign_track')==3 and self.mem('chapter_state')==10:break
             assert not self.mem('story_holding')
@@ -95,6 +117,58 @@ class Run:
         self.step([],4)
         assert self.val('room')==room and self.val('health')==9
         assert not self.mem('field_pending')
+
+    def check_hud(self):
+        """Read both map banks and the LCD enable, then compare the actual pixels
+        to the editable cels on rendered replays. Call after a settled display."""
+        mem=self.gb.memory
+        row=int(self.val('strip')!=255)
+        assert mem[0xff40]&0xe3==0xe3 and mem[0xff4b]==7 and mem[0xff4a]==128-8*row
+        assert not self.mem('mind_vblank_overrun') and self.mem('mind_map_peak')<=60
+        for i in range(3):
+            fill=min(3,max(0,self.val('health')-3*i))
+            for dy in range(2):
+                addr=0x9c00+32*(row+dy)+14+2*i
+                tile=WAFFLE_BASE+4*fill+2*dy
+                assert mem[0,addr:addr+2]==[tile,tile+1] and mem[1,addr:addr+2]==[15,15]
+            if self.artifacts:
+                x=112+i*16
+                image=self.gb.screen.image.crop((x,128,x+16,144)).convert('RGB')
+                assert image==meter_cels('Health and bindings')[fill], ('waffle',i,fill,self.frames)
+            if self.val('room')==6:
+                hp=min(3,max(0,self.val('boss_hp')-3*i))
+                addr=0x9c00+32*(row+1)+3*i
+                tile=224+3*hp
+                assert mem[0,addr:addr+3]==[tile,tile+1,tile+2] and mem[1,addr:addr+3]==[1]*3
+                if self.artifacts:
+                    x=i*24
+                    image=self.gb.screen.image.crop((x,136,x+24,144)).convert('RGB')
+                    assert image==meter_cels('Vecna meter',self.val('boss_action')==PUNCH)[hp], ('binding',i,hp,self.frames)
+
+    def room_checks(self,entrances):
+        for room,entry in entrances.items():
+            self.restore(entry)
+            self.step([],44)
+            self.check_hud()
+            self.snap(f'room-{room}')
+            # Pause before the school tutorial would time out as well as in
+            # the three rooms that never pass through the tutorial.
+            for tick in range(26):
+                self.step({'start'} if tick in (2,3,15,16) else ())
+                if self.artifacts:
+                    for n in range(3):
+                        x=112+n*16
+                        fill=min(3,max(0,self.val('health')-3*n))
+                        assert self.gb.screen.image.crop((x,128,x+16,144)).convert('RGB')==meter_cels('Health and bindings')[fill]
+                if tick in (11,25):
+                    assert (self.val('strip')==255)==(tick==25)
+                    self.check_hud()
+                    self.snap(f'room-{room}-'+('pause' if tick==11 else 'resume'))
+        self.restore(entrances[0])
+        self.step([],225)
+        assert self.val('strip')==255
+        self.check_hud()
+        print('PASS window, palette attributes, tutorial expiry and pause/resume in every room.')
 
     def snapshot(self):
         state=io.BytesIO();self.gb.save_state(state)
@@ -179,11 +253,12 @@ class Run:
         return False
 
     def play(self,crouch=False):
-        start=self.frames;seen=set();entrances={0:self.snapshot()};hearts=9;history=[];photographed=set();boss_hits=[];boss_moves=set();rafters=set()
+        start=self.frames;seen=set();entrances={0:self.snapshot()};health=9;history=[];photographed=set();boss_hits=[];boss_moves=set();rafters=set()
         leap_positions = set()
         leap_directions = set()
         centered = set()
         reached_center = set()
+        meter_frame = None
         last_waffle = self.word('waffle_x')
         while self.frames-start<14500:
             r,w,h=self.val('room'),self.val('wave'),self.val('health')
@@ -196,13 +271,13 @@ class Run:
                     if self.presented_at_exit(r):
                         centered.add(r)
             waffle = self.word('waffle_x')
-            if h > hearts:
+            if h > health:
                 ballroom_refill = r == 6 and r not in entrances and h == FULL_HEALTH
                 picked_up = (r < 3 and last_waffle and not waffle
-                             and h == min(FULL_HEALTH, hearts + 3))
+                             and h == min(FULL_HEALTH, health + 3))
                 assert ballroom_refill or picked_up, ('unexpected health gain', r, w, history)
             last_waffle = waffle
-            if h!=hearts:history.append((self.frames-start,r,w,h));hearts=h
+            if h!=health:history.append((self.frames-start,r,w,h));health=h
             assert h,('defeated',r,w,self.word('x'),history)
             if self.mem('campaign_track')==4:break
             if not self.val('outro') and self.val('encounter_live') and w not in seen:
@@ -211,6 +286,11 @@ class Run:
                 hp=self.val('boss_hp')
                 if not boss_hits or boss_hits[-1]!=hp:
                     boss_hits.append(hp)
+                    if hp<9:meter_frame=self.frames+3
+                if self.frames==meter_frame:
+                    self.check_hud()
+                    assert self.val('boss_phase')==(9-hp)//3
+                    self.snap(f'vecna-health-{hp}')
                 move=(self.val('boss_phase'),self.val('boss_action'))
                 if move[1] == FALL_TELL:
                     rafters.add(self.val('drop_target'))
@@ -233,7 +313,7 @@ class Run:
                     centered.add(previous)
                 assert previous in centered, ('missing centered exit frame', previous, EXIT_CENTERS[previous])
                 entrances[r]=self.snapshot()
-                print('door',r,'frames',self.frames-start,'hearts',h,flush=True)
+                print('door',r,'frames',self.frames-start,'health',h,flush=True)
             if self.val('outro'):
                 active=self.frames-start
                 self.snap('rescue')
@@ -254,6 +334,9 @@ class Run:
                     if self.mem('pending_tracks')==3:break
                     self.step()
                 assert self.mem('pending_tracks')==3
+                self.step((),5)
+                self.check_hud()
+                self.snap('vecna-health-0')
                 for _ in range(800):
                     if self.mem('campaign_track')==4:break
                     assert not self.mem('story_holding')
@@ -294,8 +377,7 @@ class Run:
             assert not self.word('waffle_x'), ('missed waffle', room, self.word('x'))
             self.step([], 52)
             hp = self.val('health')
-            tiles = (205, 202, 203, 206)
-            assert self.gb.memory[0x9c11:0x9c14] == [tiles[min(3, max(0, hp-i*3))] for i in range(3)]
+            self.check_hud()
             self.snap(f'waffle-{room}-after')
             assert not self.mem('field_pending')
             # Leave its original position and make a second pass.
@@ -496,6 +578,7 @@ class Run:
                         hit_x, hit_y = x, y
                         self.snap(f'vecna-hit-{attack}-{response}')
                     if action==PUNCH and response=='duck' and self.val('vine_tip') in (0,159):
+                        self.check_hud()
                         self.snap('vecna-duck-clearance')
                     if action == attack:
                         if attack == BOLT:
@@ -566,11 +649,11 @@ class Run:
             self.step()
         assert self.mem('pig_enemies',9+2)==120
         self.snap('classroom-door')
-        hearts=self.val('health')
+        health=self.val('health')
         for _ in range(60):
             self.step({'b'})
             if not list(self.actors())[1][1]:break
-        assert not list(self.actors())[1][1] and self.val('health')==hearts
+        assert not list(self.actors())[1][1] and self.val('health')==health
         for _ in range(160):
             self.step({'right'})
             if self.val('room')==1:break
@@ -590,17 +673,153 @@ class Run:
         self.step({'a','b','right'},12)
         assert self.val('y')<120 and next(self.actors())[1]==0,'A rising push should cross a nearby Demodog.'
         self.restore(entrances[1])
-        values=[];hearts=self.val('health')
+        values=[];health=self.val('health')
         for _ in range(600):
             self.step(self.buttons())
             hp=next(self.actors())[1]
             if hp or values:
                 if not values or values[-1]!=hp:values.append(hp)
             if values and hp==0:break
-        assert values==[3,2,1,0] and self.val('health')==hearts,values
+        assert values==[3,2,1,0] and self.val('health')==health,values
         print('PASS ranged tap defeats the Demodog, a clean counter defeats the Demogorgon in three hits.')
 
-    def failed(self,entrance,easy):
+    def feedback_checks(self,entrance):
+        # Read actual OAM. Look for the blocked pulse in two pieces, then
+        # for the whole travelling wave alongside all four target corners.
+        self.restore(entrance)
+        seen=set()
+        addr=self.symbols['pig_pose_34']  # SWISH
+        bank,offset=divmod(addr,65536)
+        count=self.gb.memory[bank,offset]
+        wave=set(self.gb.memory[bank,offset+1:offset+1+3*count][2::3])
+        for _ in range(400):
+            self.step(self.boss_buttons())
+            if self.val('room')!=6:break
+            raw=self.gb.memory[0xfe00:0xfea0]
+            tiles=[raw[n+2] for n in range(0,160,4) if raw[n] and not raw[n+3]&8]
+            effects=[EFFECTS[t-FX_BASE] for t in tiles if FX_BASE<=t<FX_BASE+len(EFFECTS)]
+            if 'DEFLECT' in effects and 'blocked' not in seen:
+                assert self.val('boss_hp')==9 and effects.count('DEFLECT')==2
+                seen.add('blocked')
+                self.snap('blocked')
+            if 'SPARKS' in effects:seen.add('dispersed')
+            if effects.count('TARGET')+effects.count('LOCK_ON')==4 and wave<=set(tiles):
+                seen.add('aim')
+            if 'BURST' in effects:
+                assert self.val('boss_hp')==8
+                seen.add('strike')
+                break
+        assert seen=={'blocked','dispersed','aim','strike'},seen
+        self.step((),3)
+        self.check_hud()
+        self.snap('strike')
+        self.tap('start')
+        assert self.val('strip')!=255 and self.val('boss_hp')==8
+        self.check_hud()
+        self.tap('start')
+        assert self.val('strip')==255 and self.val('boss_hp')==8
+        self.check_hud()
+        print('PASS guard deflection, intact shot at the open target, hit and paused boss health.')
+
+    def contact_checks(self,entrance):
+        self.restore(entrance)
+        # No shooting. Stand by the left corner and hop over the low vine.
+        for _ in range(400):
+            action=self.val('boss_action')
+            if action==LEAP_TELL:break
+            jump=action==BOLT and (abs(self.signed_word('sweep_x')-self.word('x'))<24 or self.val('y')<120)
+            self.step({'a'} if jump else ())
+        assert action==LEAP_TELL and self.val('health')==9
+        tell=self.snapshot()
+        def land(state,mark,targets):
+            for target in targets:
+                self.restore(state)
+                for _ in range(120):
+                    if self.val('boss_action')==WAIT:break
+                    x=self.word('x')
+                    self.step({'left'} if x>target else {'right'} if x<target else ())
+                assert self.val('boss_x')==mark and self.word('x')==target
+                self.step((),18)
+                if abs(target-mark)<14:
+                    assert self.val('health')==8 and self.val('cause')==6 and self.val('invincible')
+                    assert self.word('x')>=39 if mark==17 else self.word('x')<=121
+                    self.snap(f'land-{target}')
+                else:
+                    assert self.val('health')==9 and self.word('x')==target
+                self.check_hud()
+
+        land(tell,17,(10,17,30,31,60))
+        # Approach on foot from x=60. Keep leaning into him past the i-frames.
+        for _ in range(48):
+            self.step({'left'})
+            if self.val('health')!=9:break
+        assert self.val('health')==8 and self.val('cause')==7 and self.val('invincible')
+        self.step({'left'},12)
+        assert self.word('x')>=39
+        self.snap('body-contact')
+        self.step({'left'},54)
+        assert self.val('health')==8 and not self.val('invincible')
+        self.check_hud()
+        # Same launch, this time deliberately run through his shadow.
+        self.restore(tell)
+        crossed=False
+        for _ in range(110):
+            self.step({'right'})
+            if self.val('boss_action')==LEAP and abs(self.word('x')-self.val('boss_x'))<=2:
+                crossed=True
+                self.snap('under-leap')
+            if self.val('boss_action')==WAIT:break
+        assert crossed and self.val('health')==9 and self.word('x')>90
+        # Sidestep the falling vines and try the return leap at the far wall.
+        for _ in range(600):
+            action=self.val('boss_action')
+            if action==LEAP_TELL:break
+            x,target=self.word('x'),self.val('drop_target')
+            keys={'right'} if x<113 else ()
+            if action in (FALL_TELL,FALL):
+                keys={'left' if target>110 else 'right'} if abs(x-target)<25 else ()
+            self.step(keys)
+        assert action==LEAP_TELL and self.val('health')==9
+        land(self.snapshot(),143,(129,130,143,149))
+        print('PASS both corner landings, one-pixel escapes, held body contact and running under a leap.')
+
+    def school_health_checks(self,entrances,mode):
+        # Take a real bite and leave the elevated pickup in place. A damaged
+        # waffle must survive both doorways and a pause in the new room.
+        self.restore(entrances[0])
+        for _ in range(300):
+            if self.val('health')<9:break
+            self.step({'right'} if self.word('x')<85 else ())
+        assert self.val('health')==8
+        for room in (1,2):
+            for _ in range(1800):
+                if self.val('room')==room:break
+                self.step(self.buttons())
+            self.step((),32)
+            assert self.val('room')==room and self.val('health')==8
+            self.check_hud()
+            self.tap('start')
+            self.check_hud()
+            self.tap('start')
+            self.check_hud()
+            self.snap(f'carried-{room}')
+
+        for room in (0,1,2):
+            self.restore(entrances[room])
+            for _ in range(2200):
+                if not self.val('health'):break
+                self.step({'right'} if self.word('x')<(134 if room==2 else 85) else ())
+            self.step((),12)
+            assert not self.val('health') and self.val('strip')!=255
+            self.check_hud()
+            self.tap('a')
+            self.step((),20)
+            assert self.val('room')==(room if mode==1 else min(room,1) if mode==2 else 0)
+            assert self.val('health')==9 and self.val('strip')==255
+            self.check_hud()
+        print('PASS partial health across both school doors and retries from all three wings.')
+
+    def failed(self,entrance,mode):
         self.restore(entrance)
         hp=self.val('health')
         losses=[]
@@ -614,11 +833,8 @@ class Run:
             if losses:assert self.frames-losses[-1]>=60
             hp=current;losses.append(self.frames)
             self.step([],5)
-            # The HUD stores empty, one-third, two-thirds and full heart tiles.
-            if current:
-                tiles=(205,202,203,206)
-                expected=[tiles[min(3,max(0,current-i*3))] for i in range(3)]
-                assert self.gb.memory[0x9c11:0x9c14]==expected
+            self.check_hud()
+            self.snap(f'health-{hp}')
         assert self.val('boss_hp')==9 and len(losses)>=7
         assert self.val('health')==0,(hp,self.val('boss_action'),self.word('x'))
         defeat=self.snapshot()
@@ -626,27 +842,29 @@ class Run:
         self.snap('eleven-defeated');self.tap('b');self.step([],40)
         assert self.mem('opening_page')==1 and self.mem('chapter_state')==0
         self.restore(defeat);self.tap('a')
-        assert self.val('room')==(6 if easy else 0) and self.val('health')==9
+        self.step([],24);self.check_hud()
+        assert self.val('room')==(6 if mode else 0) and self.val('health')==9
         assert self.val('boss_hp')==9 and not self.val('boss_phase')
-        assert self.word('waffle_x') == (0 if easy else WAFFLES[0])
-        print('PASS ballroom defeat, A restores three hearts at',('Snow Ball' if easy else 'first hall'))
+        assert self.word('waffle_x') == (0 if mode else WAFFLES[0])
+        print('PASS ballroom defeat, A restores three waffles at',('Snow Ball' if mode else 'first hall'))
 
-    def cold_continue(self,entrances):
-        for room,anchor in ((1,4),(2,7)):
+    def cold_continue(self,entrances,mode):
+        # The saved school door and the one-attempt ballroom retry differ.
+        for room in (1,2,6):
             self.restore(entrances[room])
-            for _ in range(180):
-                self.step()
-                if self.mem('pig_checkpoints')==anchor:break
+            self.step([],48)
+            resume=0 if not mode else 1 if mode==2 or room==1 else 2
+            anchor=(0,4,7)[resume]
             assert self.mem('pig_checkpoints')==anchor
-            self.step([],14)
-            # Cut power after the in-game doorway write, boot a new emulator
-            # on this test-only battery, then select Continue -> Tape -> Resume.
             self.gb.stop(save=True)
             self.open_emulator()
-            self.boot(easy=True,room=room,cold=True)
+            self.boot(mode,room=resume,cold=True)
+            self.step([],44)
             assert self.word('x')==24 and self.val('health')==9
             assert self.mem('saves',1)==2 and self.mem('pig_checkpoints')==anchor
-            print('PASS cold Continue preserved Easy and returned to',('classrooms' if room==1 else 'gym corridor'))
+            self.check_hud()
+            self.snap(f'cold-{room}-to-{resume}')
+        print('PASS cold title Continue after classroom, west wing and ballroom entry.')
 
     def close(self):self.gb.stop(save=False);self.temp.cleanup()
 
@@ -654,13 +872,18 @@ class Run:
 if __name__=='__main__':
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument('rom',type=Path);cli.add_argument('--captures',type=Path)
-    cli.add_argument('--easy',action='store_true');cli.add_argument('--crouch','--bypass',action='store_true')
+    modes=cli.add_mutually_exclusive_group()
+    modes.add_argument('--easy',dest='mode',action='store_const',const=1,default=0)
+    modes.add_argument('--medium',dest='mode',action='store_const',const=2)
+    cli.add_argument('--crouch','--bypass',action='store_true')
     args=cli.parse_args();run=Run(args.rom,args.captures)
     try:
-        run.boot(args.easy);entrances=run.play(args.crouch)
+        run.boot(args.mode);entrances=run.play(args.crouch)
+        run.room_checks(entrances);run.feedback_checks(entrances[6]);run.contact_checks(entrances[6])
         run.waffle_checks(entrances);run.ambush_checks(entrances)
         run.recoil_checks(entrances);run.boss_attack_checks(entrances[6])
-        run.pursuit_checks(entrances);run.classroom_check(entrances[0]);run.wrong_inputs(entrances);run.failed(entrances[6],args.easy)
-        if args.easy:run.cold_continue(entrances)
+        run.pursuit_checks(entrances);run.classroom_check(entrances[0]);run.wrong_inputs(entrances);run.failed(entrances[6],args.mode)
+        run.school_health_checks(entrances,args.mode)
+        run.cold_continue(entrances,args.mode)
         print('ROM SHA-256',hashlib.sha256(args.rom.read_bytes()).hexdigest())
     finally:run.close()

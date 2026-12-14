@@ -66,7 +66,8 @@ def campaign(rom,out,run_factory=Run,*,mode='hard',slot=1):
             for _ in range(13000):
                 if r.byte('campaign_track')==4:break
                 if r.g.frame_count==tutorial_check:
-                    assert r.g.memory[0xff4a]==136  # Only the icon strip remains.
+                    assert r.g.memory[0xff4a]==128  # Two rows for the waffle HUD.
+                    driver.check_hud()
                 if (r.byte('pig_wave')==4 and r.byte('pig_encounter_live') and not (out/'school-fight.png').exists()
                     and any(hp and action==1 and 8<ax-r.word('pig_camera')<145 for ax,hp,kind,action,timer,left,flash in driver.actors())):
                     snap('school-fight')

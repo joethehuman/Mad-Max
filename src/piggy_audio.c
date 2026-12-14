@@ -3,7 +3,7 @@
 #include "mind.h"
 #include "score.h"
 
-static uint8_t sound_hold,answer;
+static uint8_t sound_hold,answer,focus;
 /* Reserve pulse 1 for attacks, tells and catches. A held B can brush
    across the accompaniment without restarting the melody or the bass. */
 static void strike(uint16_t pitch,uint8_t env,uint8_t sweep){
@@ -12,13 +12,19 @@ static void strike(uint16_t pitch,uint8_t env,uint8_t sweep){
 }
 void pig_cue(uint8_t cue) BANKED {
     if((cue==CUE_SHOVE || cue==CUE_JUMP) && sound_hold)return;
-    sound_hold=9;
+    sound_hold=9;focus=0;
     switch(cue){
     case CUE_JUMP:strike(N_Ab4,0x32,0x36);break;
     case CUE_SHOVE:
         grit(0x32,0x32);strike(N_C4,0x31,0x1c);
         sound_hold=14;break;
-    case CUE_FOCUS:bell(N_A4,0x55);sound_hold=14;break;
+    case CUE_FOCUS:
+        /* Rising two-note opening. A real hit can cut the answer short. */
+        bell(N_A4,0x52);sound_hold=14;focus=1;break;
+    case CUE_DEFLECT:
+        grit(0x14,0x32);strike(N_E5,0x42,0x29);break;
+    case CUE_STRIKE:
+        grit(0x53,0x73);strike(N_E3,0x73,0x1c);sound_hold=12;break;
     case CUE_CATCH:bell(N_B4,0x54);break;
     case CUE_THROW:grit(0x22,0x52);strike(N_Gb4,0x52,0x1d);break;
     case CUE_HIT:grit(0x43,0x53);strike(N_Gb3,0x52,0x1c);break;
@@ -48,7 +54,8 @@ void pig_score(void) BANKED {
         {N_E4,N_B3,N_Gb4,N_D4},{N_E4,N_Ab3,N_Gb3,N_B3}
     };
     uint8_t active=pig_encounter_live || pig_room==BALLROOM;
-    if(sound_hold)--sound_hold;
+    if(sound_hold && --sound_hold==7 && focus && pig_boss_action==BOSS_OPEN)
+        bell(N_E5,0x43);
     if(pig_beat&(active?7:15))return;
     uint8_t i=(pig_beat>>(active?3:4))&15;
     if(!i)answer=(answer+1)&3;

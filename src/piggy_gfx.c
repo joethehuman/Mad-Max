@@ -2,6 +2,7 @@
 #include "piggy.h"
 #include "mind.h"
 #include "tape.h"
+#include "pig_hud_ids.h"
 #include <string.h>
 
 extern const uint8_t pig_hall_tiles[],pig_hall_count,pig_boss_tiles[],pig_boss_count;
@@ -26,7 +27,6 @@ static const uint16_t punch_inks[]={RGB(4,5,8),RGB(9,10,13),RGB(22,9,10),RGB(31,
 static uint8_t left_column, object_slot, last_variant, last_health, last_boss_hp, variant_count, room_covered;
 static uint8_t usage[134]; /* Scanlines -7..126 (partially clipped 8px OBJs). */
 static uint8_t column_buffer[36];
-#include "pig_vitals.h"
 
 static void read_bank(uint8_t bank, void *out, const uint8_t *from, uint16_t total) NONBANKED {
     uint8_t old=CURRENT_BANK;
@@ -132,8 +132,8 @@ void pig_load(void) BANKED {
     load_colors_and_tiles(scene);
     set_sprite_palette(0,8,pig_room==FIRST_RUN?pal:pig_obj_colors);
     VBK_REG=0;
-    if(pig_room!=FIRST_RUN)set_sprite_data(pig_obj_base,pig_health==RECAP_NO_HEARTS?pig_stand_count:pig_obj_count,pig_obj_tiles);
-    if(pig_health!=RECAP_NO_HEARTS && pig_room!=FIRST_RUN){
+    if(pig_room!=FIRST_RUN)set_sprite_data(pig_obj_base,pig_health==RECAP_NO_HUD?pig_stand_count:pig_obj_count,pig_obj_tiles);
+    if(pig_health!=RECAP_NO_HUD && pig_room!=FIRST_RUN){
         uint8_t gym=pig_room==BALLROOM;
         set_sprite_data(pig_obj_base+pig_obj_count,gym?pig_boss_count:pig_hall_count,gym?pig_boss_tiles:pig_hall_tiles);
     }
@@ -152,22 +152,20 @@ void pig_load(void) BANKED {
     }
     left_column=pig_camera>>3;
     last_variant=0;last_health=last_boss_hp=255;
-    if(pig_health==RECAP_NO_HEARTS){
+    if(pig_health==RECAP_NO_HUD){
         recap_map(scene->room);last_variant=2;
     }else for(uint8_t i=0;i<22;++i)column(left_column+i,1);
-    if(scene->variants && pig_health!=RECAP_NO_HEARTS){
+    if(scene->variants && pig_health!=RECAP_NO_HUD){
         read_bank(scene->room,&variant_count,scene->variants,1);
     }
+    field_dismiss();
+    move_win(7,128);
     font_load();
-    if(pig_health!=RECAP_NO_HEARTS){
-        VBK_REG=1;
-        if(pig_room==BALLROOM)set_bkg_data(198,4,binding_meter);
-        set_bkg_data(202,2,partial_hearts);
-        set_bkg_data(205,1,empty_heart);
-        set_bkg_data(206,1,full_heart);
-        VBK_REG=0;
-    }
-    move_win(7,120);SCX_REG=pig_camera;
+    if(pig_health!=RECAP_NO_HUD && pig_room!=FIRST_RUN)pig_hud_load();
+    /* tape_dim_display hides the window on every load. Even two consecutive
+       rooms with no text need a fresh window map, position and LCD enable. */
+    pig_dirty=1;
+    SCX_REG=pig_camera;
     room_covered=1;
     SHOW_BKG;DISPLAY_ON;
 }
@@ -177,7 +175,7 @@ void pig_load(void) BANKED {
 static void reveal_room(void) {
     if (!room_covered) return;
     reveal_colors(scene->room,scene->colors);
-    if(pig_room==BALLROOM && pig_health!=RECAP_NO_HEARTS && !pig_door_open){
+    if(pig_room==BALLROOM && pig_health!=RECAP_NO_HUD && !pig_door_open){
         set_bkg_palette(1,1,active_vine_inks);
         start_wall();
     }
@@ -259,33 +257,13 @@ static void vine_tiles(void) {
    time so neither Eleven nor the contact burst stays red on Retry. */
 static uint8_t last_hit;
 static void window_text(void) {
-    uint8_t fight=pig_room==BALLROOM && !pig_door_open;
-    if(pig_dirty){
-        last_hit=pig_strip==STRIP_RETRY_ELEVEN?6:0;
-        if(pig_strip!=PIG_NO_STRIP)field_strip(pig_strip);
-        else if(pig_health!=RECAP_NO_HEARTS){
-            VBK_REG=0;fill_win_rect(0,0,20,1,208);move_win(7,136);SHOW_WIN;
-        }else {HIDE_WIN;}
-    }
-    if(pig_room!=FIRST_RUN && pig_health!=RECAP_NO_HEARTS && (pig_dirty || last_health!=pig_health)){
-        uint8_t hearts[3];
-        static const uint8_t stages[]={205,202,203,206};
-        uint8_t remaining=pig_health;
-        for(uint8_t i=0;i<3;++i){
-            uint8_t fill=remaining>3?3:remaining;
-            hearts[i]=stages[fill];remaining-=fill;
-        }
-        VBK_REG=0;set_win_tiles(17,0,3,1,hearts);
-        last_health=pig_health;
-    }
-    if(fight && pig_strip==PIG_NO_STRIP && pig_health && (pig_dirty || last_boss_hp!=pig_boss_hp)){
-        uint8_t bars[3],remain=pig_boss_hp;
-        for(uint8_t i=0;i<3;++i){
-            uint8_t count=remain>3?3:remain;
-            bars[i]=198+count;remain-=count;
-        }
-        VBK_REG=0;set_win_tiles(5,0,3,1,bars);last_boss_hp=pig_boss_hp;
-    }
+    if(!pig_dirty && last_health==pig_health && last_boss_hp==pig_boss_hp)return;
+    if(pig_dirty)last_hit=pig_strip==STRIP_RETRY_ELEVEN?6:0;
+    if(pig_room!=FIRST_RUN && pig_health!=RECAP_NO_HUD && !pig_door_open)
+        pig_hud_draw(last_health,last_boss_hp);
+    else HIDE_WIN;
+    last_health=pig_health;
+    last_boss_hp=pig_boss_hp;
     pig_dirty=0;
 }
 
@@ -389,17 +367,27 @@ static void cameo(uint8_t pose,uint8_t world,uint8_t feet) {
 
 static void ballroom_cast(void);
 
+static void fragments(void) {
+    uint8_t t=10-pig_guard_contact;
+    int16_t contact=pig_pulse_x-(int16_t)pig_camera-4+(pig_pulse_left?2*t:-2*t);
+    uint8_t piece=t<5?DEFLECT:SPARKS;
+    uint8_t side=PSYCHIC_INK|(pig_pulse_left?S_FLIPX:0);
+    object(contact,pig_pulse_y-8-t,piece,side);
+    object(contact,pig_pulse_y+t,piece,side|S_FLIPY);
+}
+
 static void actors(void) {
     uint8_t face=pig_left?S_FLIPX:0;
     uint8_t settled=pig_strip==STRIP_PAUSE_3 || (!pig_health && !last_hit);
     if(last_hit)--last_hit;
-    uint8_t blink=!settled && pig_invincible>12 && (pig_invincible&4);
+    uint8_t blink=!settled && pig_invincible>12 && (pig_invincible&8);
     art(pig_pose,pig_x,pig_y,(blink?ITEM_INK:ELEVEN_INK)|face,0);
     /* Reserve complete silhouettes before optional sparks and accents.
        Max's four highlights sit on top of her stationary wall portrait. */
     if(pig_room==BALLROOM){
         cameo(0,124,88);
         ballroom_cast();
+        if(pig_guard_contact)fragments();
     }
     if(pig_pulse_live && (pig_health || !settled))
         art(SWISH,pig_pulse_x,pig_pulse_y+8,PSYCHIC_INK|(pig_pulse_left?S_FLIPX:0),2);
@@ -447,14 +435,34 @@ static void actors(void) {
              a->action==RECOVER?4:(pig_beat>>3)&1;
         pose+=a->kind==GUARD?GUARD_STAND:SMALL_STAND;
         art(pose,a->x,a->y,ink|flip,0);
-        if(a->flash)art(AURA,a->x+(a->left?-11:11),a->y-12,PSYCHIC_INK,1);
         if(a->action==RECOVER)art(STAR,a->x,a->y-26,PSYCHIC_INK,1);
     }
+    if(pig_guard_contact)fragments();
     if(pig_waffle_x){
         int16_t x=(int16_t)pig_waffle_x-pig_camera-8;
         for(uint8_t i=0;i<4;++i)
             object(x+8*(i&1),pig_waffle_y-8+4*(i&2),i,VECNA_INK|S_BANK);
     }
+}
+
+/* The arc closes the front of his body. The open target instead draws
+   the eye inward toward the lowered chest. */
+static void guard(int16_t x,uint8_t feet,uint8_t flip){
+    uint8_t glint=pig_guard_contact>=8;
+    uint8_t tile=glint?GUARD_STOP:GUARD_ARC;
+    uint8_t prop=flip|(glint?PSYCHIC_INK:HAZARD_INK);
+    int16_t edge=x+(flip?10:-18);
+    object(edge,feet-24,tile,prop);
+    object(edge,feet-16,tile,prop|S_FLIPY);
+}
+
+/* Mirror a quarter-cel on both axes. Four Eleven parts + three body
+   parts + two target halves still leave one OBJ for the incoming shot. */
+static void quartered_fx(int16_t x,uint8_t y,uint8_t tile,uint8_t spread){
+    object(x-8-spread,y-8-spread,tile,PSYCHIC_INK);
+    object(x+spread,y-8-spread,tile,PSYCHIC_INK|S_FLIPX);
+    object(x-8-spread,y+spread,tile,PSYCHIC_INK|S_FLIPY);
+    object(x+spread,y+spread,tile,PSYCHIC_INK|S_FLIPX|S_FLIPY);
 }
 
 static void ballroom_cast(void) {
@@ -495,7 +503,8 @@ static void ballroom_cast(void) {
         if(x>146)x=146;
         if(x<14)x=14;
     }
-    if(pig_phase_time>4 || action==BOSS_REEL || action==BOSS_DOWN){
+    uint8_t hit=pig_phase_time;
+    if((hit && pig_phase_time>4) || action==BOSS_REEL || action==BOSS_DOWN){
         /* A normal hit stays on the same knee. Reserve the standing
            recoil for a broken binding and the final disintegration. */
         pose=action==BOSS_OPEN?VECNA_KNEEL:VECNA_HURT;
@@ -511,11 +520,12 @@ static void ballroom_cast(void) {
     case FALL_TELL:case CEILING_FALL:pose=VECNA_HIGH;break;
     case BOSS_OPEN:extended=1;pose=WINDED;feet-=(pig_boss_ticks>>4)&1;break;
     }
-    /* Guard and contact glints sit in front of the shoulder, never behind it. */
-    if(pig_phase_time && pig_guard_contact)
-        art(AURA,x+(pig_pulse_left?8:-8),pig_pulse_y+4,PSYCHIC_INK,1);
-    else if(pig_phase_time>5)
-        art(CRACK,x+(pig_boss_left?-8:8),feet-12,PSYCHIC_INK,1);
+    if(hit){
+        uint8_t spread=pig_phase_time>=6?0:6-pig_phase_time;
+        quartered_fx(x+(pig_boss_left?-5:5),feet-14,spread?SHARDS:BURST,spread);
+    }else if(action==BOSS_OPEN){
+        quartered_fx(x+(pig_boss_left?-4:4),feet-11,(pig_boss_ticks&8)?TARGET:LOCK_ON,0);
+    }
     if(extended)motion(pose,x,feet,prop);
     else art(pose,x,feet,prop,0);
     if(action==FALL_TELL || action==CEILING_FALL){
@@ -525,8 +535,7 @@ static void ballroom_cast(void) {
     }else if(action==SWEEP){
         motion(RUNNER,pig_sweep_x,118-((pig_beat>>2)&1),HAZARD_INK|(prop&S_FLIPX));
     }
-    if(action==BOSS_OPEN && !pig_phase_time)
-        art(STAR,x,feet-28-((pig_boss_ticks>>3)&1),PSYCHIC_INK,1);
+    if(action!=BOSS_OPEN && !hit)guard(x,feet,prop&S_FLIPX);
     if(action==SWEEP_TELL && pig_boss_ticks<20){
         int8_t offset=pig_boss_left?-8:8;
         motion(RUNNER,x+offset,120+(pig_boss_ticks>>3),HAZARD_INK|(prop&S_FLIPX));
@@ -535,11 +544,13 @@ static void ballroom_cast(void) {
 
 void pig_draw(void) BANKED {
     DISABLE_OAM_DMA;
-    window_text();
     uint8_t next=pig_camera>>3;
     if(left_column<next){++left_column;column(left_column+21,0);}
     if(left_column>next){--left_column;column(left_column,0);}
     if(pig_room==BALLROOM){ballroom_tiles();vine_tiles();}
+    /* ballroom_tiles starts a fresh map batch when a binding breaks. */
+    uint8_t layout=pig_dirty;
+    window_text();
     if(!room_covered)SHOW_SPRITES;
     if(pig_room==FIRST_RUN) {
         mind_face=pig_left;
@@ -555,5 +566,10 @@ void pig_draw(void) BANKED {
     }else actors();
     for(uint8_t i=object_slot;i<40;++i)shadow_OAM[i].y=0;
     commit_actor_frame((uint8_t)pig_camera);
+    /* Change height only once the matching window map has landed. */
+    if(layout && pig_room!=FIRST_RUN && pig_health!=RECAP_NO_HUD && !pig_door_open){
+        move_win(7,pig_strip==PIG_NO_STRIP?128:120);
+        SHOW_WIN;
+    }
     reveal_room();
 }

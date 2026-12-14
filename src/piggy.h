@@ -4,7 +4,8 @@
 #include "game.h"
 
 enum { CUE_JUMP, CUE_SHOVE, CUE_FOCUS, CUE_CATCH, CUE_THROW, CUE_HIT,
-       CUE_DAMAGE, CUE_TELL, CUE_BREAK, CUE_DOOR, CUE_CLANG, CUE_DEFEAT, CUE_WAFFLE, CUE_VINE_PUNCH };
+       CUE_DAMAGE, CUE_TELL, CUE_BREAK, CUE_DOOR, CUE_DEFLECT, CUE_DEFEAT, CUE_WAFFLE, CUE_VINE_PUNCH,
+       CUE_STRIKE };
 enum { PIG_FROM_MIND, PIG_FROM_TRACK, PIG_CONTINUE, PIG_FIRST_RUN, PIG_RELEASE };
 enum { HALL, CLASSROOM, DIRECT, LOCKERS, CATWALK, LOBBY, BALLROOM, FIRST_RUN };
 enum { GROUND = 120, SCHOOL_STATE = 10, FIRST_RUN_STATE = 11 };
@@ -58,12 +59,14 @@ enum { DEFEAT_RECOIL=12, DEFEAT_CEL_TICKS=9, DEFEAT_HOLD=14,
        DEFEAT_END=DEFEAT_RECOIL+4*DEFEAT_CEL_TICKS+DEFEAT_HOLD };
 /* Story clock (frames since release), shared by gameplay and an independently
    selected First Run. Max falls, receives the line on her feet, then leaves. */
-enum { RELEASE_END=232, RELEASE_LAND=32, RELEASE_RUN=112, RECAP_NO_HEARTS=255 };
+enum { RELEASE_END=232, RELEASE_LAND=32, RELEASE_RUN=112, RECAP_NO_HUD=255 };
 void piggy_release_recap(void) BANKED;
 uint8_t piggy_play(uint8_t entry) BANKED;
 void pig_end_wall(void) BANKED;
 void pig_load(void) BANKED;
 void pig_draw(void) BANKED;
+void pig_hud_load(void) BANKED;
+void pig_hud_draw(uint8_t old_health,uint8_t old_boss) BANKED;
 void pig_cue(uint8_t cue) BANKED;
 void pig_score(void) BANKED;
 
