@@ -7,10 +7,10 @@
 #include "pig_stage.h"
 #include <string.h>
 
-enum { HEARTS=3, FULL_HEALTH=3*HEARTS, PULSE_TICKS=10, PULSE_SPEED=5 };
-enum { LUNGE_HIT=1, SWEEP_HIT, FALL_HIT, WAFFLE_HEAL, PUNCH_HIT, LANDING_HIT };
+enum { WAFFLE_COUNT=3, WAFFLE_HP=3, FULL_HEALTH=WAFFLE_HP*WAFFLE_COUNT, PULSE_TICKS=10, PULSE_SPEED=5 };
+enum { LUNGE_HIT=1, SWEEP_HIT, FALL_HIT, WAFFLE_HEAL, PUNCH_HIT, LANDING_HIT, BODY_HIT };
 enum { BOSS_LEFT_MARK=17, BOSS_RIGHT_MARK=143, BOSS_FEET=118, ARENA_RIGHT=149,
-       LEAP_FRAMES=42, BOLT_TELL_FRAMES=42, FALL_TELL_FRAMES=40, PUNCH_TELL_FRAMES=46 };
+       BODY_GAP=14, SAFE_GAP=22, LEAP_FRAMES=42, BOLT_TELL_FRAMES=42, FALL_TELL_FRAMES=40, PUNCH_TELL_FRAMES=46 };
 enum { BOLT_ATTACK, CEILING_ATTACK, PUNCH_ATTACK };
 enum { VINE_EXTEND, VINE_HOLD, VINE_RETRACT, VINE_HOLD_FRAMES=50 };
 enum { PATROL, REAR, FRONT, SILL };
@@ -26,7 +26,7 @@ uint8_t pig_pulse_y, pig_pulse_left, pig_pulse_live, pig_boss_hp, pig_drop_x, pi
 uint16_t pig_waffle_x;
 uint8_t pig_waffle_y;
 static uint8_t rafter, drops_left, next_attack;
-static uint8_t punch_connected, vine_motion, leap_start, attack_landed;
+static uint8_t punch_connected, vine_motion, leap_start, attack_landed, body_contact;
 static int8_t wall_push;
 PigEnemy pig_enemies[ENEMY_LIMIT];
 uint8_t pig_strip;
@@ -78,7 +78,7 @@ static void enter(uint8_t room) {
     pig_boss_phase=pig_phase_time=pig_guard_contact=0; pig_boss_action=BOSS_WAIT; pig_boss_ticks=32;
     pig_boss_x=BOSS_RIGHT_MARK;pig_boss_y=BOSS_FEET;pig_boss_left=1;
     pig_sweep_x=pig_boss_x;pig_crouch=0;rafter=255;drops_left=0;pig_boss_hp=9;
-    next_attack=BOLT_ATTACK;wall_push=0;punch_connected=attack_landed=0;
+    next_attack=BOLT_ATTACK;wall_push=0;punch_connected=attack_landed=body_contact=0;
     leap_start=pig_vine_tip=pig_boss_x;vine_motion=VINE_EXTEND;
     if(room==HALL || room==BALLROOM)pig_beat=0;
     if(room==BALLROOM){
@@ -101,7 +101,7 @@ static void collect_waffle(void) {
     if(distance(pig_x,pig_waffle_x)>12 || pig_y+3<pig_waffle_y ||
        pig_y-(pig_crouch?14:26)>pig_waffle_y+6)return;
     pig_waffle_x=0;
-    pig_health+=3;
+    pig_health+=WAFFLE_HP;
     if(pig_health>FULL_HEALTH)pig_health=FULL_HEALTH;
     pig_cause=WAFFLE_HEAL;
     pig_cue(CUE_WAFFLE);
@@ -110,12 +110,41 @@ static void collect_waffle(void) {
 static void damage(uint8_t cause, uint8_t from_left) {
     if(pig_invincible || !pig_health)return;
     --pig_health;
-    if(pig_room==BALLROOM)attack_landed=1;
+    if(pig_room==BALLROOM && cause!=BODY_HIT)attack_landed=1;
     pig_freeze=3; pig_invincible=60;
     knock=from_left?1:-1; damage_face=pig_left;
     cooldown=8; pig_cause=cause;
     effect(CRACK,9,CUE_DAMAGE);
     if(!pig_health)failure=1;
+}
+
+/* A close counter and the first steps under a leap are safe. A deliberate
+   run into a planted opponent costs one hit. Re-arm on a new approach,
+   never just because the damage timer expired under a held direction. */
+static void boss_space(int8_t dir) {
+    if(pig_boss_action==BOSS_LEAP){body_contact=0;return;}
+    int8_t inward=pig_boss_left?1:-1;
+    if(dir!=inward && !pig_invincible)body_contact=0;
+    uint8_t solid=pig_boss_action!=BOSS_OPEN && pig_boss_action!=BOSS_REEL &&
+                  pig_boss_action!=LEAP_TELL && !pig_invincible && !body_contact;
+    /* A landing can leave Eleven on the short side of a corner. Move her
+       back onto the stage in small steps, even during invulnerability. */
+    uint8_t gap=solid?BODY_GAP:SAFE_GAP;
+    if(pig_boss_left){
+        int16_t edge=(pig_boss_x-gap)*16;
+        if(fx<=edge)return;
+        int16_t slide=(pig_x-4)*16;
+        fx=slide>edge?slide:edge;
+    }else{
+        int16_t edge=(pig_boss_x+gap)*16;
+        if(fx>=edge)return;
+        int16_t slide=(pig_x+4)*16;
+        fx=slide<edge?slide:edge;
+    }
+    if(solid && dir==inward && (grounded || pig_y>=98)){
+        body_contact=1;
+        damage(BODY_HIT,!pig_boss_left);
+    }
 }
 
 static void move(uint8_t j,uint8_t e) {
@@ -147,19 +176,7 @@ static void move(uint8_t j,uint8_t e) {
             if(!a->left && dir<0 && (int16_t)pig_x>=a->x+21 && fx<stop)fx=stop;
         }
     }
-    /* Keep the two silhouettes on opposite sides. If he lands on Eleven,
-       slide her out over several fields rather than trapping her behind
-       the casting hand. Moving away and ducking are always available. */
-    if(pig_room==BALLROOM && pig_boss_action!=BOSS_LEAP){
-        int16_t edge=(pig_boss_left?pig_boss_x-22:pig_boss_x+22)*16;
-        if(pig_boss_left && fx>edge){
-            int16_t slide=(pig_x-4)*16;
-            fx=slide>edge?slide:edge;
-        }else if(!pig_boss_left && fx<edge){
-            int16_t slide=(pig_x+4)*16;
-            fx=slide<edge?slide:edge;
-        }
-    }
+    if(pig_room==BALLROOM)boss_space(dir);
     if(fx<10*16)fx=10*16;
     if(fx>limit)fx=limit;
     if(wall_push && (fx==10*16 || fx==limit))wall_push=0;
@@ -328,6 +345,7 @@ static void rescue(void) {
 /* The ripple moves independently of Eleven once it leaves her palm.
    A target can be struck only once by each wave, including at point blank. */
 static void cast_pulse(void) {
+    pig_guard_contact=0;
     pig_pulse_left=pig_left;
     pig_pulse_x=pig_x+(pig_left?-7:7);
     pig_pulse_y=pig_y-(pig_crouch?9:16);
@@ -337,29 +355,31 @@ static void cast_pulse(void) {
     if(grounded && !pig_crouch)pig_pose=ELEVEN_SHOVE;
 }
 
+/* Retain the impact coordinates until the fragments fade or Eleven
+   casts again. A braced school guard and the boss give the same answer. */
+static void deflect(void) {
+    pig_pulse_live=0;pig_guard_contact=10;
+    pig_cue(CUE_DEFLECT);
+}
+
 static void pulse_tick(void) {
     if(!pig_pulse_live)return;
     if(!--pig_pulse_live)return;
     pig_pulse_x+=pig_pulse_left?-PULSE_SPEED:PULSE_SPEED;
     if(pig_room==BALLROOM){
         uint8_t palm_contact=pig_pulse_live==PULSE_TICKS && distance(pig_x,pig_boss_x)<=8;
-        if((distance(pig_pulse_x,pig_boss_x)>9 && !palm_contact) ||
+        uint8_t reach=pig_boss_action==BOSS_OPEN?9:15;
+        if((distance(pig_pulse_x,pig_boss_x)>reach && !palm_contact) ||
            pig_pulse_y+5<pig_boss_y-30 || pig_pulse_y>pig_boss_y+4)return;
+        if(pig_boss_action!=BOSS_OPEN){deflect();return;}
         pig_pulse_live=0;
-        if(pig_boss_action!=BOSS_OPEN){
-            if(!pig_phase_time){
-                pig_guard_contact=1;pig_phase_time=4;pig_cue(CUE_CLANG);
-            }
-            return;
-        }
-        --pig_boss_hp;pig_guard_contact=0;pig_phase_time=9;pig_freeze=3;
+        --pig_boss_hp;pig_phase_time=9;pig_freeze=3;
         if(!pig_boss_hp){rescue();return;}
-        pig_cue(CUE_HIT);
         if(pig_boss_hp==6 || pig_boss_hp==3){
             ++pig_boss_phase;
             pig_boss_action=BOSS_REEL;pig_boss_ticks=24;
             pig_cue(CUE_BREAK);
-        }
+        }else pig_cue(CUE_STRIKE);
         return;
     }
     for(uint8_t i=0;i<ENEMY_LIMIT;++i){
@@ -378,7 +398,7 @@ static void pulse_tick(void) {
            (a->hp==2 || (a->hp==3 && course_assist==MODE_HARD)) &&
            a->action!=RECOVER && a->left!=pig_pulse_left &&
            pig_pulse_y>=96){
-            a->flash=8;pig_pulse_live=0;pig_cue(CUE_CLANG);return;
+            a->flash=8;deflect();return;
         }
         pulse_hits|=1u<<i;
         impact_height[i]=GROUND-feet;
@@ -399,7 +419,6 @@ static void prepare_leap(void) {
 static void boss_opening(void) {
     /* Only a missed attack leaves him winded. A hit chains straight into
        the next leap, so there is no kneeling pose that rejects a counter. */
-    pig_guard_contact=pig_phase_time=0;
     if(attack_landed && course_assist!=MODE_EASY){prepare_leap();return;}
     pig_boss_action=BOSS_OPEN;
     pig_boss_ticks=course_assist==MODE_EASY?94:course_assist==MODE_MEDIUM?78:58;
@@ -458,16 +477,20 @@ static void cross_floor(void) {
     pig_boss_y=BOSS_FEET-rise[elapsed<=LEAP_FRAMES/2?elapsed:pig_boss_ticks];
     /* The first six ticks let a close counterattacker slip under the leap.
        Only an airborne Eleven can meet his chest and tucked knees. */
-    if(elapsed>6 && !grounded && distance(pig_boss_x,pig_x)<=8 &&
-       pig_y-25<=pig_boss_y-4 && pig_y-3>=pig_boss_y-23)
-        damage(LANDING_HIT,pig_x>=pig_boss_x);
-    if(!pig_boss_ticks){
-        if(distance(pig_boss_x,pig_x)<=12 && pig_y>106)
+    if(pig_boss_ticks){
+        if(elapsed>6 && !grounded && distance(pig_boss_x,pig_x)<=8 &&
+           pig_y-25<=pig_boss_y-4 && pig_y-7>=pig_boss_y-23)
             damage(LANDING_HIT,pig_x>=pig_boss_x);
-        pig_boss_left=pig_boss_x>80;
-        pig_boss_action=BOSS_WAIT;pig_boss_ticks=20;
-        pig_cue(CUE_HIT);
+        return;
     }
+    /* Use the landing pose, including the space between a tucked shoe
+       and the old ground-only test. Always knock toward open floor. */
+    pig_boss_left=pig_boss_x>80;
+    pig_boss_action=BOSS_WAIT;pig_boss_ticks=20;
+    if(!pig_invincible && distance(pig_boss_x,pig_x)<BODY_GAP && (grounded || pig_y>=98)){
+        body_contact=1;
+        damage(LANDING_HIT,!pig_boss_left);
+    }else pig_cue(CUE_HIT);
 }
 
 static uint8_t shoe_y(void) {
@@ -549,7 +572,9 @@ static void boss_tick(void) {
         punch();break;
     case BOSS_OPEN:
     case BOSS_REEL:
-        if(!pig_boss_ticks)prepare_leap();
+        /* Let even a last-tick strike finish before the leap cue.
+           Its eight ticks fit within the existing shot cooldown. */
+        if(!pig_boss_ticks && !pig_phase_time)prepare_leap();
         break;
     case LEAP_TELL:
         if(!pig_boss_ticks){pig_boss_action=BOSS_LEAP;pig_boss_ticks=LEAP_FRAMES;pig_cue(CUE_JUMP);}
@@ -565,7 +590,7 @@ static void safe_marker(void) {
     PigCheckpoint p;
     memset(&p,0,sizeof(p));
     p.anchor=pig_room==CLASSROOM?PIG_CLASS_START:PIG_WEST_START;
-    p.vitals=HEARTS; /* The battery format records full hearts. */
+    p.vitals=WAFFLE_COUNT; /* The journal counts whole icons, not individual hits. */
     save_pig_checkpoint(&p);
 }
 
@@ -587,11 +612,10 @@ void piggy_release_recap(void) BANKED {
     uint8_t last;
     pig_room=BALLROOM;pig_camera=0;pig_x=62;pig_left=0;
     pig_pose=ELEVEN_STAND;
-    pig_health=RECAP_NO_HEARTS;pig_door_open=pig_outro=1;
+    pig_health=RECAP_NO_HUD;pig_door_open=pig_outro=1;
     pig_boss_phase=4;pig_boss_action=BOSS_DOWN;
     pig_load();
     pig_strip=PIG_NO_STRIP;
-    pig_dirty=7;
     last=joypad();
     /* Faster cold loads buy two visible exit fields without moving the
        original automatic course handoff; late fresh edges remain immediate. */
@@ -674,6 +698,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
         else{
             ++pig_beat;
             if(pig_fx_ticks)--pig_fx_ticks;
+            if(pig_guard_contact)--pig_guard_contact;
             if(pig_invincible)--pig_invincible;
             if(cooldown)--cooldown;
             move(j,e);

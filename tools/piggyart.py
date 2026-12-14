@@ -6,6 +6,7 @@ import sys
 from export_ase import frames
 import piggy_cameo as cameo
 import piggy_motion as motion
+import piggy_hud as hud
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / 'art/piggy'
@@ -97,13 +98,16 @@ def scene(i, kind, name, width, masters, pinned_accents):
     if kind=='ballroom':
         patterns=list(patterns)
         vine_cells=motion.vines(patterns,maps,masters[0],motion.cels(ART,SPRITE_INKS),tile,data)
-    # The first 128 tiles live in bank 0. Never place school graphics
-    # over the first partial heart (bank 1, tile 202) or the binding meter.
-    limit = 326 if kind == 'ballroom' else 330 if kind in ('hall','class','west') else 333
+    # The first 128 patterns use bank 0. Bank 1 ends with waffle cels
+    # and field text, including after the arena swaps its vine cells.
+    combat = kind in ('hall','class','west','ballroom')
+    limit = 128 + hud.WAFFLE_BASE if combat else 333
     assert len(patterns) <= limit, (name, len(patterns), 'HUD starts at', limit)
 
-    # Palette 7 belongs to dialogue across all rooms.
-    colors += [(13,12,25),(250,226,210),(102,66,92),(245,213,185)]
+    # Palette 7 is exclusive to the window. Install it with the room,
+    # after the dark load, so no later reveal can replace the waffle gold.
+    colors += ([tuple(bytes.fromhex(c)) for c in hud.GOLD] if combat else
+               [(13,12,25),(250,226,210),(102,66,92),(245,213,185)])
     content = f'#pragma bank {136+i}\n#include "game.h"\n'
     content += vine_cells
     content += data(f'pig_colors_{i}',[bgr(v) for v in colors],'uint16_t')
@@ -121,7 +125,8 @@ def scene(i, kind, name, width, masters, pinned_accents):
             for loc in locations:
                 addr = 0x9800 + (loc % 18) * 32 + loc // 18
                 cells += [addr & 255, addr >> 8, *phase[loc]]
-        assert len(locations)<=60
+        # A phase change also queues one three-tile health group.
+        assert len(locations)+3<=60
         content += data(variant,[len(locations),*cells])
         # The fixed open-door tableau shares the game's exact BG palettes and patterns.
         # Pack its static, final tile/attribute map in row order so a cold chapter launch
@@ -223,13 +228,8 @@ def waffle():
 def main():
     content = '#pragma bank 135\n#include "piggy.h"\n'
     content += waffle()
-    indicators=[tile([p[0]//85 for p in im.getdata()]) for im,_ in frames(ART/'Health and bindings.aseprite')]
-    if len(indicators)!=8:raise ValueError('Expected four heart states and four binding states')
-    def local(name,seq):
-        return 'static '+data(name,[v for cell in seq for v in cell])
-    (GEN/'pig_vitals.h').write_text(local('empty_heart',indicators[:1])
-        +local('partial_hearts',indicators[1:3])+local('full_heart',indicators[3:4])
-        +local('binding_meter',indicators[4:]))
+    (GEN/'pig_hud_ids.h').write_text(hud.indices())
+    (GEN/'pig_vitals.h').write_text(hud.pack(ART,data,tile,SPRITE_INKS))
 
     rooms = []
     widths=[]
@@ -253,6 +253,9 @@ def main():
     content+='const uint8_t *const pig_cameos[]={'+','.join(f'pig_cameo_{i}' for i in range(len(poses)))+'};\n'
     content+=data('pig_cameo_inks',[v for pal in cameo.COLORS for v in [0,*[bgr(bytes.fromhex(c)) for c in pal]]],'uint16_t')
     tiles,parts,colors=sprites()
+    assert hud.FX_BASE + len(hud.EFFECTS) <= OBJ_BASE
+    for pool in tiles[1:]:
+        assert OBJ_BASE+(len(tiles[0])+len(pool))//16 <= hud.LABEL_BASE
     content+=motion.objects(motion.cels(ART,SPRITE_INKS),tile,data,len(native)//16,[tiles[0]+tiles[2],tiles[0]+tiles[1]],OBJ_BASE)
     cameo.check_release(poses,parts[0])
     standing=len(set(parts[0][3::3]))

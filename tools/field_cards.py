@@ -1,7 +1,7 @@
 """Typeset fixed in-game captions on the same 160 x 24 strip as the live HUD.
 
 The window has a 48-tile reservation. Keep the space and prompt at the
-same IDs as the dynamic type, and leave the combat heart cells alone.
+same IDs as the dynamic type, and leave the combat waffle tiles alone.
 """
 from PIL import Image, ImageDraw
 import numpy as np
