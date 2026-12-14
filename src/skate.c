@@ -45,7 +45,7 @@ static uint8_t ride_palette(void){
 static uint16_t checkpoint_x(uint8_t cleared){
     return cleared?marks[cleared-1].x+marks[cleared-1].width+16:34;
 }
-void begin_ride(uint8_t show_tutorial) BANKED {
+void begin_ride(uint8_t show_intro) BANKED {
     /* Keep the LCD scanning black while the hidden cache is refilled.
        The first camera commit reveals the road and rider together. */
     tape_dim_display();SPRITES_8x8;
@@ -71,7 +71,7 @@ void begin_ride(uint8_t show_tutorial) BANKED {
     font_load();
     VBK_REG=1;set_bkg_data(204,4,curb);fill_bkg_rect(0,17,32,1,12);
     VBK_REG=0;set_bkg_tiles(0,17,32,1,edge);
-    uint8_t opening=show_tutorial && world_x<72;
+    uint8_t opening=show_intro && world_x<72;
     if(opening)intro_stage(1);
     SHOW_BKG;
     draw_max(COAST,world_x-camera,pavement(),(uint8_t)camera);

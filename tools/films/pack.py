@@ -90,7 +90,7 @@ def cel_key(picture, algorithm, landmarks):
     return sha256(algorithm + picture.tobytes() + str(landmarks).encode()).hexdigest()
 
 
-def protect_reunion(payload, picture):
+def protect_hospital_skin(payload, picture):
     """Keep the jacket's greens off Lucas's jaw where they share an 8px cell.
 
     Only reconsider scanline groups with an actual warm-to-green mismatch.
@@ -104,7 +104,7 @@ def protect_reunion(payload, picture):
     red, green, blue = source.transpose(2, 0, 1)
     warm = (red > green+10) & (red > blue+10)
     region = np.zeros_like(warm)
-    region[20:70, 20:86] = True
+    region[20:76, 16:86] = True
     r, g, b = colors[groups, pens].transpose(2, 0, 1)
     spill = region & warm & (g > r) & (g >= b)
     for group in np.unique(groups[spill]):
@@ -123,10 +123,14 @@ def protect_reunion(payload, picture):
         best = cost.min(axis=-1).sum(axis=-1).argmin()
         colors[group] = options[best]
         pens[mask] = cost[best].argmin(axis=-1)
+    result = colors[groups, pens].astype(np.uint8)
+    r, g, b = result.transpose(2, 0, 1)
+    if np.any(region & warm & (g > r) & (g >= b)):
+        raise ValueError("Green jacket ink on the hospital skin contour")
     bank = bytearray(payload)
     write_tiles(bank, pens)
     write_palettes(bank, colors)
-    return bytes(bank), colors[groups, pens].astype(np.uint8)
+    return bytes(bank), result
 
 
 def compile_film(name):
@@ -227,9 +231,13 @@ def compile_film(name):
         with np.load(stable) as data:
             payloads, frames = list(map(bytes, data["payloads"])), list(data["frames"])
     fades = [0] * len(ticks)
-    if name == "chapter-06":
+    if name in ("chapter-05", "chapter-06"):
+        # Only the bedside shot in the tape film uses this framing. Source
+        # cel 109 cuts to the cassette. The reunion stays at the bedside.
         for i, picture in enumerate(pictures()):
-            payloads[i], frames[i] = protect_reunion(payloads[i], picture)
+            if name == "chapter-06" or 87 <= indices[i] < 109:
+                payloads[i], frames[i] = protect_hospital_skin(payloads[i], picture)
+    if name == "chapter-06":
         # The original reunion fades its final drawing and its native score through
         # 22 levels. Fade all raster palettes in linear RGB555 component space.
         source = payloads[-1]

@@ -192,7 +192,8 @@ void mind_play(uint8_t resume) BANKED {
         }else if(mind_room==MAZE_LOBBY && mind_x>=58 && !(mind_flags&REMEMBER_DANCE)){
             mind_flags|=REMEMBER_DANCE;speak(THOUGHT_DANCE);
         }else if(mind_room==MAZE_DANCE && mind_x>=94){
-            mind_face=0;actor(0);mind_flags|=FINISHED;save_room();mind_room=CONTACT;
+            /* Carry the last stride into the cut without flashing idle. */
+            mind_face=0;actor(pose);mind_flags|=FINISHED;save_room();mind_room=CONTACT;
             story_play(film,0,0);break;
         }
         hud(nearby(),0);mind_music();actor(pose);
