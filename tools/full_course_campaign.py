@@ -39,8 +39,8 @@ def campaign(rom,out,run_factory=Run,*,mode='hard',slot=1):
             assert r.byte('course_assist')==('hard','easy','medium').index(mode)
             print('Track',track,'frame',r.g.frame_count,flush=True)
         def enter_opening():
-            # A starts the final twenty steps. The line at the threshold needs a new press.
-            threshold = r.word('run_x') + 20
+            # Only the false light calls Max forward. Both lines require fresh presses.
+            threshold = r.word('run_x') + (20 if r.byte('campaign_track')==4 else 0)
             r.check_prompt()
             r.step(150,'a')
             assert r.word('run_x')==threshold and r.byte('run_state')==CLEAR

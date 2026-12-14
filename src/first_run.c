@@ -27,6 +27,9 @@ static const Course first={first_steps,first_faces,COUNT(first_steps),
     FIRST_SECTORS,FIRST_CHECKPOINTS};
 static const Course last={last_steps,last_faces,COUNT(last_steps),
     LAST_SECTORS,LAST_CHECKPOINTS};
+/* Lucas stands 31 pixels inside the ward. Leave one pose between
+   anchors, both on a running arrival and on an owed tape ending. */
+#define BESIDE_LUCAS (last_steps[COUNT(last_steps)-1].x+14u)
 static const Course *course;
 uint8_t finale;
 volatile uint8_t run_state,run_fail,run_support,run_step;
@@ -459,7 +462,7 @@ static void restart(uint8_t coda){
     mind_face=mind_map_count=0;
     front=coda?course->count-1:checkpoint;
     run_step=front;sector=0;
-    run_x=course->rocks[front].x+(front?12:32);
+    run_x=coda && finale?BESIDE_LUCAS:course->rocks[front].x+(front?12:32);
     run_support=front;foot_y=(int16_t)course->rocks[front].y<<5;
     vx=vy=fraction=pressed_age=air=coyote=stride=age=run_phase=wide_phase=clear_walk=0;
     slab_fell=cloud_clock=run_warning=warning_clock=warning_hold=0;run_gap=FULL_LEAD*16u;run_elapsed=0;run_fail=0;
@@ -517,6 +520,15 @@ static void miss(uint8_t why){
 }
 static void finish(void){
     action_end();run_warning=warning_hold=0;
+    /* A toe catch can leave a few steps. Finish them before the
+       first line and consume any button held through the approach. */
+    if(finale){
+        mind_face=0;
+        while(run_x<BESIDE_LUCAS){
+            ++run_x;if(++stride==35)stride=0;
+            vx=1;tape_music_tick(TAPE_FINAL_GATE);render();
+        }
+    }
     save_track_clear(finale?FINAL_RUN_TRACK:FIRST_RUN_TRACK);
     run_state=CLEAR;run_fail=0;age=0;clear_walk=0;
     vx=0;run_noise(0x34,0x32);
@@ -567,6 +579,7 @@ static void motion(uint8_t keys,uint8_t newly){
     int16_t sub=(int16_t)fraction+vx;
     if((int16_t)run_x+(sub>>5)<0){run_x=0;fraction=0;}
     else{run_x+=sub>>5;fraction=sub&31;}
+    if(finale && run_x>BESIDE_LUCAS)run_x=BESIDE_LUCAS;
     if(vx>0)mind_face=0;else if(vx<0)mind_face=1;
     if(vx && ++stride==35)stride=0;
     if(run_support!=NONE && !overlaps(rock(run_support))){
@@ -671,6 +684,7 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
                 action_end();pressed_age=0;run_state=RUN_PAUSE;pause_sound(0);field_strip(finale?STRIP_PAUSE_6:STRIP_PAUSE_4);vsync();continue;
             }
             motion(keys,newly);
+            if(run_state==CLEAR && finale)previous=joypad();
         }else if(run_state==RETRY){
             if(newly&J_B){run_state=OUTSIDE;tape_music_end();return FIRST_RUN_EXIT;}
             if(newly&J_A){
@@ -678,11 +692,14 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
             }
         }else if(run_state==CLEAR){
             ++run_phase;
-            if(clear_walk<20 && (clear_walk || (newly&J_A))){
+            if(finale && !clear_walk && (newly&J_A)){
+                clear_walk=20;
+                field_strip(STRIP_SAY_FINAL);
+            }else if(!finale && clear_walk<20 && (clear_walk || (newly&J_A))){
                 if(!clear_walk)field_dismiss();
                 ++clear_walk;++run_x;if(++stride==35)stride=0;
                 if(clear_walk==3 || clear_walk==13)grit(0x44,0x21);
-                if(clear_walk==20){age=0;field_strip(finale?STRIP_SAY_FINAL:STRIP_SAY_FIRST);}
+                if(clear_walk==20){age=0;field_strip(STRIP_SAY_FIRST);}
             }else if(clear_walk==20 && (newly&J_A)){
                 field_dismiss();
                 run_state=STORY;if(!finale)tape_music_end();return FIRST_RUN_OPENING_REACHED;

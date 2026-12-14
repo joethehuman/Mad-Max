@@ -393,10 +393,15 @@ def run_checks(rom,out,tracks,compare=False,mechanics=False,easy=False):
                         if r.byte('run_state')==CHASING:break
                     assert r.word('run_x')==32 and r.byte('run_support')==0
                 result=drive(r,track==6,capture=out)
-                for _ in range(320):
-                    r.step(1,*(['a'] if _%30==12 else ['right']))
-                    if out and _==25:r.g.screen.image.save(out/f'{track}-inside-light.png')
-                    if r.byte('run_state')==STORY:break
+                r.check_prompt()
+                x=r.word('run_x')
+                if track==6:assert x==get_rocks(True)[-1][0]+14
+                r.step(90,'right','a')
+                assert r.byte('run_state')==CLEAR
+                assert r.word('run_x')==x+(20 if track==4 else 0)
+                if out:r.g.screen.image.save(out/f'{track}-inside-light.png')
+                r.check_prompt()
+                r.press('a')
                 assert r.byte('run_state')==STORY
                 print(json.dumps({'track':track,**result}),flush=True)
             finally:r.g.stop(save=False)
