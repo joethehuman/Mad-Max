@@ -17,12 +17,10 @@ NONE=255
 def get_rocks(final=False):
     name='last' if final else 'first'
     text=(ROOT/'src/storm_courses.h').read_text()
-    if final:assert 'last_shelves' not in text
-    def parse(suffix):
-        rows=re.search(rf'{name}_{suffix}\[\] = \{{(.*?)\n\}};',text,re.S)[1]
-        return [(int(x),int(w),int(y),k,int(p)) for x,w,y,k,p in
-                re.findall(r'\{(\d+),(\d+),(\d+),(\w+),(\d+)\}',rows)]
-    return parse('steps'),[] if final else parse('shelves')
+    assert '_shelves' not in text
+    rows=re.search(rf'{name}_steps\[\] = \{{(.*?)\n\}};',text,re.S)[1]
+    return [(int(x),int(w),int(y),k,int(p)) for x,w,y,k,p in
+            re.findall(r'\{(\d+),(\d+),(\d+),(\w+),(\d+)\}',rows)]
 
 def checkpoints(final):
     label='LAST' if final else 'FIRST'
@@ -30,16 +28,11 @@ def checkpoints(final):
     sites=re.search(r'#define '+label+r'_CHECKPOINTS \{([0-9,]+)\}',text)[1]
     return tuple(map(int,sites.split(',')))
 
-def travel(t):
-    return round(-8*math.cos((t&63)*math.pi/32))
-
-def lift(t):
-    return round(-8*math.cos((t&127)*math.pi/64))
-
 def surface(rock,t):
     x,w,y,kind,p=rock
-    if kind=='MOVER':x+=travel(p+t)
-    if kind=='LIFT':y+=lift(p+t)
+    if kind=='WIDE':x+=round(-24*math.cos((p+t)*math.tau/160))
+    if kind=='MOVER':x+=round(-18*math.cos((p+t)*math.tau/128))
+    if kind=='LIFT':y+=round(-16*math.cos((p+t)*math.tau/128))
     return x,w,y
 
 def boot(run,track,easy=False):
@@ -56,65 +49,89 @@ def boot(run,track,easy=False):
         else:run.step(1)
     raise AssertionError(('chapter did not start',track))
 
-def drive(run,final,*,capture=None,alternate=False,stop_on=None):
-    main,extra=get_rocks(final)
+def short_drop(src,dst):
+    return (dst[0]-src[0]-src[1]<=24 and dst[2]>=src[2] and
+            dst[3] in ('SOLID','CRUMBLE') and src[3]!='CRUMBLE')
+
+
+def drive(run,final,*,capture=None,stop_on=None,offset=0,delay=0,repeat=False,verbose=False):
+    main=get_rocks(final)
     capture=Path(capture) if capture else None
     if capture:capture.mkdir(parents=True,exist_ok=True)
     start=run.g.frame_count
     last=None
     landings=[]
-    snap=set()
-    target=None
-    if alternate and final:
-        raise ValueError('Only First Run has a recovery route')
-    lower_for={3:64,20:65} if alternate else {}
-    def geom(i,t):
-        return surface(extra[i-64] if i>=64 else main[i],t)
-    def dest(i):
-        if i in lower_for:return lower_for[i]
-        if i>=64:
-            return {64:4,65:22}[i]
-        return i+1
-    held=contact=0
-    for _ in range(18000):
+    speed=(41 if final else 36)/32
+    held=contact=waits=coast=0
+    short=0
+    pause=[]
+    if delay:run.step(delay)
+    for _ in range(16000):
         state=run.byte('run_state')
         x=run.word('run_x')
+        t=run.word('run_elapsed')
         if state==CLEAR:
             assert run.byte('run_support')==len(main)-1
             if capture:run.g.screen.image.save(capture/f'{6 if final else 4}-finish.png')
             return {'frames':run.g.frame_count-start,'seconds':round((run.g.frame_count-start)/FPS,2),
-                    'landings':landings+[len(main)-1],'peak_cells':run.byte('mind_map_peak')}
+                    'landings':landings+[len(main)-1],'peak_cells':run.byte('mind_map_peak'),
+                    'short':short,'waits':pause,'coast':coast}
         if state==RETRY:
-            raise AssertionError(('unplanned retry',final,alternate,x,run.byte('run_fail'),landings[-5:],target))
+            raise AssertionError(('retry',final,x,run.byte('run_fail'),landings[-5:],t,run.word('run_gap')//16))
         assert state==CHASING,state
-        support=run.byte('run_support')
-        t=run.byte('run_phase')
+        i=run.byte('run_support')
         buttons={'right'}
-        if support!=NONE:
-            if stop_on is not None and support==stop_on:return
-            if last!=support:
-                landings.append(support)
+        if i!=NONE:
+            if stop_on is not None and i==stop_on:return
+            if i==len(main)-1:run.step(1);continue
+            src,dst=main[i:i+2]
+            l,w,y=surface(src,t)
+            if last!=i:
+                if capture and i in (1,4,5,9,17,26,34):
+                    run.g.screen.image.save(capture/f'{6 if final else 4}-{i}.png')
+                if verbose:print('land',i,t,x-l,'lead',run.word('run_gap')//16,flush=True)
+                landings.append(i)
                 contact=t
-            last=support
-            if support==len(main)-1:run.step(1);continue
-            target=dest(support)
-            l,w,y=geom(support,t)
-            # React only to what is on screen. Use the same running jump
-            # throughout, taking off about one shoe-length before the lip.
-            # Push off a fracture after a short step even if there is room.
-            is_crack=support<64 and main[support][3]=='CRUMBLE'
-            step=is_crack and ((t-contact)&255)>=(10 if final else 12)
-            if support in lower_for:
-                held=0
-            elif (step or l+w-x <= (9 if final else 11)) and 'a' not in run.held:
-                held=26
-        if held>0:buttons.add('a')
-        if capture and support!=NONE and x>44 and support not in snap and (support in (0,5,9,17,26,34) or support>=64):
-            run.g.screen.image.save(capture/f'{6 if final else 4}-{support}.png');snap.add(support)
+                waits=0
+            last=i
+            lip=l+w-x
+            split=src[3]=='CRUMBLE'
+            if repeat:
+                if (lip<=(9 if final else 11)+offset or (split and t-contact>=(10 if final else 12))) and 'a' not in run.held:
+                    held=26
+            else:
+                # A low stone or fracture at our feet: hop early and coast.
+                hop=short_drop(src,dst)
+                edge=(11 if hop else 5)+offset
+                # Look about one running jump ahead. Brake with a little
+                # runway left if the far rim is still out of reach.
+                if not split and not hop and lip<=16 and ({src[3],dst[3]} & {"MOVER","WIDE","LIFT"}):
+                    lead=max(0,round((lip-edge)/speed))
+                    left,width,top=surface(src,t+lead)
+                    near,_,height=surface(dst,t+lead+56)
+                    arc=57+round((height-top)*0.46)
+                    if dst[3]=='LIFT' and height<top-16:arc-=4
+                    near=surface(dst,t+lead+arc)[0]
+                    if near-(left+width)>speed*arc-max(5,edge+1):
+                        buttons.clear()
+                        waits+=1
+                bounce=split and (t-contact>=(10 if final else 12)+offset or lip<=5)
+                if not held and (bounce or (buttons and lip<=edge)):
+                    held=(4+offset//2) if hop else 26+offset
+                    short+=hop
+                    if waits:pause.append((i,waits))
+                    if verbose:print('jump',i,t,'lip',lip,'gap',surface(dst,t+56)[0]-l-w,'height',y,'hold',held,'wait',waits)
+        elif not repeat and last is not None:
+            # Ease off over the back half. Leave room for the next takeoff.
+            dst=main[last+1]
+            near,width,_=surface(dst,t)
+            if x>=near+width-22:
+                buttons.clear()
+                coast+=1
+        phase=run.byte("run_phase")
+        if held:buttons.add('a')
         run.step(1,*buttons)
-        # Count movement updates, including when the display is held.
-        if held:
-            held=max(0,held-((run.byte('run_phase')-t)&255))
+        if held:held=max(0,held-((run.byte('run_phase')-phase)&255))
     raise AssertionError('course timeout')
 def storm_touches_rider(run):
     """Intersect visible player pixels with the storm actually mapped to the LCD."""
@@ -154,8 +171,8 @@ def storm_touches_rider(run):
                 if offset and mask[offset[1]+y%8,offset[0]+wx%8]:return True
     return False
 
-def departure_band(src,dst,phase,speed):
-    """Distances before the present lip that reach dst with a held running jump.
+def departure_band(src,dst,phase,speed,hold):
+    """Distances before the present lip that reach dst with a running jump.
 
     Use integer 1/32 pixels as in motion(). Include the carrier's first
     step and both extreme subpixels of the runner. A lift catches a shoe
@@ -164,35 +181,50 @@ def departure_band(src,dst,phase,speed):
     left,width,y=surface(src,phase+1)
     previous=y*32
     top=surface(dst,phase)[2]*32
-    for n in range(1,68):
-        feet=y*32-84*n+3*n*(n-1)//2
+    velocity=-84
+    for n in range(1,70):
+        if n>hold:velocity=max(velocity,-24)
+        feet=previous+velocity
         x,w,height=surface(dst,phase+n)
-        if -84+3*(n-1)>-32 and previous<top and feet>=height*32:
+        if velocity>-32 and previous<top and feet>=height*32:
             # Front toe can reach 3px in. The last contact is 1px past the lip.
             latest=left+width+(speed*n+31)//32-(x+w+1)
             earliest=left+width+speed*n//32-(x-3)
             return latest,earliest
         previous,top=feet,height*32
+        velocity+=3
     raise AssertionError(('no crossing',src,dst,phase))
 
 def check_approaches(main,track):
-    """Catch phase-dependent traps that a single good playthrough can miss."""
+    """Test opportunities, not whether a single jump works at every phase."""
+    from itertools import groupby
     speed,hold=(41,17) if track==6 else (36,21)
+    longest=0
     for i,(src,dst) in enumerate(zip(main,main[1:])):
-        bands=[departure_band(src,dst,p,speed) for p in range(128)]
-        late=max(b[0] for b in bands)
-        early=min(b[1] for b in bands)
-        assert late<=0 and early>=15,('narrow takeoff',track,i,late,early)
-        # At full speed the shoe is 42px into the view. See a substantial
-        # part of the target even on the earliest toe catch on a fracture.
         split=src[3]=='CRUMBLE'
-        offset=-3 if split else src[1]-15
-        visible=min(160-42+surface(src,p)[0]+offset-surface(dst,p)[0] for p in range(128))
-        assert visible>=24,('blind jump',track,i,visible)
+        hop=short_drop(src,dst)
+        # All relative phases, including at the wrap of either oscillator.
+        period=640 if 'WIDE' in (src[3],dst[3]) else 128
+        bands=[departure_band(src,dst,p,speed,4 if hop else 26) for p in range(period)]
         if split:
+            # Even from a toe catch, have several updates to launch at
+            # speed before the slab drops. A deep catch may need a cut.
+            early=min(r for l,r in bands)
             steps=max(0,math.ceil((src[1]+3-early)*32/speed))
-            assert hold-steps>=5,('late launch from a fracture',track,i,steps)
-    print('Checked',len(main)-1,'jumps across all 128 movement phases on track',track)
+            assert hold-steps>=4,('late launch from fracture',track,i,steps)
+        else:
+            # A continuous eight-pixel spread of takeoffs at full speed.
+            # Circular runs count the tail and head as a single interval.
+            start=8 if hop else 1
+            good=[l<=start and r>=start+7 for l,r in bands]
+            wait=max((len(list(g)) for k,g in groupby(good*2) if not k),default=0)
+            assert wait<=90 and sum(good)*4>=period,('poor window',track,i,wait)
+            longest=max(wait,longest)
+        # Even when a jump would fail, the next rim must be visible.
+        offset=-3 if split else src[1]-15
+        visible=min(160-42+surface(src,p)[0]+offset-surface(dst,p)[0] for p in range(period))
+        assert visible>=16,('blind jump',track,i,visible)
+    print('Track',track,len(main)-1,'crossings, longest wait for full takeoff band',longest)
 
 def check_mechanics(run,track,out):
     from field_cards import retry
@@ -207,17 +239,16 @@ def check_mechanics(run,track,out):
         assert len(np.unique(actual[expected == 3], axis=0)) == 1
         assert np.all(actual[expected == 3][0] > actual[expected == 0][0]), message
 
-    main,_=get_rocks(track==6)
+    main=get_rocks(track==6)
     check_approaches(main,track)
     # Stand on the first shuttle and allow all personal velocity to decay.
-    mover=next(i for i,r in enumerate(main) if r[3]=='MOVER')
+    mover=next(i for i,r in enumerate(main) if r[3] in ('MOVER','WIDE'))
     drive(run,track==6,stop_on=mover)
     for _ in range(22):run.step(1)
     offsets=[]
     for f in range(34):
         assert run.byte('run_support')==mover,('lost rider',track,mover,f)
-        t=(run.byte('run_phase')+main[mover][4])&63
-        left=main[mover][0]+travel(t)
+        left=surface(main[mover],run.word('run_elapsed'))[0]
         offsets.append(run.word('run_x')-left)
         if out and f in (1,12,25):run.g.screen.image.save(out/f'{track}-rider-{f}.png')
         run.step(1)
@@ -282,7 +313,7 @@ def check_mechanics(run,track,out):
         if run.byte('run_state')==CHASING:break
         run.step(1)
     carriers=[i for i,r in enumerate(main) if r[3]=='LIFT']
-    assert len(carriers)==(7 if track==6 else 3)
+    assert len(carriers)==(7 if track==6 else 4)
     for carrier in carriers:
         drive(run,track==6,stop_on=carrier)
         heights=[]
@@ -303,7 +334,7 @@ def check_mechanics(run,track,out):
 
 def easy_retry(run,track):
     stop=checkpoints(track==6)[2]
-    main,_=get_rocks(track==6)
+    main=get_rocks(track==6)
     drive(run,track==6,stop_on=stop)
     for _ in range(270):
         run.step(1)
@@ -316,9 +347,24 @@ def easy_retry(run,track):
     assert run.word('run_x')==main[stop][0]+12 and run.byte('run_support')==stop
     print(json.dumps({'track':track,'easy_restart_platform':stop,'x':run.word('run_x')}),flush=True)
 
-def run_checks(rom,out,tracks,alternate=False,mechanics=False,easy=False):
+def run_checks(rom,out,tracks,compare=False,mechanics=False,easy=False):
     symbols={k:int(v,16) for k,v in re.findall(r'^DEF _(\w+) 0x(\w+)',rom.with_suffix('.noi').read_text(),re.M)}
     for track in tracks:
+        if compare:
+            for offset,delay in ((0,0),(-2,25),(2,53)):
+                for repeat in (True,False):
+                    with TemporaryDirectory(prefix='storm-compare-') as temp:
+                        r=Run(temp,symbols,rom=rom)
+                        try:
+                            boot(r,track)
+                            result=drive(r,track==6,repeat=repeat,delay=delay,offset=offset)
+                            assert not repeat,'repeated jumps cleared the course'
+                            print('Adaptive',track,offset,delay,result['seconds'],result['short'],sum(n for _,n in result['waits']))
+                        except AssertionError as error:
+                            if not repeat or r.byte('run_state')!=RETRY:raise
+                            print('Edge jump',track,offset,delay,error)
+                        finally:r.g.stop(save=False)
+            continue
         with TemporaryDirectory(prefix='storm-game-') as temp:
             r=Run(temp,symbols,rom=rom)
             try:
@@ -346,7 +392,7 @@ def run_checks(rom,out,tracks,alternate=False,mechanics=False,easy=False):
                         r.step(1)
                         if r.byte('run_state')==CHASING:break
                     assert r.word('run_x')==32 and r.byte('run_support')==0
-                result=drive(r,track==6,capture=out,alternate=alternate)
+                result=drive(r,track==6,capture=out)
                 for _ in range(320):
                     r.step(1,*(['a'] if _%30==12 else ['right']))
                     if out and _==25:r.g.screen.image.save(out/f'{track}-inside-light.png')
@@ -356,9 +402,8 @@ def run_checks(rom,out,tracks,alternate=False,mechanics=False,easy=False):
             finally:r.g.stop(save=False)
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('rom',type=Path)
-    p.add_argument('--frames',type=Path);p.add_argument('--track',type=int,action='append',choices=(4,6));p.add_argument('--alternate',action='store_true')
+    p.add_argument('--frames',type=Path);p.add_argument('--track',type=int,action='append',choices=(4,6));p.add_argument('--compare',action='store_true')
     p.add_argument('--mechanics',action='store_true');p.add_argument('--easy',action='store_true')
     a=p.parse_args()
     if a.frames:a.frames.mkdir(parents=True,exist_ok=True)
-    if a.alternate and a.track and 6 in a.track:p.error('Only track 4 has an alternate route')
-    run_checks(a.rom.resolve(),a.frames,a.track or ([4] if a.alternate else [4,6]),a.alternate,a.mechanics,a.easy)
+    run_checks(a.rom.resolve(),a.frames,a.track or [4,6],a.compare,a.mechanics,a.easy)

@@ -17,132 +17,132 @@ SRC = ROOT / 'src'
 # (kind, gap from previous ledge, width, contact y, oscillator phase).
 # Coordinates are LCD pixels. A rising lift has a centreline of 96.
 # The entrance and the threshold are part of the main route.
-# S stone, M shuttle, V lift, C fracture, T threshold.
+# S stone, M quick shuttle, D wide shuttle, V lift, C fracture, T threshold.
 FIRST = [
-    # A rising street and the first safety shelf. Learn one carrier and one crack.
-    ('S',  0, 176, 104,   0),  # 0
-    ('S', 40, 144, 104,   0),  # 1
-    ('M', 32,  48,  96,  30),  # 2
-    ('S', 32, 144,  88,   0),  # 3
-    ('S', 40, 144,  96,   0),  # 4
-    ('M', 32,  48,  96,   6),  # 5
-    ('S', 40, 152, 104,   0),  # 6
-    ('C', 40,  48, 104,   0),  # 7
-    ('S', 24, 152,  96,   0),  # 8
-    # The first lift. Cross two linked shuttles, then two short fractures.
-    ('M', 40,  48,  96,  44),  # 9
-    ('S', 40, 144, 104,   0),  # 10
-    ('V', 40,  48,  96,  84),  # 11
-    ('S', 40, 136,  96,   0),  # 12
-    ('S', 40,  72,  88,   0),  # 13
-    ('M', 32,  48,  96,  18),  # 14
-    ('M', 40,  48, 104,  26),  # 15
-    ('S', 40, 152, 112,   0),  # 16
+    # Warm-up, catch a shuttle, tap to the low step, spring off orange.
+    ('S',  0, 152, 104,   0),  # 0
+    ('S', 40, 144,  96,   0),  # 1
+    ('D', 48,  48,  96,   0),  # 2
+    ('S', 48, 160, 104,   0),  # 3
+    ('S', 16,  40, 112,   0),  # 4
+    ('M', 40,  48, 104,  11),  # 5
+    ('S', 48, 168,  96,   0),  # 6
+    ('C', 40,  40, 104,   0),  # 7
+    # Ride up to the roof. Drop short, then run across the convoy.
+    ('S', 24, 184,  96,   0),  # 8
+    ('D', 56,  48,  96,  40),  # 9
+    ('S', 40, 160, 112,   0),  # 10
+    ('V', 48,  48,  96,  84),  # 11
+    ('S', 48, 160,  80,   0),  # 12
+    ('S', 16,  32,  96,   0),  # 13
+    ('M', 48,  48, 104,  18),  # 14
+    ('M', 56,  48, 104, 115),  # 15
+    ('S', 48, 176, 112,   0),  # 16
     ('C', 40,  40, 104,   0),  # 17
     ('C', 24,  40,  96,   0),  # 18
-    ('S', 24, 144,  88,   0),  # 19
-    # Last catch below the broken stair. Alternate which ledge moves first.
-    ('S', 48, 160,  88,   0),  # 20
-    ('C', 32,  48,  88,   0),  # 21
-    ('S', 24, 136,  96,   0),  # 22
-    ('M', 32,  48, 104,  40),  # 23
-    ('C', 32,  48, 104,   0),  # 24
-    ('S', 24, 168,  96,   0),  # 25
-    ('S', 40, 128,  88,   0),  # 26
-    ('C', 32,  40,  96,   0),  # 27
-    ('M', 32,  48, 104,   8),  # 28
-    ('S', 32, 136, 104,   0),  # 29
-    # A short crossing in three beats, then a lift into a falling slab.
-    ('S', 40, 144,  96,   0),  # 30
-    ('M', 32,  48,  88,  52),  # 31
-    ('C', 40,  40,  96,   0),  # 32
+    # Long strides alternate with small drops. Climb out via the lift.
+    ('S', 24, 168,  88,   0),  # 19
+    ('S', 56, 152,  96,   0),  # 20
+    ('C', 24,  32, 112,   0),  # 21
+    ('S', 32, 160, 104,   0),  # 22
+    ('D', 48,  48,  96,  32),  # 23
+    ('C', 56,  40, 104,   0),  # 24
+    ('S', 24, 184,  96,   0),  # 25
+    ('S', 16,  32, 112,   0),  # 26
+    ('C', 48,  32, 104,   0),  # 27
+    ('V', 32,  48,  96,  50),  # 28
+    # Carry speed over the crest, brake low, launch from the high point.
+    ('S', 56, 160,  88,   0),  # 29
+    ('S', 56, 152,  96,   0),  # 30
+    ('M', 48,  48,  88,   4),  # 31
+    ('C', 56,  32,  96,   0),  # 32
     ('M', 32,  48, 104,  14),  # 33
-    ('S', 40, 152, 112,   0),  # 34
-    ('S', 40, 136,  96,   0),  # 35
-    ('V', 40,  48,  96,  19),  # 36
-    ('C', 40,  40, 104,   0),  # 37
-    ('S', 24,  80,  96,   0),  # 38
-    ('S', 40, 136,  88,   0),  # 39
-    # Two triples with one roof between them. One last jump to the light.
-    ('S', 48, 144,  96,   0),  # 40
-    ('C', 40,  40, 104,   0),  # 41
-    ('V', 24,  48,  96,  61),  # 42
-    ('M', 32,  48,  88,  32),  # 43
-    ('S', 40, 160,  96,   0),  # 44
-    ('M', 32,  48,  88,  46),  # 45
-    ('C', 40,  40,  96,   0),  # 46
-    ('C', 32,  40, 104,   0),  # 47
-    ('S', 40, 128, 112,   0),  # 48
-    ('T', 40, 128, 104,   0),  # 49
+    ('S', 56, 152, 112,   0),  # 34
+    ('S', 16,  32, 112,   0),  # 35
+    ('V', 48,  48,  96,  19),  # 36
+    ('C', 56,  40,  80,   0),  # 37
+    ('S', 24, 128,  88,   0),  # 38
+    # Link the lift and shuttle, then bounce twice into the false light.
+    ('S', 56, 160,  96,   0),  # 39
+    ('S', 16,  32, 112,   0),  # 40
+    ('C', 48,  32, 104,   0),  # 41
+    ('V', 32,  48,  96,  61),  # 42
+    ('M', 48,  48,  88,  32),  # 43
+    ('S', 48, 152,  96,   0),  # 44
+    ('D', 48,  48,  88,  46),  # 45
+    ('C', 56,  40,  96,   0),  # 46
+    ('C', 24,  40, 104,   0),  # 47
+    ('S', 32, 136, 112,   0),  # 48
+    ('T', 48, 128, 104,   0),  # 49
 ]
 
 FINAL = [
-    # Reprise. A descending pair, a rising pair and a short run of three.
-    ('S',  0, 184, 104,   0),  # 0
-    ('S', 48, 168,  96,   0),  # 1
-    ('M', 40,  48,  88,  42),  # 2
-    ('C', 40,  48,  96,   0),  # 3
-    ('S', 40, 176, 112,   0),  # 4
-    ('S', 48, 152,  96,   0),  # 5
-    ('V', 48,  48,  96,  22),  # 6
-    ('M', 40,  48,  88,  26),  # 7
-    ('S', 48, 160,  96,   0),  # 8
-    ('C', 48,  40,  96,   0),  # 9
-    ('M', 40,  48, 104,  56),  # 10
-    ('C', 40,  40,  96,   0),  # 11
-    ('S', 32, 160,  96,   0),  # 12
-    # Four across the river. Two quick breaks, then climb to the high roof.
-    ('S', 56, 152,  96,   0),  # 13
-    ('M', 40,  48,  88,   8),  # 14
-    ('V', 48,  48,  96, 100),  # 15
-    ('C', 48,  40, 104,   0),  # 16
-    ('M', 40,  48, 104,   4),  # 17
-    ('S', 40, 152,  96,   0),  # 18
-    ('S', 56, 160,  88,   0),  # 19
-    ('C', 56,  40,  96,   0),  # 20
-    ('C', 40,  40,  96,   0),  # 21
-    ('S', 40, 160, 104,   0),  # 22
-    ('S', 48,  80,  88,   0),  # 23
-    ('S', 56, 168,  80,   0),  # 24
-    # Five from the rooftop, a breath, then climb against the shuttles.
-    ('M', 48,  48,  96,  32),  # 25
-    ('C', 48,  40, 104,   0),  # 26
+    # Short drop into a crossing, low lift to high shuttle, broken bridge.
+    ('S',  0, 192, 104,   0),  # 0
+    ('S', 16,  32, 112,   0),  # 1
+    ('D', 56,  48, 104,  42),  # 2
+    ('C', 56,  40,  96,   0),  # 3
+    ('S', 40, 200, 112,   0),  # 4
+    ('S', 64, 176, 112,   0),  # 5
+    ('V', 56,  48,  96,  51),  # 6
+    ('M', 48,  48,  80,  26),  # 7
+    ('S', 64, 224,  88,   0),  # 8
+    ('C', 24,  32, 104,   0),  # 9
+    ('M', 32,  48, 104,  56),  # 10
+    ('C', 56,  40,  96,   0),  # 11
+    # Launch ahead of the shuttle, ride high and spring across the low pair.
+    ('S', 32, 224,  96,   0),  # 12
+    ('S', 16,  32, 112,   0),  # 13
+    ('D', 56,  48, 104,   8),  # 14
+    ('V', 48,  48,  96, 123),  # 15
+    ('C', 64,  32,  88,   0),  # 16
+    ('M', 32,  48,  96,   4),  # 17
+    ('S', 56, 208,  96,   0),  # 18
+    ('S', 64, 184, 104,   0),  # 19
+    ('C', 56,  40, 104,   0),  # 20
+    ('C', 32,  40,  96,   0),  # 21
+    ('S', 32, 200,  88,   0),  # 22
+    ('S', 16,  32, 104,   0),  # 23
+    # Five in motion. A short drop leads to two staggered carriers.
+    ('S', 56, 216,  88,   0),  # 24
+    ('M', 64,  48, 104,  69),  # 25
+    ('C', 64,  32, 104,   0),  # 26
     ('V', 32,  48,  96,  38),  # 27
-    ('M', 40,  48,  96,   2),  # 28
-    ('C', 40,  40,  88,   0),  # 29
-    ('S', 48, 192,  96,   0),  # 30
-    ('S', 56, 152, 104,   0),  # 31
-    ('M', 40,  48,  96,  24),  # 32
-    ('M', 48,  48,  88,  36),  # 33
-    ('C', 40,  48,  96,   0),  # 34
-    ('S', 40,  80, 104,   0),  # 35
-    ('S', 56, 168, 104,   0),  # 36
-    # A long drop to the lift and a broken staircase back to the high ground.
-    ('S', 56, 152,  96,   0),  # 37
-    ('V', 48,  48,  96, 105),  # 38
-    ('M', 48,  48, 104,  10),  # 39
-    ('C', 40,  40,  96,   0),  # 40
+    ('M', 48,  48,  88,   2),  # 28
+    ('C', 56,  40,  96,   0),  # 29
+    ('S', 32, 232, 104,   0),  # 30
+    ('S', 24,  32, 112,   0),  # 31
+    ('M', 56,  48, 104,  24),  # 32
+    ('M', 56,  48,  96,  65),  # 33
+    ('C', 64,  40,  88,   0),  # 34
+    ('S', 40, 168,  96,   0),  # 35
+    # Climb the breaking stair. A second low approach feeds the high exit.
+    ('S', 64, 248, 104,   0),  # 36
+    ('S', 16,  32, 112,   0),  # 37
+    ('V', 56,  48,  96, 105),  # 38
+    ('D', 48,  48,  88,  10),  # 39
+    ('C', 56,  40,  96,   0),  # 40
     ('C', 40,  40,  88,   0),  # 41
-    ('S', 40, 168,  80,   0),  # 42
-    ('S', 56, 160,  96,   0),  # 43
-    ('M', 48,  48, 104,  48),  # 44
-    ('C', 48,  40, 104,   0),  # 45
+    ('S', 32, 224,  80,   0),  # 42
+    ('S', 24,  40, 104,   0),  # 43
+    ('M', 56,  48, 104,  48),  # 44
+    ('C', 56,  32, 104,   0),  # 45
     ('V', 32,  48,  96, 112),  # 46
-    ('S', 48, 168,  96,   0),  # 47
-    ('S', 56, 176,  88,   0),  # 48
-    # Three, then five. Catch the high shuttle and spring off the last fracture.
-    ('M', 48,  48,  96,  36),  # 49
-    ('V', 40,  48,  96,  39),  # 50
-    ('C', 40,  48, 104,   0),  # 51
-    ('S', 40, 160, 112,   0),  # 52
-    ('S', 48, 152,  96,   0),  # 53
-    ('C', 48,  40,  88,   0),  # 54
-    ('M', 40,  48,  96,  12),  # 55
-    ('V', 40,  48,  96,  92),  # 56
-    ('C', 48,  40, 104,   0),  # 57
+    ('S', 64, 200,  80,   0),  # 47
+    # Two climbs with a low step between. Save a short hop for the last slab.
+    ('S', 64, 232,  96,   0),  # 48
+    ('D', 56,  48, 104,  36),  # 49
+    ('V', 56,  48,  96,  39),  # 50
+    ('C', 64,  40,  88,   0),  # 51
+    ('S', 40, 208,  96,   0),  # 52
+    ('S', 16,  32, 112,   0),  # 53
+    ('C', 56,  32, 104,   0),  # 54
+    ('M', 32,  48, 104,  75),  # 55
+    ('V', 56,  48,  96,  92),  # 56
+    ('C', 56,  32,  80,   0),  # 57
     ('M', 32,  48,  96,  38),  # 58
-    ('S', 40, 112,  88,   0),  # 59
-    ('C', 56,  40,  96,   0),  # 60
+    ('S', 56, 160,  88,   0),  # 59
+    ('C', 24,  32, 104,   0),  # 60
     ('T', 48, 160, 104,   0),  # 61
 ]
 
@@ -151,24 +151,41 @@ FINAL = [
 CHECKPOINTS = ((8,19,29,39,25), (12,24,36,48,30))
 
 
+def wave(radius, period):
+    table = [round(-radius*math.cos(t*math.tau/period)) for t in range(period)]
+    assert max(abs(n-table[t-1]) for t,n in enumerate(table)) == 1
+    return table
+
+
+QUICK = wave(18,128)
+WIDE = wave(24,160)
+LIFT = wave(16,128)
+
+
+def drift(rock,t):
+    _,_,_,kind,phase = rock
+    table = QUICK if kind=='M' else WIDE if kind=='D' else None
+    return table[(phase+t)%len(table)] if table else 0
+
+
 def geometry(final):
-    main, extra = [], []
+    main = []
     end = 0
     for kind, gap, width, y, phase in (FINAL if final else FIRST):
         x = end + gap
         main.append((x, width, y, kind, phase))
         end = x + width
-    if not final:
-        for i, width in ((3,72), (20,104)):
-            launch = main[i][0] + main[i][1]
-            extra.append((launch-8, width, 120, 'S', 0))
 
-    # The low six bits are the main index. Bit 6 selects a lower shelf.
+    # Keep at least one tile clear at the extremes, including the extra
+    # cell used to draw the sub-tile shift. Paired shuttles move together.
+    for a,b in zip(main,main[1:]):
+        assert min(b[0]+drift(b,t)-a[0]-a[1]-drift(a,t) for t in range(640)) >= 8
     assert len(main) <= 64 and len(FIRST) <= len(FINAL)
-    for x,w,y,kind,phase in main + extra:
+    for x,w,y,kind,phase in main:
         assert not ((x | w | y) & 7) and 80 <= y <= 120
-        if kind in ('M','V'):
+        if kind in ('M','D','V'):
             assert w == 48
+        if kind == 'C':assert w<=56
         if kind == 'V':
             # One contiguous six-cell strip, even on a camera reversal.
             assert y == 96 and x % 256 + w <= 256
@@ -177,24 +194,22 @@ def geometry(final):
             assert main[-1][0] - x - w >= 448
     for i in CHECKPOINTS[final]:
         assert main[i][3] == 'S' and main[i][1] >= 128
-    return main, extra
+    return main, []
 
 
 def course_headers():
     lines=['/* Authored by art/storm_courses.py. */']
     for final in (False,True):
-        main,extra=geometry(final)
+        main,_=geometry(final)
         name='last' if final else 'first'
         anchors = CHECKPOINTS[final]
         for label, values in [('SECTORS', (0, *anchors[:4])), ('CHECKPOINTS', anchors)]:
             lines.append(f'#define {name.upper()}_{label} {{' + ','.join(map(str, values)) + '}')
-        for key,group in [('steps',main),('shelves',extra)]:
-            if not group:continue
-            lines.append(f'static const Rock {name}_{key}[] = {{')
-            for n,(x,width,y,kind,phase) in enumerate(group):
-                typ={'S':'SOLID','M':'MOVER','C':'CRUMBLE','T':'THRESHOLD','V':'LIFT'}[kind]
-                lines.append(f'    {{{x},{width},{y},{typ},{phase}}}, /* {n} */')
-            lines.append('};')
+        lines.append(f'static const Rock {name}_steps[] = {{')
+        for n,(x,width,y,kind,phase) in enumerate(main):
+            typ={'S':'SOLID','M':'MOVER','D':'WIDE','C':'CRUMBLE','T':'THRESHOLD','V':'LIFT'}[kind]
+            lines.append(f'    {{{x},{width},{y},{typ},{phase}}}, /* {n} */')
+        lines.append('};')
     (SRC/'storm_courses.h').write_text('\n'.join(lines)+'\n')
 
 sys.path.insert(0,str(ROOT/'tools'))
@@ -210,63 +225,62 @@ def master(name):
 # several columns form one plane. Spaces separate individual outcrops.
 JOINS = ('01','10','11','12','21','22','23','32','33','00',
          '11','22','02','20','12','21','11','01','10','00')
-# Keys are the existing platform IDs. The two low shelves are 64 and 65.
+# Keys are the platform indices.
 OUTCROPS = (
     {
-         0: 'RQKCDES ADGIHFPB MGIHN T J',
+         0: 'RCKB MGIHN ADGHPB RCKB',
          1: 'RDES MGIHPB ROFLPB MN',
-         3: 'MGIHPB RQKB ROFLPS RS',
-         4: 'ADPB AOFPB RCQB AQKCS',
-         6: 'MGIHFES RCKB AOFPB RQS',
-         8: 'ADGHPB MGIHPB T RDES TJ',
-        10: 'MGIHFES RCKOFPB RCQB',
-        12: 'MGIHFES J RCDGIHFPB',
-        13: 'MGIIHPB RS',
-        16: 'MGIHN RCKB RCDES RQKB T',
-        19: 'AQKCS MGIHPB ACDES RS',
-        20: 'RCQB MGIHN RQKCDES RS AB',
-        22: 'MFGIHLFN RCKB J RCQB',
-        25: 'MGIIHPB AKDFLFPB AOFPB J',
-        26: 'MGIIHPB ADGHPB T J T',
-        29: 'MGIHN MFGIHLFN RCQB',
-        30: 'RCDGIHFPB RQS ROFPB J',
-        34: 'MGIHN ADPB AOFPB RCQB J',
-        35: 'ADGIHFPB AKDFLFLPB',
-        38: 'RCDFFES RQS',
-        39: 'RQKCDES MFGIHLFN T J',
-        40: 'AB ADGIHFES MGIHES RS',
-        44: 'MGIHFES MFGIHLFN AQKCS',
-        48: 'MGIHFES ACDES ADPB',
+         3: 'MGIHPB RQKB ROFLPS RS AB',
+         4: 'MGIHN',
+         6: 'MGIHFES RCKB AOFPB RQS AB',
+         8: 'ADGHPB MGIHPB T RDES TJ RCKB',
+        10: 'MGIHFES RCKOFPB RCQB AB',
+        12: 'MGIHFES J RCDGIHFPB RQS',
+        13: 'RCKB',
+        16: 'MGIHN RCKB RCDES RQKB T AB J',
+        19: 'AQKCS MGIHPB ACDES RS RQS',
+        20: 'RCKB MGIHN ADGHPB RCKB',
+        22: 'MFGIHLFN RCKB J RCQB RQS',
+        25: 'MGIIHPB AKDFLFPB AOFPB J AB',
+        26: 'RCKB',
+        29: 'MGIHFES RCDFFES ADGHPB',
+        30: 'RCDGIHFPB RQS ROFPB J J',
+        34: 'RCDFFES MGIHFES MGIHN',
+        35: 'RCKB',
+        38: 'RCDFFES RQS ADGHPB',
+        39: 'RQKCDES MFGIHLFN T J RQS',
+        40: 'RCKB',
+        44: 'ADGIHFPB RCKB MGIHN AB',
+        48: 'MGIHFES ACDES ADPB J',
         49: 'AQKCS ADGIHFPB RS T',
-        64: 'ADPB RCKB J',
-        65: 'RCKB J MES AQKCS',
-    }, {
-         0: 'AOFLFES ADGIHFPB MN AB RCQB',
-         1: 'MGIHN MGIHFES AKDFES ACB',
-         4: 'ADGHPB MGIHFES MGIHES MN J',
-         5: 'MGIHFES AOFPB ROFPB TJ',
-         8: 'AQCKS MGIHFES RQDFLFPB',
-        12: 'MGIHES RS ACB MLFN ADFES',
-        13: 'MGIHN AOFPB RQS RCQB TJ',
-        18: 'ROFGIHFPS RCDFFES RS J',
-        19: 'AOFLFES AQCKS MGIIHPB J',
-        22: 'ADGIHFES RDES AON AOFPB',
-        23: 'ADGHPB RCKB',
-        24: 'AQKCS ACDES MGIHPB AOFPB',
-        30: 'ADGHPB RCKB ROFPB AKDFLFLPB',
-        31: 'AON RDES MGIHPB AKDFES',
-        35: 'MGIHES ADPB',
-        36: 'MGIHFES RQDFLFPB AQCKS J',
-        37: 'MGIIHPB AOFLFES MES TJ',
-        42: 'AQCKS MGIHPB ROFLPS J MN T',
-        43: 'RCDGIHFPB RQKCDES MN T J',
-        47: 'ADGIHFES AOFLFES ROFLPB',
-        48: 'ADPB ROFGIHFPS RCKB MN RS T',
-        52: 'RQKCDES RCDGIHFPB MN RS',
-        53: 'ADGIHFES RCDES RCKB J T',
-        59: 'RCDGIHFPB AQKCS',
+    },
+    {
+         0: 'AOFLFES ADGIHFPB MN AB RCQB J',
+         1: 'RCKB',
+         4: 'ADGHPB MGIHFES MGIHES MN J RQS',
+         5: 'MGIHFES AOFPB ROFPB TJ RQS',
+         8: 'ADGIHFPB RQKCDES MGIHN ADGHPB MN',
+        12: 'MGIHES RS ACB MLFN ADFES ADGHPB AB',
+        13: 'RCKB',
+        18: 'ROFGIHFPS RCDFFES RS J ADGHPB J',
+        19: 'AOFLFES AQCKS MGIIHPB J RQS',
+        22: 'ADGIHFES RDES AON AOFPB AB RQS',
+        23: 'RCKB',
+        24: 'AQKCS ACDES MGIHPB AOFPB ADGHPB',
+        30: 'MGIHFES RCDGIHFPB ADGHPB AQKCS AB',
+        31: 'RCKB',
+        35: 'MGIHES ADPB RCKB MGIHN AB',
+        36: 'MGIHFES RQDFLFPB AQCKS J MGIHN AB RQS',
+        37: 'RCKB',
+        42: 'AQCKS MGIHPB ROFLPS J MN T ADGHPB J',
+        43: 'RCKB J',
+        47: 'RCDFFES ADGIHFPB MGIHPB ADPB',
+        48: 'ADPB ROFGIHFPS RCKB MN RS T MGIHFES',
+        52: 'RQKCDES RCDGIHFPB MN RS ADGHPB',
+        53: 'RCKB',
+        59: 'RCDGIHFPB AQKCS ADGHPB',
         61: 'MGIHES MGIHN T AOFLFES J',
-    }
+    },
 )
 
 
@@ -289,10 +303,9 @@ def surfaces():
     faces = [add(atlas, i*8, y) for i in range(len(JOINS)) for y in (0,8,16,24)]
     columns, starts = [], []
     for final, artwork in enumerate(OUTCROPS):
-        main, shelves = geometry(final)
-        offsets = [0] * (64 + len(shelves))
+        main, _ = geometry(final)
+        offsets = [0] * len(main)
         rocks = dict(enumerate(main))
-        rocks.update(enumerate(shelves, 64))
         assert artwork.keys() == {i for i,r in rocks.items() if r[3] in ('S','T')}
         for key, span in artwork.items():
             _, width, top, _, _ = rocks[key]
@@ -345,25 +358,10 @@ def surfaces():
             lifts.extend(4 | (8 if tile>=128 else 0) | (32 if j>=3 else 0)
                          for j,tile in enumerate(line))
     assert 128<len(cells)<=161, len(cells)
-    tide=[round(-8*math.cos(i*math.pi/64)) for i in range(128)]
-    assert max(abs(n-tide[i-1]) for i,n in enumerate(tide))==1
-    # Store the first obstructing shelf row for every fragment so a
-    # simultaneous jump and break never needs a per-tile shelf search.
-    limits=[]
-    for final in (False,True):
-        main,shelves=geometry(final)
-        offsets=[]
-        for i,(x,w,y,kind,_) in enumerate(main):
-            if kind!='C':continue
-            assert w<=56
-            starts[int(final)][i]=len(limits)
-            for pos in range(x,x+w,8):
-                levels=[sy//8 for sx,sw,sy,sk,_ in shelves if sk=='S' and sy>y and sx<=pos<sx+sw]
-                limits.append(min(levels,default=18))
     (GEN/'storm_tiles.h').write_text('\n'.join(macros)+'\n')
     (GEN/'storm_mover.inc').write_text('static '+array('moving_cells',motion)
-        +'static '+array('lift_cells',lifts)+'static '+array('lift_motion',tide,'int8_t')
-        +'static '+array('fall_limits',limits)+'static '+array('face_cells',faces)+'static '+array('rock_profiles',columns)
+        +'static '+array('lift_cells',lifts)+'static '+array('lift_motion',LIFT,'int8_t')
+        +'static '+array('quick_motion',QUICK,'int8_t')+'static '+array('wide_motion',WIDE,'int8_t')+'static '+array('face_cells',faces)+'static '+array('rock_profiles',columns)
         +'static '+array('first_faces',starts[0],'uint16_t')+'static '+array('last_faces',starts[1],'uint16_t'))
     return b''.join(cells)
 
