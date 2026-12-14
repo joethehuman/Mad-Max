@@ -138,13 +138,29 @@ def scope(run, aligned=True, capture=lambda label: None):
     run.step(12, "a")
     sight(2, True)
     capture("telescope-focus")
-    run.step(42, "a")
-    assert run.byte("field_pending")
-    assert_panel(run, reply("HOLLY", "A CAVE BELOW", "THE WHITE LEDGE!"))
+    view=run.g.screen.image.crop((0,0,160,120)).tobytes()
+    for elapsed in range(12,60):
+        if run.byte("field_pending"):break
+        run.step(1,"a")
+    assert 44<=elapsed<=52,elapsed
+    run.step(90,"a")
+    assert_panel(run, dialogue("READY", "ALL THREE IN FOCUS!"))
+    assert run.g.screen.image.crop((0,0,160,120)).tobytes()==view
     capture("telescope-matched")
-    run.step(38)
-    run.press("a");run.step(30);capture("telescope-cave")
-    finish(run, 2)
+    run.step(10)
+    run.step(90,"a")
+    assert_panel(run, reply("HOLLY", "A CAVE BELOW", "THE WHITE LEDGE!"))
+    capture("telescope-holly")
+    run.step(8)
+    for _ in range(100):
+        run.step(1,"a")
+        if run.g.memory[0xff42]==244:break
+    else:raise AssertionError("missing cave close-up")
+    run.step(30,"a")
+    capture("telescope-cave")
+    run.step(110,"a")
+    assert run.byte("holly_board")==2
+    finish(run,2)
 
 
 def rocks(run, capture=lambda label: None):

@@ -279,11 +279,14 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
         }
         /* A turns once on its edge. Holding the cap in place is steady too. */
         if (match && !(keys & (J_LEFT|J_RIGHT|J_UP|J_DOWN))) {
-            if (++steady == 24) break;
+            if (++steady == 45) break;
         } else steady = 0;
     }
     mind_sound(3);
-    if (pan!=6) change_view(1,6,angle,match);
+    /* Keep the actual sighting, even at either end of the focus band.
+       Each page samples a new A edge, including after the last cap turn. */
+    field_strip(STRIP_SAY_FOCUS);
+    holly_wait(MORE_DIALOGUE);
     field_strip(STRIP_SAY_CAVE);
     board_wait();
     tape_dim_display();
@@ -291,7 +294,13 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
     vsync();
     set_bkg_palette(0, 8, scope_colors);
     /* Show the discovered cave once Holly's line has been dismissed. */
-    for(uint8_t frame=0;frame<48;++frame)vsync();
+    uint8_t last=joypad();
+    for(uint8_t frame=0;frame<150;++frame){
+        vsync();
+        uint8_t keys=joypad();
+        if(keys & ~last & J_A)break;
+        last=keys;
+    }
     return leave_board(1);
 }
 

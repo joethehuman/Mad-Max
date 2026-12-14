@@ -379,6 +379,7 @@ def board_cards():
     yield "SAY_TEST", reply("HINT", "CHANGE ONE SIGN.", "COMPARE TOTALS.")
     yield "SAY_GLASS", dialogue("FOUND", "A BRASS TELESCOPE!")
     yield "SAY_RIDGE", reply("HOLLY", "TRY THE RIDGE BY", "THE OLD PINE.")
+    yield "SAY_FOCUS", dialogue("READY", "ALL THREE IN FOCUS!")
     yield "SAY_CAVE", reply("HOLLY", "A CAVE BELOW", "THE WHITE LEDGE!")
     yield "DIALS", dials()
     for exact in range(3):
