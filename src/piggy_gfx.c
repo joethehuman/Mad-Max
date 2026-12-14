@@ -63,12 +63,14 @@ static void start_wall(void) {
 
 void pig_end_wall(void) BANKED {
     if(!wall_active)return;
+    /* Retire the split only after the last complete gym field. Restoring
+       the upper banner inks here used to paint Max pink for one refresh. */
+    tape_dim_display();
     __critical {
         remove_LCD(wall_colors);remove_VBL(banner_colors);
         STAT_REG=old_stat;LYC_REG=old_lyc;
         IE_REG=(IE_REG&~LCD_IFLAG)|old_lcd_ie;wall_active=0;
     }
-    banner_colors();
 }
 
 static void load_colors_and_tiles(const PigScene *s) NONBANKED {
@@ -90,8 +92,9 @@ static void load_colors_and_tiles(const PigScene *s) NONBANKED {
 static void reveal_colors(uint8_t bank,const uint16_t *colors) NONBANKED {
     uint8_t old=CURRENT_BANK;
     SWITCH_ROM(bank);
-    set_bkg_palette(0,8,colors);
+    set_bkg_palette(0,intro_active?7:8,colors);
     SWITCH_ROM(old);
+    if(intro_active)set_bkg_palette(7,1,tape_font_colors);
 }
 
 static void queue(uint8_t x, uint8_t y, uint8_t id, uint8_t attr) {
@@ -183,6 +186,18 @@ static void reveal_room(void) {
     }
     SHOW_SPRITES;
     room_covered=0;
+}
+
+/* The title and controls share the tape gold until the window clears.
+   Return palette 7 to the room before the first health display. */
+uint8_t pig_intro(void) BANKED {
+    uint16_t hud[4];
+    intro_stage(3);
+    pig_draw();
+    if(!intro_wait())return 0;
+    read_bank(scene->room,hud,(const uint8_t *)(scene->colors+28),sizeof(hud));
+    set_bkg_palette(7,1,hud);
+    return 1;
 }
 
 static void ballroom_tiles(void) {
@@ -535,7 +550,7 @@ static void ballroom_cast(void) {
 
 void pig_draw(void) BANKED {
     DISABLE_OAM_DMA;
-    window_text();
+    if(!intro_active)window_text();
     uint8_t next=pig_camera>>3;
     if(left_column<next){++left_column;column(left_column+21,0);}
     if(left_column>next){--left_column;column(left_column,0);}

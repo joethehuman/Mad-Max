@@ -52,6 +52,19 @@ for stage in range(64):
             dusk_words.append(rgb555(channels*8))
 (GEN/'ride_dusk.inc').write_text('static '+array('ride_dusk',dusk_words,'uint16_t'))
 registry += array('tape_font_colors',[rgb555(bytes.fromhex(c)) for c in ('222537','727d87','f0b167','fce5ba')],'uint16_t')
+# Four resident patterns close the 136px panorama with a jointed curb.
+# Use the permanent masonry palette (bark, brick, edge light, shadow).
+curb = np.array([[int(c) for c in line] for line in (
+    "32222222222222222222222222222222",
+    "03111111111111111111111111111111",
+    "03111011111111111111000111111111",
+    "00300000000000000000000000000000",
+    "00300000000000000000000000000000",
+    "33333333333333333333333333333333",
+    "33333333333333333333333333333333",
+    "33333333333333333333333333333333")])
+(GEN/'ride_curb.inc').write_text('static '+array('curb', b''.join(
+    tilebytes(curb[:,x:x+8]) for x in range(0,32,8))))
 # Six 8x8 objects per pose, in row order. Use the swallow's ink, slate and ivory.
 bird = np.asarray(Image.open(ROOT/'art/ride/Swallow.png').convert('RGBA'))
 assert bird.shape == (16,72,4)

@@ -77,7 +77,7 @@ def pack_room(im, r, used):
 
     width = m.rooms[r].width
     pal = np.array(swatches(f'maze-{r}'), dtype=np.int32)
-    cells = exact_cells(im.crop((0, 0, width, 128)), pal, m.rooms[r].title)
+    cells = exact_cells(im.crop((0, 0, width, 144)), pal, m.rooms[r].title)
     lut = {}
 
     def encode(block):

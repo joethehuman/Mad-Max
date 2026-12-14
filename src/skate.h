@@ -13,7 +13,7 @@ extern uint16_t timer;
 uint8_t road_height(uint16_t x) BANKED;
 uint8_t pavement(void);
 void road_column(uint16_t col);
-void begin_ride(uint8_t show_tutorial) BANKED;
+void begin_ride(uint8_t show_intro) BANKED;
 void ride(uint8_t buttons,uint8_t hits) BANKED;
 uint8_t skate_pose(uint8_t buttons) BANKED;
 void skate_follow(void) BANKED;

@@ -52,7 +52,8 @@ def boot(run,track,easy=False):
     for _ in range(1200):
         if run.byte('run_state')==CHASING and run.byte('chapter_state') in (10,13):
             run.step(2);return
-        if run.byte('story_holding'):run.press('a')
+        if run.byte('intro_active'):run.intro(track)
+        elif run.byte('story_holding'):run.press('a')
         else:run.step(1)
     raise AssertionError(('chapter did not start',track))
 

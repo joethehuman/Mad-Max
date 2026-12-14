@@ -296,8 +296,65 @@ def hall(p, used):
     p.shade((104, 32, 111, 47), (S, I))
 
 
+def foreground(p, r):
+    """Two more rows of floor beneath the removable instruction strip."""
+    room = m.rooms[r]
+    edge = room.width - 1
+    p.layer('Foreground')
+    p.box(0, 128, edge, 143, S)
+    if r == m.GRAVE:
+        # The second course of paving sits in shadow at the grass line.
+        for x in range(-7, edge + 4, 37):
+            p.line(I, x, 128, x - 3, 137)
+            p.line(M, x + 2, 128, x + 11, 128)
+        p.box(0, 138, edge, 143, I)
+        for x in (9, 37, 66, 77, 124, 145, 181, 190, 230):
+            p.line(I, x - 3, 135, x, 138, x + 2, 134 - x % 3)
+            p.line(I, x, 138, x + 4, 136)
+            p.line(S, x + 4, 140, x + 9, 140)
+    elif r == m.GYM:
+        # Continue the stripe and the broken reflections of the dance lights.
+        from dance import F, G, S as gold
+
+        p.box(0, 128, edge, 143, G)
+        p.line(F, 79, 128, 79, 143)
+        for y in (132, 141):
+            p.line(F, 0, y, edge, y)
+        for x in (39, 119):
+            p.line(gold, x - 1, 129, x + 1, 129)
+            p.line(gold, x - 2, 135, x + 1, 135)
+            p.dot(x, 138, gold)
+            p.line(F, x + 14, 133, x + 14, 140)
+            p.line(F, x - 23, 128, x - 23, 131)
+    elif r >= m.LOBBY:
+        p.line(I, 0, 128, edge, 128)
+        for x in range(0, room.width + 8, 32):
+            p.line(I, x - 1, 129, x - 5, 142)
+        p.line(I, 0, 143, edge, 143)
+    elif room.rise:
+        for x in range(4, room.width, 16):
+            if room.feet(x) < 104:
+                p.line(I, x, 128, x, 137)
+                p.line(M, x + 1, 128, x + 1, 137)
+        for x in range(0, room.width, 4):
+            if room.feet(x) == 114:
+                for y in (129, 134):
+                    p.line(M, x, y, x + 3, y)
+        p.box(0, 138, edge, 143, I)
+        p.line(M, 0, 139, edge, 139)
+        p.box(0, 140, edge, 141, S)
+    else:
+        for x in range(38, room.width, 67):
+            p.line(I, x - 1, 128, x - 2, 129)
+        for y, start in ((130, 21), (135, 51), (140, 9)):
+            p.line(M, 0, y, edge, y)
+            for x in range(start, room.width, 67):
+                p.line(I, x, y, x - 2, y + 4)
+                p.line(M, x + 8, y + 2, x + 20, y + 2)
+
+
 def paint(r, used=False):
-    p = Plate((256, 128), pens(f'maze-{r}'))
+    p = Plate((256, 144), pens(f'maze-{r}'))
     if r == m.FOYER:
         hall(p, used)
     elif r == m.GRAVE:
@@ -328,6 +385,7 @@ def paint(r, used=False):
         from school import school
 
         school(p, r, used)
+    foreground(p, r)
     return p
 
 

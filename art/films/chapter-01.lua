@@ -60,3 +60,85 @@ for n=0,113 do
     end
   end
 end
+
+-- Sunset. A continuous warm edge keeps the small hands distinct from
+-- the moving tree line. The two cuffs rise one or two pixels apart.
+local lift={d=hex(0x341c20),s=hex(0x83422a),m=hex(0xd7844b),h=hex(0xffbc75)}
+local low,high=crop(23),crop(54)
+for _,p in ipairs({{23,87,85},{26,85,84},{28,84,82},{31,82,81},{34,81,79},
+    {36,79,78},{39,76,75},{42,73,72},{44,71,70},{46,69,67},{48,67,65},
+    {51,63,62},{53,61,60},{54,61,59}}) do
+  local n,left,right=table.unpack(p)
+  canvas(n,"Rise • knuckles in sunset")
+  -- Clear the old dangling fingertips against the still tree canopy.
+  for j=left+1,left+7 do for i=58,68 do
+    pt(i,j,j<67 and low:getPixel(i-4,j) or high:getPixel(i,j))
+  end end
+  stamp(n==23 and 61 or 60,left,{
+    "...smm.","..mhhms",".mhmmsd",".hmsds.","smsd...","dsd...."
+  },lift)
+  stamp(n==23 and 96 or 97,right,{
+    ".mms...",".mhhm..","dsmhhm.","dsdsmh.","...dsm.","....dd."
+  },lift)
+end
+
+-- Keep the original silhouette through the turn. Repair just the break
+-- at the sleeve and the changing highlights as the fingers open.
+local edge,umber,skin,light,cuff=palette("482619 542919 602f17 6d351a 1b3023")
+for _,pair in ipairs({{77,0},{78,-5}}) do
+  local n,dy=table.unpack(pair)
+  canvas(n,"Reach • wrist into sleeve")
+  ln(50,42+dy,52,43+dy,edge)
+  ln(51,43+dy,53,44+dy,edge)
+  ln(59,44+dy,62,41+dy,edge)
+  pt(62,42+dy,edge)
+  ln(58,44+dy,60,44+dy,edge)
+  ln(53,45+dy,58,45+dy,edge)
+  ln(54,46+dy,57,46+dy,edge)
+  ln(53,47+dy,58,47+dy,cuff)
+  local dx=n==77 and 0 or -1
+  ln(55+dx,27+dy,55+dx,29+dy,light)
+  ln(57+dx,31+dy,60+dx,31+dy,edge)
+end
+for _,pair in ipairs({{79,0},{80,-4}}) do
+  local n,dy=table.unpack(pair)
+  canvas(n,"Reach • wrist into sleeve")
+  ln(53,36+dy,55,36+dy,edge)
+  ln(54,37+dy,54,38+dy,edge)
+  ln(61,36+dy,63,34+dy,edge)
+  ln(62,35+dy,63,35+dy,edge)
+  ln(53,37+dy,53,39+dy,cuff)
+  ln(54,39+dy,61,39+dy,cuff)
+  box(62,40+dy,64,42+dy,cuff)
+  local top=n==79 and 11 or 8
+  ln(60,top,61,top,light)
+  ln(59,top,59,top+6,edge)
+  ln(60,top+2,60,top+6,skin)
+  local knuckle=n==79 and 17 or 15
+  ln(48,knuckle-4,48,knuckle,umber)
+  ln(49,knuckle-4,49,knuckle+2,skin)
+  ln(53,knuckle-6,54,knuckle,skin)
+  ln(45,knuckle+1,49,knuckle+5,umber)
+end
+canvas(81,"Reach • wrist into sleeve")
+ln(54,30,59,30,edge)
+ln(54,31,59,31,edge)
+ln(55,32,57,32,edge)
+ln(62,28,62,30,edge)
+box(63,29,65,31,cuff)
+local clouds=crop(58)
+ln(66,32,67,32,clouds:getPixel(69,32))
+ln(58,4,58,6,light)
+ln(59,4,59,6,light)
+ln(58,7,58,13,skin)
+ln(51,5,53,12,skin)
+ln(45,9,49,16,skin)
+ln(41,15,46,18,umber)
+ln(40,17,45,20,edge)
+
+-- A tiny pink fleck in the source sky jumps between the fingertips
+-- as the hand arrives. Match the neighboring patch of dusk.
+for _,n in ipairs({76,77,78,79,80,81}) do
+  canvas(n,"Reach • fleck beside the fingertip")
+  box(63,5,67,8,clouds:getPixel(68,6))
+end

@@ -19,7 +19,8 @@ def difficulty(r, key):
 def enter_storm(r,track):
     for _ in range(1200):
         if r.byte('campaign_track')==track and r.byte('run_state')==CHASING:return
-        if r.byte('story_holding'):r.press('a')
+        if r.byte('intro_active'):r.intro(track)
+        elif r.byte('story_holding'):r.press('a')
         else:r.step(1)
     raise AssertionError('storm entrance timed out')
 
@@ -133,7 +134,7 @@ def check(rom):
             r.press('up');r.press('a');r.page(NEW,1)
             difficulty(r,'left');r.press('a');r.step(15)
             assert r.byte('active_slot')==1 and r.byte('course_assist')==1
-            r.ride(9,fast=True)
+            r.intro(1);r.ride(9,fast=True)
             original=r.restart()
             assert original[64:93]==old
             r.press('a');r.step(15)
@@ -142,7 +143,7 @@ def check(rom):
             r.pause_and_exit();r.manage(1);difficulty(r,'left')
             r.restart();r.press('a')
             assert r.byte('course_assist')==0 and r.byte('mark')==0 and r.word('world_x')==34
-            r.pause_and_exit();r.manage(0);r.press('a')
+            r.intro(1);r.pause_and_exit();r.manage(0);r.press('a')
             for _ in range(300):
                 if r.byte('campaign_track')==5:break
                 r.step(1)

@@ -2,6 +2,10 @@
 
 A six-chapter *Stranger Things* fan game for Game Boy Color and ModRetro Chromatic, built for Emma. The cartridge opens with an illustrated 2½-second dedication. Press A or Start to skip it.
 
+## RC2-A presentation review
+
+This checkout contains the local [presentation and continuity pass](docs/RC2-A.md) based on RC1. Each track opens on its playable scene. Press A or Start to play, or B to return to Track List. Build this revision from the checkout with `ASEPRITE=headless ./build.sh`. The release information below describes the preserved RC1 package.
+
 ## Release candidate 1
 
 **Creative development is closed.** [Mad Max v1.0-rc1](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc1) is the private candidate for physical Chromatic testing. It preserves the approved Batch 4 game at `3305e0d` byte for byte. Gameplay, art, films, sound, menus and progression are frozen. Reserve `v1.0.0` for the Christmas 2026 Edition after hardware approval.
@@ -17,7 +21,7 @@ A six-chapter *Stranger Things* fan game for Game Boy Color and ModRetro Chromat
 ## The cassette
 
 - **New Game** starts one of two independent tapes. On the slot screen, move down to Difficulty. Left and Right change the checked setting. New tapes start on Medium. Easy places four checkpoints near the fifths of each run, Medium places one near halfway, and Hard starts you at the beginning. After defeat, press A to retry or B to go back to the title.
-- **Continue** starts the last played tape at its saved chapter checkpoint. When you last chose a completed track, it starts that replay again. **Track List** lets you switch tapes and choose a track. The header counts completed tracks. Select the current track to resume, or replay a completed track. Difficulty sits below the list and is saved per tape. Switching to Hard clears action checkpoints. House and school entrances and Holly’s puzzle progress still save separately. Press A once per page to advance dialogue. Opening tutorials clear automatically while you play. Doorway hints stay up while Max is in front of the frame, with three pixels of leeway on each side. Stepping outside that area clears the hint immediately.
+- **Continue** starts the last played tape at its saved chapter checkpoint. When you last chose a completed track, it starts that replay again. **Track List** lets you switch tapes and choose a track. The header counts completed tracks. Select the current track to resume, or replay a completed track. Difficulty sits below the list and is saved per tape. Switching to Hard clears action checkpoints. House and school entrances and Holly’s puzzle progress still save separately. Press A once per page to advance dialogue. At an entrance, release the previous button and press A or Start to begin. Doorway hints stay up while Max is in front of the frame, with three pixels of leeway on each side. Stepping outside that area clears the hint immediately.
 - **Track List:** all six titles are visible from the start. Chapter 1 is open on a blank tape. Each clear unlocks the next track. After Chapter 6, replay the whole tape in any order.
 - **Developer mode:** on the title, press **Start + Select** together (browser: **Enter + Shift**), then choose any track. This uses a temporary third slot held only in working memory. Checkpoints and clears cannot write either player's battery save.
 
@@ -110,7 +114,7 @@ The six chapter endings and the school arrival use [the V3 film masters](art/fil
 The title, reels, liner and credits use the saved `Campaign.aseprite`, `Reels.aseprite`, `Tape Liner.aseprite` and `End of Tape.aseprite` in `art/`. The dedication uses its own `Dedication.aseprite`. The original drawing recipes are `art/transport.lua` and `art/credits.lua`. Running a recipe overwrites editable work. In particular, the transport recipe expects the **original** opening artwork before the new layers were added. Use the current Aseprite files for regular edits.
 
 - `tools/track_card.py` packs the title, slots and track pages. `src/track_card.c` changes selection and spindle positions on a hidden map, then switches maps at VBlank. Keep the six reel frames the same size.
-- `tools/field_cards.py` builds the tutorial, dialogue, hint, puzzle, pause and retry strips. The card packer checks the 48-tile limit. Gameplay hearts and live puzzle symbols remain separate. Film lettering lives in `tools/films/film_type.py`.
+- `tools/field_cards.py` builds the entrance cards and the dialogue, hint, puzzle, pause and retry strips. The card packer checks the 48-tile limit. Gameplay hearts and live puzzle symbols remain separate. Film lettering lives in `tools/films/film_type.py`.
 - `src/opening_audio.c` and `src/reunion.c` share a five-note signature. `src/audio.c`, `src/mind_audio.c`, `src/piggy_audio.c`, `src/vecna.c` and `src/holly_puzzles.c` score the ride, house, school, ridge and puzzles. `src/tape_audio.c` carries the bedside melody through the opening in the rock and into the final run. The two runs share a beat and have different answers at the light.
 - `src/picture_audio.c` cues the illustrations in LCD refreshes. The tape scene takes its cue points from the Chapter 5 master via `src/tape.c`. When retiming a shot, check the sound against the new exposures. The film records register writes before playback. Verify the recording fits and the display stays in sync with sound enabled.
 

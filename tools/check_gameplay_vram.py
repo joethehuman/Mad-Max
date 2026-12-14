@@ -29,11 +29,12 @@ def colors(im):
     return a[:, :, 0] + (a[:, :, 1] << 5) + (a[:, :, 2] << 10)
 
 
-def bg(g, width):
+def bg(g, width, height=128):
+    rows = height // 8
     m = g.memory
     v = [np.array(m[b, 0x8000:0x9800], dtype=np.uint8) for b in (0, 1)]
     ids, attrs = [
-        np.array(m[b, 0x9800:0x9A00], dtype=np.uint8).reshape(16, 32)[:, : width // 8].ravel()
+        np.array(m[b, 0x9800:0x9800 + 32*rows], dtype=np.uint8).reshape(rows, 32)[:, : width // 8].ravel()
         for b in (0, 1)
     ]
     slots = ids.astype(np.int16)
@@ -55,9 +56,9 @@ def bg(g, width):
     pal = np.frombuffer(bytes(hw), "<u2").reshape(8, 4)
     return (
         pal[(attrs & 7)[:, None, None], indices]
-        .reshape(16, width // 8, 8, 8)
+        .reshape(rows, width // 8, 8, 8)
         .transpose(0, 2, 1, 3)
-        .reshape(128, width)
+        .reshape(height, width)
     )
 
 
@@ -124,7 +125,7 @@ class Checked(Run):
         super().step(n, *keys)
         if self.byte("story_active") == 5 and self.byte("vecna_room") == 7:
             self.tape_handoff = True
-        if self.byte("story_active") or not self.g.memory[0xFF40] & 128:
+        if self.byte("story_active") or self.byte("intro_active") or not self.g.memory[0xFF40] & 128:
             return
         t = self.byte("campaign_track")
         if (
@@ -180,7 +181,8 @@ class Checked(Run):
             return
         if key in self.seen or self.g.frame_count - self.since < 5:
             return
-        got = bg(self.g, imgs[0].shape[1])
+        height, width = imgs[0].shape
+        got = bg(self.g, width, height)
         errors = [np.count_nonzero(got != im) for im in imgs]
         if min(errors):
             # During room loads the camera and palette may still be handing off.

@@ -109,6 +109,35 @@ class Run:
         self.step(5, button)
         self.step(12)
 
+    def intro(self, track, capture=lambda name: None):
+        """A directional hold alone must never dismiss or move an entrance."""
+        for _ in range(1800):
+            if self.byte('intro_active') == track:
+                break
+            self.step(1)
+        self.step(12)
+        assert self.byte('intro_active') == track, ('missing chapter card', track)
+        assert self.g.memory[0xff40]&0x20 and self.g.memory[0xff4a]==120
+        assert self.g.memory[0xff43]==0
+        capture(f'intro-{track}')
+        view=self.g.screen.ndarray.copy()
+        self.step(90, 'right')
+        assert self.byte('intro_active')==track and np.array_equal(view, self.g.screen.ndarray)
+        self.step(2)
+        self.step(1, 'a')
+        for _ in range(8):
+            if not self.byte('intro_active'):break
+            self.step(1,'a')
+        self.step(2)
+        assert not self.byte('intro_active') and not self.byte('mind_vblank_overrun')
+        assert not (self.g.memory[0xff40]&0x20) or track in (3,5)
+        # The first field after release must show the same actor and set.
+        # Only the 14x3 title footprint and bottom strip can change.
+        world = self.g.screen.ndarray[:120].copy()
+        world[8:32, 8:120] = view[8:32, 8:120]
+        assert np.array_equal(view[:120], world), ('entrance jumped', track)
+        capture(f'play-{track}')
+
     def check_prompt(self):
         """The same visible page must survive idle time and every non-A control."""
         for _ in range(120):

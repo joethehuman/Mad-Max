@@ -1,4 +1,6 @@
 """Encode camera shots with color-stable scenery and adaptive actor palettes."""
+from heapq import merge
+
 import numpy as np
 
 from encode import ATTRS_SIZE, LUT, SCANLINE_GROUPS, TILES_SIZE, decode, write_palettes, write_tiles
@@ -234,6 +236,32 @@ def pack_shot(template, frames):
     return payloads, rendered
 
 
+def follow_motion(previous, current, before, source):
+    """Prefer consistent inks only where adjacent drawings actually agree.
+
+    During a gradual reveal almost nothing stays fixed for the entire shot.
+    Let the original map compete with both a fresh fit and a fit seeded by
+    the preceding cel. Moving pixels always target the new drawing.
+    """
+    from encode import refine
+
+    prior_data, prior_rgb = previous
+    current_data, _ = current
+    prior_rgb = prior_rgb.astype(np.int32)
+    rgb = np.asarray(source, dtype=np.int32)
+    still = (rgb == before).all(axis=2)
+    target = rgb.copy()
+    target[still] = np.rint((rgb[still] + prior_rgb[still]) / 2)
+
+    def error(candidate):
+        rendered = candidate[1].astype(np.int32)
+        return ((rendered - rgb) ** 2).sum() + ((rendered[still] - prior_rgb[still]) ** 2).sum()
+
+    choices = [current, refine(bytearray(current_data), target),
+               refine(bytearray(prior_data), target)]
+    return min(choices, key=error)
+
+
 def fit_shots(payloads, frames, pictures, source_indices, shot_specs):
     """Stabilize configured contiguous master-cel ranges within the native edit."""
     payloads, frames = list(payloads), list(frames)
@@ -241,14 +269,22 @@ def fit_shots(payloads, frames, pictures, source_indices, shot_specs):
         raise ValueError("Shot source and native frame counts differ")
     starts = np.asarray(source_indices)
     last_stop = 0
-    for start, stop in shot_specs["source_cels"]:
+    shots = [(a, b, False) for a, b in shot_specs["source_cels"]]
+    moving_shots = [(a, b, True) for a, b in shot_specs.get("moving_cels", [])]
+    for start, stop, moving in merge(shots, moving_shots):
         if not 0 <= last_stop <= start < stop:
             raise ValueError("Expected ordered, nonoverlapping source cel ranges")
         selected = np.flatnonzero((starts >= start) & (starts < stop))
         if len(selected) < 2:
             raise ValueError("Palette-stable shot needs two or more selected cels")
         begin, end = int(selected[0]), int(selected[-1]) + 1
-        template = bytes(payloads[selected[len(selected) // 2]])
-        payloads[begin:end], frames[begin:end] = pack_shot(template, pictures[begin:end])
+        if moving:
+            for i in range(max(begin, 1), end):
+                previous = payloads[i-1], frames[i-1]
+                payloads[i], frames[i] = follow_motion(
+                    previous, (payloads[i], frames[i]), pictures[i-1], pictures[i])
+        else:
+            template = bytes(payloads[selected[len(selected) // 2]])
+            payloads[begin:end], frames[begin:end] = pack_shot(template, pictures[begin:end])
         last_stop = stop
     return payloads, frames

@@ -56,29 +56,30 @@ def campaign(rom,out,run_factory=Run,*,mode='hard',slot=1):
                 if r.byte('story_active')==0:break
                 assert not r.byte('story_holding')
                 r.step(1)
+            r.intro(3,snap)
             wait(r,lambda:r.byte('chapter_state')==10 and r.byte('pig_beat')>2)
             assert not r.byte('field_pending') and r.g.memory[0xff40]&0x20
             start_x=r.word('pig_x')
             r.step(8,'right')
             assert r.word('pig_x')>start_x and not r.byte('field_pending')
-            tutorial_check=r.g.frame_count+185
+            health_check=r.g.frame_count+185
             driver=combat_controller().attach(r.g,syms,r.held)
             for _ in range(13000):
                 if r.byte('campaign_track')==4:break
-                if r.g.frame_count==tutorial_check:
+                if r.g.frame_count==health_check:
                     assert r.g.memory[0xff4a]==136  # Only the icon strip remains.
                 if (r.byte('pig_wave')==4 and r.byte('pig_encounter_live') and not (out/'school-fight.png').exists()
                     and any(hp and action==1 and 8<ax-r.word('pig_camera')<145 for ax,hp,kind,action,timer,left,flash in driver.actors())):
                     snap('school-fight')
                 assert not r.byte('field_pending') and not r.byte('story_holding')
                 driver.held=r.held;r.step(1,*driver.buttons())
-            chapter(4)
+            chapter(4);r.intro(4,snap)
             wait(r,lambda:r.byte('run_state')==CHASING)
             report['first_run']=drive(r,False,capture=out)
             snap('false-opening-landed')
             enter_opening()
             chapter(5);journey(r,capture=snap)
-            chapter(6)
+            chapter(6);r.intro(6,snap)
             wait(r,lambda:r.byte('chapter_state')==13 and r.byte('run_state')==CHASING)
             report['final_run']=drive(r,True,capture=out)
             snap('real-opening-landed')
