@@ -46,26 +46,43 @@ def clock(run, capture=lambda label: None):
     capture("clock-drawer")
     run.press("select")
     capture("clock-help")
-    assert_panel(run, reply("CLUE", "ROW 1 HAS ALL 3.", "ALL OUT OF PLACE."))
-    run.check_prompt();run.press("a")
-    assert_panel(run, dials())
-    run.press("a")  # One / one / one, only the middle copy counts.
-    assert_panel(run, guess(1, 0))
-    assert not run.byte("field_pending")
-    for key in ("up", "right", "up", "up"):  # Spider / clock face / one.
-        run.press(key)
+    assert_panel(run, reply("HELP", "IN: RIGHT SPOT.", "OUT: MOVE IT."))
+    run.check_prompt()
+    run.step(80,"a")
+    assert_panel(run, reply("HINT", "CHANGE ONE SIGN.", "COMPARE TOTALS."))
+    capture("clock-hint")
     run.press("a")
-    assert_panel(run, guess(0, 3))
-    capture("clock-wrong-guess")
+    assert_panel(run, dials())
+
+    def record():
+        return run.g.screen.image.crop((32,32,152,80)).tobytes()
+
+    def test(keys,exact,misplaced,label):
+        saved=record()
+        for key in keys.split():
+            run.press(key)
+            assert record()==saved
+        run.press("a")
+        assert_panel(run, guess(exact,misplaced))
+        assert not run.byte("field_pending")
+        capture(label)
+        run.step(35)
+
+    # One sign at a time. When all three are present, try a rotation.
+    test("",0,1,"clock-first")
+    test("down",0,2,"clock-key")
+    test("down right down down",0,3,"clock-wrong-guess")
+    # Holding or pressing A again should not evict the preceding two tries.
+    saved=record()
+    run.press("a")
     run.step(130)
     assert_panel(run, dials())
-    def last_try():
-        return [run.g.memory[0, 0x9800 + row*32:0x9814 + row*32] for row in (8,9)]
-    recorded = last_try()
-    for key in ("down", "down", "left", "up", "right", "right", "up"):
+    assert record()==saved
+    capture("clock-history")
+    test("up up up right up up left left up",0,3,"clock-next-try")
+    test("up up up right right down down",1,0,"clock-repeat-sign")
+    for key in ("left","up","up","right","down","down","down"):
         run.press(key)
-        assert last_try() == recorded
-    capture("clock-next-try")
     run.press("a")
     assert_panel(run, dialogue("FOUND", "A BRASS TELESCOPE!"))
     assert run.byte("field_pending")
@@ -121,13 +138,29 @@ def scope(run, aligned=True, capture=lambda label: None):
     run.step(12, "a")
     sight(2, True)
     capture("telescope-focus")
-    run.step(42, "a")
-    assert run.byte("field_pending")
-    assert_panel(run, reply("HOLLY", "A CAVE BELOW", "THE WHITE LEDGE!"))
+    view=run.g.screen.image.crop((0,0,160,120)).tobytes()
+    for elapsed in range(12,60):
+        if run.byte("field_pending"):break
+        run.step(1,"a")
+    assert 44<=elapsed<=52,elapsed
+    run.step(90,"a")
+    assert_panel(run, dialogue("READY", "ALL THREE IN FOCUS!"))
+    assert run.g.screen.image.crop((0,0,160,120)).tobytes()==view
     capture("telescope-matched")
-    run.step(38)
-    run.press("a");run.step(30);capture("telescope-cave")
-    finish(run, 2)
+    run.step(10)
+    run.step(90,"a")
+    assert_panel(run, reply("HOLLY", "A CAVE BELOW", "THE WHITE LEDGE!"))
+    capture("telescope-holly")
+    run.step(8)
+    for _ in range(100):
+        run.step(1,"a")
+        if run.g.memory[0xff42]==244:break
+    else:raise AssertionError("missing cave close-up")
+    run.step(30,"a")
+    capture("telescope-cave")
+    run.step(110,"a")
+    assert run.byte("holly_board")==2
+    finish(run,2)
 
 
 def rocks(run, capture=lambda label: None):

@@ -2,13 +2,15 @@
 
 A six-chapter *Stranger Things* fan game for Game Boy Color and ModRetro Chromatic, built for Emma. The cartridge opens with an illustrated 2½-second dedication. Press A or Start to skip it.
 
-## RC2-A presentation review
+## RC2 local review
 
-This checkout contains the local [presentation and continuity pass](docs/RC2-A.md) based on RC1. Each track opens on its playable scene. Press A or Start to play, or B to return to Track List. Build this revision from the checkout with `ASEPRITE=headless ./build.sh`. The release information below describes the preserved RC1 package.
+This candidate combines [chapter presentation](docs/RC2-A.md), [Piggy Back](docs/RC2-B.md) and [storm courses and puzzles](docs/RC2-C.md) on RC1. The three notes describe the individual passes. The entrance owns the window until Play, then the hall shows the two-row waffle meter on the first gameplay frame. Only First Run walks forward at the light.
 
-## Release candidate 1
+Each track opens on its playable scene. Release the previous button and press A or Start to play. B returns to Track List, or to the title in developer mode. Resuming inside a level or retrying immediately skips the card. Build the checked-out candidate with `ASEPRITE=headless ./build.sh`. Verify the resulting `build/Mad Max.gbc` with the checks below.
 
-**Creative development is closed.** [Mad Max v1.0-rc1](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc1) is the private candidate for physical Chromatic testing. It preserves the approved Batch 4 game at `3305e0d` byte for byte. Gameplay, art, films, sound, menus and progression are frozen. Reserve `v1.0.0` for the Christmas 2026 Edition after hardware approval.
+## Archived RC1 package
+
+[Mad Max v1.0-rc1](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc1) is the private candidate for physical Chromatic testing. It preserves the approved Batch 4 game at `3305e0d` byte for byte. Gameplay, art, films, sound, menus and progression are frozen. Reserve `v1.0.0` for the Christmas 2026 Edition after hardware approval.
 
 [Verification and build identity](docs/Release-v1.0-rc1.md) · [Chromatic checklist](docs/Hardware-checklist.md) · [Controls](#chapters-and-controls)
 
@@ -34,9 +36,9 @@ Browser controls: arrows = D-pad; **Z** = A; **X** = B; **Enter** = Start; **Shi
 | 01 · Mad Max | Hold Right to push. Every three clean landings raise your cruising speed, up to three increases. A clean landing also gives a short push while you hold Right. Release to coast or hold Left to brake. Tap A to pop over rubble and hold it for long gaps. Jump the orange cones and the broken planks. Roll across gravel to play it safe or jump it to keep your speed. Press B or Down to duck a swallow. |
 | 02 · Max’s Mind | Walk with Left/Right. Use Up at a door or staircase and Down at an opening. Watch where you stand in relation to the clock on each floor. Doors stay ajar after you pass through them during a visit. In the school, find a way around the jammed gym doors to reach the Snow Ball. |
 | 03 · Piggy Back | Move with Left/Right, jump with A and tap or hold B to fire. Crouch under a leaping Demodog with Down, then turn to shoot. A braced Demogorgon can deflect a head-on shot. Get above or behind it, or catch it skidding. Each waffle takes three hits. A pickup restores up to three points. At the Snow Ball, run under Vecna’s leap, jump his low vine, leave the lane under a falling vine and duck his long punch. Stay clear of his landing and his guarded body. His red shield turns shots away. Fire when he drops his shield and kneels. Listen for two rising notes. After losing to Vecna, A retries the ballroom at full health on Easy and Medium. Hard restarts the school. Leaving the chapter keeps the usual tape checkpoints. |
-| 04 · First Run | Run with Right and use Left to slow down or turn. Tap A for a short jump or hold it for a longer one. Moving platforms carry you. Twin points mark a rising or falling rock. A lower shelf can save a short jump. Spring off the orange ledges as soon as they crack. If the storm rumbles and closes in, run to build your lead. Once you land at the light, press A to walk in and A again to advance. |
-| 05 · Vecna’s Mind | Up talks to Holly, opens the drawer or raises the telescope. At the clock, pick a wheel with Left/Right and turn it with Up/Down. A tests it. LAST shows your previous try. Select explains the first clue. At the telescope, aim with Left/Right, zoom with Up/Down and turn the cap with A. Fit the landmarks inside the brass sights. The rings brighten together when the whole scene lines up. B lowers the telescope or leaves the clock. In the cave, walk into a rock to push. B undoes a push, holding Select resets the board and Start backs out. Use Down to climb through the open shaft. |
-| 06 · Final Run | Use the same controls on a faster course. Try a short hop to a nearby lower slab. The orange ledges break faster. There are no lower shelves this time. A fall sends you back to your checkpoint. At the light, press A to walk in and A again to advance. |
+| 04 · First Run | Right runs. Release to coast or use Left to brake. Tap A to drop onto a short step, hold A to cross a long gap. Aim for where a moving rock will be when you land. Ride it forward before jumping off. Twin points mark a lift. Jump high from it to reach a roof. Spring off orange slabs as soon as they crack. Run to build your lead when you hear the storm. At the light, press A to walk in and A again to advance. |
+| 05 · Vecna’s Mind | Up talks to Holly, opens the drawer or raises the telescope. At the clock, find three different signs in order. Left/Right chooses a wheel, Up/Down turns it and A tests your guess. Compare the last three rows. Each sign counts once. Select explains the counts and gives a hint. At the telescope, aim with Left/Right, zoom with Up/Down and turn the cap with A. When the rings brighten together, hold still. Press A after confirmation and again after Holly speaks. A also skips the cave close-up. B leaves the clock or lowers the telescope while aiming. In the cave, walk into a rock to push. B undoes a push, holding Select resets the board and Start backs out. Use Down to climb through the open shaft. |
+| 06 · Final Run | The same controls carry you through a faster storm. Ease off over short landings and watch the next rock while riding the current one. The orange ledges break faster. At the light, Max stops beside Lucas. Press A once per line. |
 
 ## Building and testing
 
@@ -70,8 +72,10 @@ python tools/maze_play.py 'build/Mad Max.gbc' --detours --cold
 python tools/maze_play.py 'build/Mad Max.gbc' --replay --shots /tmp/max-track-02
 python tools/course_puzzles.py 'build/Mad Max.gbc' --chapter 5
 python tools/shaft_solver.py
-python tools/piggy-course-check.py 'build/Mad Max.gbc'
-python tools/storm_course_play.py 'build/Mad Max.gbc' --alternate
+python tools/chapter_intro_play.py 'build/Mad Max.gbc'
+python tools/piggy-course-check.py 'build/Mad Max.gbc' --captures /tmp/max-combat
+python tools/storm_course_play.py 'build/Mad Max.gbc' --mechanics
+python tools/storm_course_play.py 'build/Mad Max.gbc' --compare
 python tools/course_save_check.py 'build/Mad Max.gbc'
 ```
 
