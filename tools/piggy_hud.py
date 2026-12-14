@@ -10,7 +10,7 @@ from lettering import lettering
 WAFFLE_BASE = 192
 LABEL_BASE = 196
 FX_BASE = 0  # Eight OBJ-only slots below the first player tile.
-EFFECTS = ('GUARD_ARC', 'GUARD_STOP', 'DEFLECT', 'SPARKS', 'TARGET', 'LOCK_ON', 'BURST', 'SHARDS')
+EFFECTS = ('GUARD_ARC', 'GUARD_STOP', 'DEFLECT', 'SPARKS', 'BURST', 'SHARDS')
 GOLD = ('101828', '984820', 'ffb830', 'fff0b8')
 RED = ('202840', '485068', 'b04060', 'f89088')  # active_vine_inks
 

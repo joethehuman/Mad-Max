@@ -684,32 +684,37 @@ class Run:
         print('PASS ranged tap defeats the Demodog, a clean counter defeats the Demogorgon in three hits.')
 
     def feedback_checks(self,entrance):
-        # Read actual OAM. Look for the blocked pulse in two pieces, then
-        # for the whole travelling wave alongside all four target corners.
+        # Check the actual sprites for a split block, a clear kneeling pose,
+        # a complete incoming wave and a burst only once the shot connects.
         self.restore(entrance)
         seen=set()
-        addr=self.symbols['pig_pose_34']  # SWISH
-        bank,offset=divmod(addr,65536)
-        count=self.gb.memory[bank,offset]
-        wave=set(self.gb.memory[bank,offset+1:offset+1+3*count][2::3])
+        def parts(symbol):
+            bank,offset=divmod(self.symbols[symbol],65536)
+            count=self.gb.memory[bank,offset]
+            data=self.gb.memory[bank,offset+1:offset+1+3*count]
+            return {(data[i+2],bool(data[i]&128)) for i in range(0,len(data),3)}
+        wave=parts('pig_pose_34')  # SWISH
+        kneel=parts('pig_motion_4')  # WINDED
         for _ in range(400):
             self.step(self.boss_buttons())
             if self.val('room')!=6:break
             raw=self.gb.memory[0xfe00:0xfea0]
-            tiles=[raw[n+2] for n in range(0,160,4) if raw[n] and not raw[n+3]&8]
-            effects=[EFFECTS[t-FX_BASE] for t in tiles if FX_BASE<=t<FX_BASE+len(EFFECTS)]
+            sprites=[(raw[n+2],bool(raw[n+3]&8)) for n in range(0,160,4) if raw[n]]
+            effects=[EFFECTS[t-FX_BASE] for t,bank in sprites if not bank and FX_BASE<=t<FX_BASE+len(EFFECTS)]
             if 'DEFLECT' in effects and 'blocked' not in seen:
                 assert self.val('boss_hp')==9 and effects.count('DEFLECT')==2
                 seen.add('blocked')
                 self.snap('blocked')
             if 'SPARKS' in effects:seen.add('dispersed')
-            if effects.count('TARGET')+effects.count('LOCK_ON')==4 and wave<=set(tiles):
-                seen.add('aim')
+            if self.val('boss_action')==OPEN and kneel<=set(sprites):
+                # The last blocked wave may still be dissolving as he drops his guard.
+                assert set(effects)<={'DEFLECT','SPARKS'}, ('unexpected overlay while kneeling',effects)
+                if wave<=set(sprites) and not effects:seen.add('counter')
             if 'BURST' in effects:
                 assert self.val('boss_hp')==8
                 seen.add('strike')
                 break
-        assert seen=={'blocked','dispersed','aim','strike'},seen
+        assert seen=={'blocked','dispersed','counter','strike'},seen
         self.step((),3)
         self.check_hud()
         self.snap('strike')
@@ -719,7 +724,7 @@ class Run:
         self.tap('start')
         assert self.val('strip')==255 and self.val('boss_hp')==8
         self.check_hud()
-        print('PASS guard deflection, intact shot at the open target, hit and paused boss health.')
+        print('PASS guard deflection, unmarked kneeling pose, intact counter, hit and paused boss health.')
 
     def contact_checks(self,entrance):
         self.restore(entrance)

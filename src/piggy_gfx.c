@@ -445,8 +445,7 @@ static void actors(void) {
     }
 }
 
-/* The arc closes the front of his body. The open target instead draws
-   the eye inward toward the lowered chest. */
+/* The arc disappears while Vecna kneels. */
 static void guard(int16_t x,uint8_t feet,uint8_t flip){
     uint8_t glint=pig_guard_contact>=8;
     uint8_t tile=glint?GUARD_STOP:GUARD_ARC;
@@ -456,8 +455,7 @@ static void guard(int16_t x,uint8_t feet,uint8_t flip){
     object(edge,feet-16,tile,prop|S_FLIPY);
 }
 
-/* Mirror a quarter-cel on both axes. Four Eleven parts + three body
-   parts + two target halves still leave one OBJ for the incoming shot. */
+/* Mirror the hit burst on both axes, then spread its shards. */
 static void quartered_fx(int16_t x,uint8_t y,uint8_t tile,uint8_t spread){
     object(x-8-spread,y-8-spread,tile,PSYCHIC_INK);
     object(x+spread,y-8-spread,tile,PSYCHIC_INK|S_FLIPX);
@@ -523,8 +521,6 @@ static void ballroom_cast(void) {
     if(hit){
         uint8_t spread=pig_phase_time>=6?0:6-pig_phase_time;
         quartered_fx(x+(pig_boss_left?-5:5),feet-14,spread?SHARDS:BURST,spread);
-    }else if(action==BOSS_OPEN){
-        quartered_fx(x+(pig_boss_left?-4:4),feet-11,(pig_boss_ticks&8)?TARGET:LOCK_ON,0);
     }
     if(extended)motion(pose,x,feet,prop);
     else art(pose,x,feet,prop,0);
