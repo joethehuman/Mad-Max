@@ -63,12 +63,14 @@ static void start_wall(void) {
 
 void pig_end_wall(void) BANKED {
     if(!wall_active)return;
+    /* Retire the split only after the last complete gym field. Restoring
+       the upper banner inks here used to paint Max pink for one refresh. */
+    tape_dim_display();
     __critical {
         remove_LCD(wall_colors);remove_VBL(banner_colors);
         STAT_REG=old_stat;LYC_REG=old_lyc;
         IE_REG=(IE_REG&~LCD_IFLAG)|old_lcd_ie;wall_active=0;
     }
-    banner_colors();
 }
 
 static void load_colors_and_tiles(const PigScene *s) NONBANKED {
@@ -535,7 +537,7 @@ static void ballroom_cast(void) {
 
 void pig_draw(void) BANKED {
     DISABLE_OAM_DMA;
-    window_text();
+    if(!intro_active)window_text();
     uint8_t next=pig_camera>>3;
     if(left_column<next){++left_column;column(left_column+21,0);}
     if(left_column>next){--left_column;column(left_column,0);}

@@ -457,7 +457,7 @@ static void render(void){
     draw_max(pose,run_x-view_x+!!shake,feet,view_x);
 }
 static uint8_t coyote;
-static void restart(uint8_t coda){
+static void restart(uint8_t coda,uint8_t opening){
     tape_dim_display();
     /* Rebuild into a dark screen with the LCD still on. This avoids
        a white flash during the title handoff and every retry. */
@@ -490,8 +490,13 @@ static void restart(uint8_t coda){
     if(coda)field_strip(finale?STRIP_SAY_LUCAS:STRIP_SAY_LIGHT);else {HIDE_WIN;}
     SHOW_BKG;
     render();
-    set_bkg_palette(0,8,storm_inks+(finale?32:0));
+    if(opening){intro_stage(finale?6:4);vsync();}
+    const uint16_t *inks=storm_inks+(finale?32:0);
+    set_bkg_palette(0,7,inks);
+    set_bkg_palette(7,1,opening?tape_font_colors:inks+28);
     SHOW_SPRITES;
+    if(opening && !intro_wait()){run_state=OUTSIDE;return;}
+    if(opening)set_bkg_palette(7,1,inks+28);
     if(!coda){run_state=CHASING;action_start();}
 }
 /* The noise voice is shared. Give storm warnings priority over ordinary
@@ -648,7 +653,8 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
         uint8_t n=course_get_anchor(finale?FINAL_RUN_TRACK:FIRST_RUN_TRACK);
         if(n && n<=(course_assist==MODE_EASY?4:1))checkpoint=course->checkpoints[course_assist==MODE_MEDIUM?4:n-1];
     }
-    restart(recap==2);
+    restart(recap==2,recap!=2 && !checkpoint);
+    if(run_state==OUTSIDE){tape_music_end();return FIRST_RUN_EXIT;}
     uint8_t previous=recap==2?joypad():0;
     for(;;){
         uint8_t keys,newly;
@@ -675,7 +681,7 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
         }else if(run_state==RETRY){
             if(newly&J_B){run_state=OUTSIDE;tape_music_end();return FIRST_RUN_EXIT;}
             if(newly&J_A){
-                tape_music_begin();restart(0);continue;
+                tape_music_begin();restart(0,0);continue;
             }
         }else if(run_state==CLEAR){
             ++run_phase;
@@ -685,8 +691,9 @@ static uint8_t play(const Course *selected,uint8_t recap,uint8_t tape){
                 if(clear_walk==3 || clear_walk==13)grit(0x44,0x21);
                 if(clear_walk==20){age=0;field_strip(finale?STRIP_SAY_FINAL:STRIP_SAY_FIRST);}
             }else if(clear_walk==20 && (newly&J_A)){
-                field_dismiss();
-                run_state=STORY;if(!finale)tape_music_end();return FIRST_RUN_OPENING_REACHED;
+                /* The film blanks the window with the world. Do not flash
+                   a bare ledge between the final line and the cut. */
+                field_pending=0;run_state=STORY;if(!finale)tape_music_end();return FIRST_RUN_OPENING_REACHED;
             }
         }
         score();render();

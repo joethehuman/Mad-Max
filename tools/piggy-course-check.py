@@ -92,7 +92,9 @@ class Run:
             if self.mem('campaign_track')==3 and self.mem('chapter_state')==10:break
             assert not self.mem('story_holding')
             self.step()
-        self.step([],4)
+        self.step([],20)
+        if self.mem('intro_active'):
+            self.tap('a')
         assert self.val('room')==room and self.val('health')==9
         assert not self.mem('field_pending')
 

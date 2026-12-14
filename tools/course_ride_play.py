@@ -21,9 +21,10 @@ def ride(run, out, *, easy=False, fast=True, exercise=False, enter_mind=True, mo
     run.press('a')
     assert run.byte('active_slot')==slot-1
     assert run.byte('course_assist')==('hard','easy','medium').index(mode)
-    assert not run.byte('field_pending') and run.g.memory[0xff40]&0x20
+    run.intro(1,lambda name:run.g.screen.image.save(out/(name+'.png')))
+    assert not run.byte('field_pending') and not run.g.memory[0xff40]&0x20
     run.step(12,'right')
-    assert run.word('world_x')>34 and run.g.memory[0xff40]&0x20
+    assert run.word('world_x')>34 and not run.g.memory[0xff40]&0x20
     run.step(185)
     assert not (run.g.memory[0xff40]&0x20)
     line = RideLine(fast)
@@ -64,10 +65,8 @@ def ride(run, out, *, easy=False, fast=True, exercise=False, enter_mind=True, mo
     sheet.save(out/'ride.png')
     if enter_mind:
         for _ in range(1200):
-            if run.byte('chapter_state')==8:break
+            if run.byte('chapter_state')==9:break
             run.step(1,*(["a"] if run.byte("chapter_state")==5 and _%12==2 else []))
-        assert run.byte('chapter_state')==8
-        run.press('a')
         assert run.byte('chapter_state')==9,run.byte('chapter_state')
     return {'marks':len(ROUTE),'active_frames':frames,'seconds':round(frames/FPS,2)}
 

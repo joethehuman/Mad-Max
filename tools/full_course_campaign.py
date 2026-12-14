@@ -56,6 +56,7 @@ def campaign(rom,out,run_factory=Run,*,mode='hard',slot=1):
                 if r.byte('story_active')==0:break
                 assert not r.byte('story_holding')
                 r.step(1)
+            r.intro(3,snap)
             wait(r,lambda:r.byte('chapter_state')==10 and r.byte('pig_beat')>2)
             assert not r.byte('field_pending') and r.g.memory[0xff40]&0x20
             start_x=r.word('pig_x')
@@ -72,13 +73,13 @@ def campaign(rom,out,run_factory=Run,*,mode='hard',slot=1):
                     snap('school-fight')
                 assert not r.byte('field_pending') and not r.byte('story_holding')
                 driver.held=r.held;r.step(1,*driver.buttons())
-            chapter(4)
+            chapter(4);r.intro(4,snap)
             wait(r,lambda:r.byte('run_state')==CHASING)
             report['first_run']=drive(r,False,capture=out)
             snap('false-opening-landed')
             enter_opening()
             chapter(5);journey(r,capture=snap)
-            chapter(6)
+            chapter(6);r.intro(6,snap)
             wait(r,lambda:r.byte('chapter_state')==13 and r.byte('run_state')==CHASING)
             report['final_run']=drive(r,True,capture=out)
             snap('real-opening-landed')

@@ -11,6 +11,7 @@
 /* Only an explicitly selected, earned outgoing track restores its coda.
    Replaying a different earlier track cannot settle the current debt. */
 uint8_t campaign_play_from(uint8_t track) BANKED {
+    intro_back=0;
     uint8_t from_previous=0;
     uint8_t replay=!dev_mode && track<=saves[active_slot].cleared;
     for(;;){
@@ -45,7 +46,7 @@ uint8_t campaign_play_from(uint8_t track) BANKED {
         if(done && !replay && !dev_mode)save_seen(track);
         if(!done || track==6 || replay || dev_mode){
             if(track==5 && done)tape_music_end();
-            return replay && done ? TRACK_LIST : MAIN_MENU;
+            return intro_back || (replay && done) ? TRACK_LIST : MAIN_MENU;
         }
         ++track;from_previous=1;
     }

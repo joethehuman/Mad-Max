@@ -616,15 +616,19 @@ uint8_t piggy_play(uint8_t entry) BANKED {
     }
     if(entry==PIG_RELEASE)start=BALLROOM;
     pig_health=FULL_HEALTH;paused=pig_beat=0;
-    uint8_t tutorial=start==HALL;
-    if(tutorial)story_play(STORY_SCHOOL, 0, 0);
+    if(start==HALL)story_play(STORY_SCHOOL, 0, 0);
     enter(start);
+    if(start==HALL){
+        intro_stage(3);
+        pig_draw();
+        if(!intro_wait()){silence();return 0;}
+    }
+    pig_dirty=1;
     if(entry==PIG_RELEASE){
         pig_door_open=pig_outro=1;pig_boss_phase=4;
         pig_boss_action=BOSS_DOWN;pig_boss_ticks=RELEASE_END;
     }
     uint8_t last=joypad();
-    uint16_t tutorial_start=sys_time;
     for(;;){
         uint8_t j=joypad(), e=j&~last;
         last=j;
@@ -652,7 +656,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
                    Continue still uses the last saved school door. */
                 uint8_t retry=course_assist?(pig_room==BALLROOM?BALLROOM:assist_room):HALL;
                 pig_end_wall();
-                tutorial=0;pig_health=FULL_HEALTH;
+                pig_health=FULL_HEALTH;
                 enter(retry);
                 last=joypad();
                 continue;
@@ -661,7 +665,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
         }else if(paused){
             if(e&J_B){pig_end_wall();return 0;}
             if(e&J_START){pause_sound(1);paused=0;}
-        }else if(e&J_START){tutorial=0;paused=1;pause_sound(0);}
+        }else if(e&J_START){paused=1;pause_sound(0);}
         else if(pig_freeze){
             if(e&J_A)jump_buffer=5;
             --pig_freeze;
@@ -691,9 +695,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             camera_follow();
             pig_score();
         }
-        if(tutorial && (pig_room!=HALL || (uint16_t)(sys_time-tutorial_start)>=FIELD_TUTORIAL_FRAMES))tutorial=0;
-        uint8_t strip=paused?STRIP_PAUSE_3:failure?STRIP_RETRY_ELEVEN:
-                      tutorial?STRIP_SCHOOL:PIG_NO_STRIP;
+        uint8_t strip=paused?STRIP_PAUSE_3:failure?STRIP_RETRY_ELEVEN:PIG_NO_STRIP;
         if(strip!=pig_strip){pig_strip=strip;pig_dirty=1;}
         pig_draw();
     }

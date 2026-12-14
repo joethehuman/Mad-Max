@@ -184,17 +184,5 @@
   "bedside_tick": 182,
   "play_tick": 266,
   "shaft_tick": 336,
-  "flare_tick": 354,
-  "intertitles": [
-    {
-      "start": 265,
-      "end": 292,
-      "style": "track",
-      "text": "06\nFINAL RUN",
-      "at": [
-        8,
-        5
-      ]
-    }
-  ]
+  "flare_tick": 354
 }

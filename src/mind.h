@@ -25,9 +25,13 @@ extern uint8_t mind_face,mind_room,mind_y,mind_step;
 extern uint16_t mind_flags,mind_x,mind_mask;
 void silence(void);void chime(uint8_t);void grit(uint8_t,uint8_t);
 #include "field_card_ids.h"
+extern volatile uint8_t intro_active;
+extern uint8_t intro_back;
+void intro_stage(uint8_t track) BANKED;
+uint8_t intro_wait(void) BANKED;
 void field_strip(uint8_t card) BANKED;
 extern uint8_t field_pending;
-enum { DOOR_MARGIN = 3, FIELD_TUTORIAL_FRAMES = 180 };
+enum { DOOR_MARGIN = 3 };
 static inline uint8_t door_frame_distance(uint8_t x,uint8_t left,uint8_t right) {
     if(x<left)return left-x;
     return x>right?x-right:0;

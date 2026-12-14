@@ -35,6 +35,7 @@ def journey(run, capture=lambda label:None):
         run.step(32)
 
     wait(run,lambda: run.byte('chapter_state')==12)
+    run.intro(5,capture)
     settled(SHELTER);capture('holly-shelter')
     at(16);tap('select');assert not run.byte('field_pending')
     run.step(100,'right');run.step(4)

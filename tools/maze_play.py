@@ -10,6 +10,7 @@ from course_puzzles import check_door_hint, move, old_tape, resume, wait
 
 def maze(run,capture=lambda name:None,detours=False,cold=None,replay=False):
     wait(run,lambda:run.byte('chapter_state')==9)
+    run.intro(2,capture)
     run.step(50)
     def walk(x):
         if run.byte('mind_room')==14 and not run.word('mind_flags')&2 and max(run.word('mind_x'),x)>=58:
@@ -23,8 +24,14 @@ def maze(run,capture=lambda name:None,detours=False,cold=None,replay=False):
         walk(x);run.press(key);wait(run,lambda:run.byte('mind_room')==target)
         assert run.byte('mind_room')==target,(source,x,key,target,run.byte('mind_room'))
         run.step(8)
+        # Both ends of a right-to-right traversal must face left on entry.
+        if run.word('mind_x')>=216 or (target==4 and run.word('mind_x')==61):
+            assert run.byte('mind_face')==1
+        elif run.word('mind_x')<=32:
+            assert run.byte('mind_face')==0
     def blocked(x):
         room=run.byte('mind_room')
+        if room==22:check_door_hint(run,'mind_x',x,'DOOR LOCKED',wide=True)
         walk(x);run.press('up');assert run.byte('mind_room')==room
         assert not run.byte('field_pending') and run.g.memory[0xff40]&0x20
     walk(48);capture('cemetery-thought')

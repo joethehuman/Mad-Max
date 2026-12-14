@@ -45,8 +45,6 @@ static uint8_t ride_palette(void){
 static uint16_t checkpoint_x(uint8_t cleared){
     return cleared?marks[cleared-1].x+marks[cleared-1].width+16:34;
 }
-static uint8_t ride_tutorial;
-static uint16_t ride_tutorial_start;
 void begin_ride(uint8_t show_tutorial) BANKED {
     /* Keep the LCD scanning black while the hidden cache is refilled.
        The first camera commit reveals the road and rider together. */
@@ -65,19 +63,25 @@ void begin_ride(uint8_t show_tutorial) BANKED {
 #include "contact.inc"
     };
     VBK_REG=0;set_sprite_data(64,4,contact);
-    font_load();VBK_REG=1;fill_bkg_rect(0,17,32,1,8);VBK_REG=0;fill_bkg_rect(0,17,32,1,208);
-    ride_tutorial=show_tutorial && world_x<72;
-    if(ride_tutorial)road_caption(0);
+    /* The rolling cache ends at 203. Keep the jointed near edge in the
+       four slots between scenery and captions, even when a hint clears. */
+#include "ride_curb.inc"
+    uint8_t edge[32];
+    for(uint8_t i=0;i<32;++i)edge[i]=204+(i&3);
+    font_load();
+    VBK_REG=1;set_bkg_data(204,4,curb);fill_bkg_rect(0,17,32,1,12);
+    VBK_REG=0;set_bkg_tiles(0,17,32,1,edge);
+    uint8_t opening=show_tutorial && world_x<72;
+    if(opening)intro_stage(1);
     SHOW_BKG;
     draw_max(COAST,world_x-camera,pavement(),(uint8_t)camera);
     SHOW_SPRITES;chapter_state=RIDE;
     if(pending_tracks[active_slot]==1){chapter_state=TRANCE;timer=0;silence();road_caption(15);}
+    else if(opening && !intro_wait()){chapter_state=TITLE;return;}
     else chime(8);
-    ride_tutorial_start=sys_time;
     if(chapter_state==RIDE)action_start();
 }
 static void crash(uint8_t reason){
-    ride_tutorial=0;
     action_end();chapter_state=CRASH;timer=0;speed=jump_buffer=0;height=lift=0;
     impact=reason;
     if(impact!=HIT_OVERHEAD)z=air=0;
@@ -139,12 +143,8 @@ static void land(uint8_t j){
     jump_clear=0;
 }
 void ride(uint8_t j,uint8_t hit) BANKED {
-    uint16_t lesson=sys_time-ride_tutorial_start;
-    if(ride_tutorial && (world_x>=166 || (world_x>34 && lesson>=FIELD_TUTORIAL_FRAMES) || lesson>=360)){
-        ride_tutorial=0;HIDE_WIN;
-    }
     if(hit&J_START){
-        action_end();jump_buffer=0;ride_tutorial=0;chapter_state=PAUSED;road_caption(12);pause_sound(0);return;
+        action_end();jump_buffer=0;chapter_state=PAUSED;road_caption(12);pause_sound(0);return;
     }
     uint16_t before=world_x;
     ++phase;
@@ -208,7 +208,7 @@ void ride(uint8_t j,uint8_t hit) BANKED {
            normal arc and eases forward by at most 63 screen pixels.
            Never select a lighting stage beyond the last painted one. */
         if(air){if(speed)--speed;return;}
-        action_end();ride_tutorial=0;save_ride_clear();
+        action_end();save_ride_clear();
         chapter_state=TRANCE;timer=0;silence();road_caption(15);return;
     }
     uint8_t stage=ride_palette();

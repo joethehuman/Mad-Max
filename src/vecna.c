@@ -171,9 +171,10 @@ void journey_music(void) BANKED {
     if(i==2 && (bar&1))bell(vecna_progress&J_SIGHT?N_Eb3:N_Eb4,0x26);
     if(i==5 && !(bar&1))bell(vecna_progress&J_SIGHT?N_G3:N_G4,0x25);
 }
+static uint8_t at_opening;
 static void frame(uint8_t moving){
     uint8_t pose;
-    hud(0);
+    if(!at_opening)hud(0);
     scroll=camera_at(vecna_x);
     if(vecna_room==JOURNEY_SHELF && current_view!=shelf_view(vecna_x)){
         uint8_t next=shelf_view(vecna_x);
@@ -197,7 +198,9 @@ static void repaint(void){
     current_view=scenery_view();load_plate();
     font_load();vecna_load_holly();
     move_win(7,128);last_hint=NO_HINT;
-    frame(0);vsync();light_plate(0);SHOW_BKG;SHOW_SPRITES;
+    frame(0);
+    if(at_opening)intro_stage(5);
+    vsync();light_plate(0);SHOW_BKG;SHOW_SPRITES;
     last_keys=joypad();journey_ready=1;
 }
 static void checkpoint(uint8_t port){
@@ -369,7 +372,13 @@ uint8_t vecna_play(uint8_t resume) BANKED {
     vecna_progress=resume?s->vecna_progress:0;
     if(room>=JOURNEY_ROOMS || port>JOURNEY_FEATURE){room=JOURNEY_SHELTER;port=JOURNEY_LEFT;vecna_progress=0;}
     if(room==JOURNEY_BOTTOM){vecna_prepare_threshold();save_track_clear(VECNA_TRACK);return VECNA_THRESHOLD;}
+    at_opening=room==JOURNEY_SHELTER && port==JOURNEY_LEFT && !vecna_progress;
     enter(room,port);
+    if(at_opening){
+        at_opening=0;
+        if(!intro_wait()){journey_ready=0;return VECNA_TITLE;}
+        hud(1);last_keys=joypad();
+    }
     for(;;){
         if(field_pending){
             /* A held on arrival belongs to the preceding action. */

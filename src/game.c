@@ -284,7 +284,7 @@ static void end_card(void){
     blanks();flags();paint_shot(other_shots);
     SWITCH_ROM(caller);
     font_load();
-    road_end_captions(ride_replay ? (dev_mode?2:1) : 0);
+    road_end_captions(dev_mode?2:1);
     set_sprite_palette(0,8,pal);
     draw_max(33,84,128,0);
     set_bkg_palette(0,7,other_pal);
@@ -309,14 +309,20 @@ void main(void){
             track=opening_menu(menu_page);
             menu_page=MAIN_MENU;
         }else if(chapter_state==END){
-            if(ride_replay && (hit&(J_START|J_A|J_B))){chapter_state=TITLE;menu_page=TRACK_LIST;}
-            else if(hit&(J_START|J_A))track=2;
-            else if(hit&J_B){chapter_state=TITLE;menu_page=TRACK_LIST;}
+            if(hit&(J_START|J_A|J_B)){chapter_state=TITLE;menu_page=TRACK_LIST;}
             else{mind_music();vsync();}
-            if(!track)continue;
+            continue;
         }
         if(track){
-            if(track==1){ride_replay=dev_mode || saves[active_slot].cleared>=1; campaign_track=1;ride_anchor=(!ride_replay && course_assist)?saves[active_slot].ride_mark:0;begin_ride(1);last=(chapter_state==RIDE)?pad_held:joypad();continue;}
+            if(track==1){
+                ride_replay=dev_mode || saves[active_slot].cleared>=1;
+                campaign_track=1;
+                ride_anchor=(!ride_replay && course_assist)?saves[active_slot].ride_mark:0;
+                begin_ride(1);
+                if(chapter_state==TITLE)menu_page=TRACK_LIST;
+                last=(chapter_state==RIDE)?pad_held:joypad();
+                continue;
+            }
             menu_page=campaign_play_from(track);
             chapter_state=TITLE;
             continue;
@@ -347,7 +353,13 @@ void main(void){
             if(++timer==101){
                 vsync();chapter_state=FILM;
                 story_play(STORY_CEMETERY,0,0);
-                silence();end_card();save_seen(1);last=joypad();
+                silence();save_seen(1);
+                if(ride_replay)end_card();
+                else{
+                    menu_page=campaign_play_from(2);
+                    chapter_state=TITLE;
+                }
+                last=joypad();
                 continue;
             }
         }

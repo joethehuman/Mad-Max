@@ -76,7 +76,7 @@ static void half_light(void){
     for(uint8_t i=0;i<28;++i)dusk[i]=(maze_room_colors[i]&0x7bde)>>1;
     vsync();set_bkg_palette(0,7,dusk);
 }
-static void enter(uint8_t room,uint8_t x,uint8_t fresh){
+static void enter(uint8_t room,uint8_t x,uint8_t fresh,uint8_t opening){
     static const uint16_t hud_ink[]={RGB(3,4,7),RGB(9,12,15),RGB(18,22,23),RGB(29,29,25)};
     const MazeRoom *r=rooms+room;
     mind_room=room;mind_x=x<r->left?r->left:x>r->right?r->right:x;
@@ -91,11 +91,15 @@ static void enter(uint8_t room,uint8_t x,uint8_t fresh){
         tape_dim_display();SPRITES_8x8;
         mind_map_count=0;mind_mask=0;
         upload(r->group,r->plate);font_load();move_win(7,128);set_sprite_palette(0,8,pal);
-        SCX_REG=room_view;hud(nearby(),1);SHOW_BKG;DISPLAY_ON;
+        SCX_REG=room_view;
+        if(opening)intro_stage(2);else hud(nearby(),1);
+        SHOW_BKG;DISPLAY_ON;
         actor(0);
         /* Reveal the new map, scroll position and Max on the same field. */
-        half_light();SHOW_SPRITES;
-        vsync();set_bkg_palette(0,7,maze_room_colors);set_bkg_palette(7,1,hud_ink);
+        half_light();
+        if(opening)set_bkg_palette(7,1,tape_font_colors);
+        SHOW_SPRITES;
+        vsync();set_bkg_palette(0,7,maze_room_colors);set_bkg_palette(7,1,opening?tape_font_colors:hud_ink);
     }else{hud(nearby(),1);actor(0);}
     save_room();last_keys=joypad();
 }
@@ -145,7 +149,7 @@ static uint8_t use_exit(uint8_t index,uint8_t edge){
         }
     }
     if(!same_hall)half_light();
-    enter(d->destination,d->arrival,!same_hall);return 1;
+    enter(d->destination,d->arrival,!same_hall,0);return 1;
 }
 void mind_play(uint8_t resume) BANKED {
     const SaveGame *s=saves+active_slot;
@@ -157,7 +161,12 @@ void mind_play(uint8_t resume) BANKED {
     if(room>=MAZE_ROOM_COUNT || room==CONTACT){room=MAZE_GRAVE;x=24;}
     if(resume)mind_flags=s->flags&(OUT_OF_TRANCE|REMEMBER_DANCE);
     for(uint8_t i=0;i<MAZE_HINGES;++i)maze_ajar[i]=0;
-    enter(room,x,1);
+    uint8_t opening=room==MAZE_GRAVE && !mind_flags && x<=28;
+    enter(room,x,1,opening);
+    if(opening){
+        if(!intro_wait()){silence();return;}
+        last_keys=joypad();
+    }
     for(;;){
         uint8_t k=joypad(),e=k&~last_keys;last_keys=k;
         if(field_pending){

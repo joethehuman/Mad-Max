@@ -99,36 +99,6 @@ def retry(reason):
     return image
 
 
-def tutorial(ride):
-    image, d = lines()
-    if ride:
-        arrow(d, 6, 1, "right")
-        ink(d, "PUSH", 22, 1)
-        arrow(d, 80, 1, "left")
-        ink(d, "BRAKE", 96, 1)
-        button(d, 5, 12, "A")
-        ink(d, "JUMP", 22, 12)
-        button(d, 79, 12, "B")
-        ink(d, "OR", 94, 12)
-        for i in range(4):
-            d.line((110+i, 15+i, 116-i, 15+i), fill=3)
-        d.rectangle((112, 12, 114, 15), fill=3)
-        ink(d, "DUCK", 122, 12)
-    else:
-        arrow(d, 5, 2, "left")
-        arrow(d, 15, 2, "right")
-        ink(d, "MOVE", 29, 3)
-        button(d, 5, 14, "B")
-        ink(d, "PUSH", 29, 14)
-        button(d, 78, 3, "A")
-        ink(d, "JUMP", 96, 3)
-        d.rectangle((82, 14, 84, 17), fill=3)
-        for i in range(4):
-            d.line((80+i, 17+i, 86-i, 17+i), fill=3)
-        ink(d, "DUCK", 96, 14)
-    return image
-
-
 def dialogue(speaker, text):
     image, d = lines()
     d.rounded_rectangle((4, 2, 37, 10), 2, fill=3)
@@ -148,16 +118,10 @@ def cemetery(mode):
     image = Image.new("L", (160, 32))
     d = ImageDraw.Draw(image)
     d.line((0, 0, 95, 0), fill=2)
-    ink(d, "01" if mode else "02", 5, 5, 2)
-    ink(d, "COMPLETE" if mode else "MAX'S MIND", 25, 5)
-    if mode:
-        button(d, 42, 20, "A")
-        ink(d, "TRACK LIST" if mode == 1 else "TO TITLE", 58, 20)
-    else:
-        button(d, 6, 20, "A")
-        ink(d, "NEXT", 22, 20)
-        button(d, 78, 20, "B")
-        ink(d, "TRACK LIST", 94, 20)
+    ink(d, "01", 5, 5, 2)
+    ink(d, "COMPLETE", 25, 5)
+    button(d, 42, 20, "A")
+    ink(d, "TRACK LIST" if mode == 1 else "TO TITLE", 58, 20)
     return image
 
 
@@ -171,8 +135,6 @@ def cards():
         yield "PAUSE_" + str(track), pause(track)
     for name, reason in zip(("LIP", "SHORT", "BIRD", "ROCK", "ELEVEN", "STORM", "CRUMBLE", "FALL"), TROUBLE):
         yield "RETRY_" + name, retry(reason)
-    yield "WHEELS", tutorial(True)
-    yield "SCHOOL", tutorial(False)
     for name, speaker, text in (
             ("CALL", "VOICE", "MAX?"), ("CURSE", "VECNA", "MAXINE."),
             ("GRAVE", "MAX", "I HAVE TO GET OUT OF HERE."),
@@ -182,7 +144,7 @@ def cards():
             ("CREEK", "HOLLY", "CROSS THE CREEK TO HENRY'S."),
             ("BOX", "HOLLY", "THERE'S A BOX IN HIS CLOCK.")):
         yield "SAY_" + name, dialogue(speaker, text)
-    for mode in range(3):
+    for mode in (1, 2):
         yield "WAKE_" + str(mode), cemetery(mode)
 
 
@@ -395,7 +357,65 @@ def board_cards():
     yield "SHAFT", notice("SHAFT OPEN")
 
 
+def chapter_card(track):
+    """Title on the room map, controls on the window. Share one tile budget."""
+    image = Image.new("L", (160, 48))
+    d = ImageDraw.Draw(image)
+    # The heart palette reverses the two middle values in the school.
+    accent, rule = (1, 2) if track == 3 else (2, 1)
+    ink(d, f"0{track}", 6, 8, accent)
+    for x in (22, 26):
+        d.line((x, 14, x+3, 8), fill=accent, width=2)
+    ink(d, TITLES[track-1], 35, 8)
+    # Keep each line in one tile row and hold the right column for transport.
+    run = (("> RUN", "< SLOW"), ("A TAP/HOLD JUMP",))
+    controls = (
+            (("> PUSH", "< BRAKE"), ("A JUMP", "B DUCK")),
+            (("<> WALK",), ("^ ENTER", "v DROP")),
+            (("<> MOVE", "v DUCK"), ("A JUMP", "B FIRE")),
+            run,
+            (("<> WALK",), ("^ TALK OR USE",)),
+            run)
+    for y, action in zip((25, 40), controls[track-1], strict=True):
+        for x, part in zip((5, 55), action):
+            key, label = part.split(" ", 1)
+            if key in ("A", "B"):
+                long_key(d, x, y, key)
+            elif key in ("^", "v"):
+                d.rectangle((x+3, y+1, x+5, y+5), fill=3)
+                for j in range(4):
+                    yy = y+j if key == "^" else y+6-j
+                    d.line((x+4-j, yy, x+4+j, yy), fill=3)
+            elif key == "<>":
+                pad(d, x, y, "x")
+            else:
+                arrow(d, x, y, "left" if key == "<" else "right")
+            if ink(d, label, x+12, y) >= 105:
+                raise ValueError(f"Control overlaps transport on track {track}")
+    d.line((105, 25, 105, 46), fill=rule)
+    long_key(d, 110, 25, "A")
+    ink(d, "PLAY", 122, 25, accent)
+    long_key(d, 110, 40, "B")
+    ink(d, "BACK", 122, 40)
+    return image
+
+
+def build_intros():
+    code = []
+    for track in range(1, 7):
+        image = chapter_card(track)
+        patterns, ids = pack("Intro " + str(track), image)
+        width = (image.crop((0, 0, 160, 24)).getbbox()[2] + 13) // 8
+        assert width <= 14
+        title = b"".join(ids[i:i+width] for i in (0, 20, 40))
+        code.append("static " + array("intro_" + str(track),
+                                      bytes([len(patterns)//16, width]) + title + ids[60:] + patterns))
+    code.append("static const uint8_t * const intros[]={intro_1,intro_2,intro_3,intro_4,intro_5,intro_6};\n")
+    (GEN/"chapter_cards.inc").write_text("".join(code))
+
+
 def build_cards():
+    build_intros()
     # Each region has a separate 16-byte aligned pattern atlas. IDs stay
     # global across decks so room geometry only carries one byte per door.
     names, records, bounds = [], [], []
