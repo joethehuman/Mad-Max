@@ -316,20 +316,43 @@ def architecture(gate):
         offset = (x-gate_x) % 96
         stone = gate.crop((offset,78,offset+1,78+102-top))
         im.alpha_composite(stone,(x,top))
+    # A recessed face, a lit shoulder and a projecting foot read at dusk.
+    # Stagger little family groups behind the continuous ironwork.
+    profiles = ((16, 6, 20), (52, 8, 26), (78, 6, 18),
+                (129, 7, 23), (161, 6, 19), (207, 8, 24))
+    for row in range(6208, gate_x, 240):
+        for i, (offset, w, height) in enumerate(profiles):
+            x = row + offset
+            if x+w+3 >= gate_x:
+                break
+            top = 80-height
+            if i in (1, 4):
+                # Stepped cap with clipped corners.
+                d.rectangle((x-w,top+4,x+w,78), fill=INK)
+                d.rectangle((x-w+2,top+2,x+w-2,top+4), fill=INK)
+                d.rectangle((x-w+4,top,x+w-4,top+2), fill=INK)
+                d.line((x-w+1,top+5,x+w-2,top+5),fill=RIDGE)
+                d.line((x-w+3,top+3,x+w-3,top+3),fill=PINE)
+                d.line((x-w+4,top+1,x+w-5,top+1),fill=RIDGE)
+            else:
+                d.rounded_rectangle((x-w,top,x+w,80),radius=w,fill=INK)
+                d.arc((x-w+1,top+1,x+w-1,top+2*w-1),180,315,fill=RIDGE)
+            d.rectangle((x-w+1,top+6,x+w-2,76),fill=PINE)
+            d.line((x-w+1,top+6,x-w+1,76),fill=RIDGE)
+            if height>=23:
+                d.line((x-1,top+7,x-1,top+13),fill=RIDGE)
+                d.line((x-3,top+9,x+1,top+9),fill=RIDGE)
+                d.line((x-4,top+15,x+2,top+15),fill=INK)
+            else:
+                d.line((x-3,top+8,x+2,top+8),fill=INK)
+                d.line((x-2,top+10,x+1,top+10),fill=INK)
+            d.rectangle((x-w-2,76,x+w+2,79),fill=INK)
+            d.line((x-w-1,76,x+w,76),fill=RIDGE)
     for x in range(6210,WIDTH-12,8):
         if gate_x-4<=x<gate_x+gate.width:continue
         d.line((x,74,x,82),fill=INK)
         d.line((x-1,74,x,72,x+1,74),fill=INK)
         d.line((x,77,x+8,77),fill=INK)
-    for x in range(6216,WIDTH-65,53):
-        if gate_x-5<=x<gate_x+gate.width:continue
-        y=rng.randrange(56,70);w=rng.randrange(4,8)
-        d.rounded_rectangle((x-w,y,x+w,81),radius=w,fill=INK)
-        d.line((x-w+1,y+4,x-w+1,78),fill=RIDGE)
-        d.line((x-2,y+7,x+2,y+7),fill=RIDGE)
-        if w>5:
-            d.rectangle((x-w-2,78,x+w+2,80),fill=INK)
-            d.arc((x-3,y+2,x+3,y+8),185,355,fill=RIDGE)
     # Beyond the open leaves the gate path narrows towards two distant yews.
     cx = gate_x+239
     for dx, height in [(-19,18),(18,14)]:
