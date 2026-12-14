@@ -26,7 +26,6 @@ extern uint16_t mind_flags,mind_x,mind_mask;
 void silence(void);void chime(uint8_t);void grit(uint8_t,uint8_t);
 #include "field_card_ids.h"
 void field_strip(uint8_t card) BANKED;
-void field_fade(void) BANKED;
 extern uint8_t field_pending;
 enum { DOOR_MARGIN = 3, FIELD_TUTORIAL_FRAMES = 180 };
 static inline uint8_t door_frame_distance(uint8_t x,uint8_t left,uint8_t right) {

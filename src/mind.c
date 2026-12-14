@@ -69,10 +69,21 @@ static void upload(uint8_t group,uint8_t plate){
 static void save_room(void){
     if(!dev_mode && saves[active_slot].cleared==1)save_mind(mind_room,mind_x,mind_y);
 }
+/* Both fades use the authored room inks. Reading a live palette byte
+   across the start of pixel transfer can return FF on CGB hardware. */
+static void half_light(void){
+    uint16_t dusk[28];
+    for(uint8_t i=0;i<28;++i)dusk[i]=(maze_room_colors[i]&0x7bde)>>1;
+    vsync();set_bkg_palette(0,7,dusk);
+}
 static void enter(uint8_t room,uint8_t x,uint8_t fresh){
     static const uint16_t hud_ink[]={RGB(3,4,7),RGB(9,12,15),RGB(18,22,23),RGB(29,29,25)};
     const MazeRoom *r=rooms+room;
     mind_room=room;mind_x=x<r->left?r->left:x>r->right?r->right:x;
+    /* Only the walkable span matters, including on the narrow balconies.
+       Keep the walking direction in the interior, regardless of exits. */
+    if(mind_x-r->left<=24)mind_face=0;
+    else if(r->right-mind_x<=24)mind_face=1;
     mind_y=floor_at(r,(uint8_t)mind_x);room_view=camera_at(r,(uint8_t)mind_x);
     walk_phase=0;prompt_id=255;
     field_dismiss();
@@ -83,9 +94,7 @@ static void enter(uint8_t room,uint8_t x,uint8_t fresh){
         SCX_REG=room_view;hud(nearby(),1);SHOW_BKG;DISPLAY_ON;
         actor(0);
         /* Reveal the new map, scroll position and Max on the same field. */
-        uint16_t dusk[28];
-        for(uint8_t i=0;i<28;++i)dusk[i]=(maze_room_colors[i]&0x7bde)>>1;
-        vsync();set_bkg_palette(0,7,dusk);SHOW_SPRITES;
+        half_light();SHOW_SPRITES;
         vsync();set_bkg_palette(0,7,maze_room_colors);set_bkg_palette(7,1,hud_ink);
     }else{hud(nearby(),1);actor(0);}
     save_room();last_keys=joypad();
@@ -135,7 +144,7 @@ static uint8_t use_exit(uint8_t index,uint8_t edge){
             actor(4+((step>>1)&7));
         }
     }
-    if(!same_hall)field_fade();
+    if(!same_hall)half_light();
     enter(d->destination,d->arrival,!same_hall);return 1;
 }
 void mind_play(uint8_t resume) BANKED {

@@ -86,19 +86,3 @@ void field_dismiss(void) NONBANKED {
     hint_state=HINT_HIDDEN;
     field_pending=0;
 }
-
-/* Sample one palette at a time during HBlank. The LCD keeps scanning while
-   the destination room loads behind a dark field. */
-void field_fade(void) BANKED {
-    uint16_t colors[32];
-    for(uint8_t i=0;i<32;++i){
-        BCPS_REG=2*i;
-        while((STAT_REG&3)==3){}
-        uint8_t lo=BCPD_REG;
-        BCPS_REG=2*i+1;
-        while((STAT_REG&3)==3){}
-        uint16_t rgb=lo|((uint16_t)BCPD_REG<<8);
-        colors[i]=(rgb&0x7bde)>>1;
-    }
-    vsync();set_bkg_palette(0,8,colors);vsync();
-}

@@ -38,7 +38,7 @@ def check_door_hint(run, symbol, x, label=None, *, wide=False):
     assert visible == (label is not None), (symbol, x, label, visible)
     if visible:
         direction = "UP"
-        if label in ("GYM DOORS JAMMED", "NO DOOR HANDLE"):
+        if label in ("GYM DOORS JAMMED", "DOOR LOCKED"):
             direction = "LOCK"
         if label in ("EAST OPENING", "WEST OPENING", "LAUNDRY CHUTE", "WEST STAIRWELL", "WINDOW SILL", "CLIMB DOWN"):
             direction = "DOWN"
