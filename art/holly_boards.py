@@ -65,7 +65,7 @@ class Atlas:
         (out/filename).write_text(f"#define BOARD_TILE_COUNT {len(self.tiles)}\n"+arr("board_patterns",tiles)+"".join(self.output))
         print(filename,len(self.tiles),"tiles")
 # 16x16 engraved silhouettes. The identical matrices are struck dark into
-# the brass clues and in ivory on both the tumblers and the memory strip.
+# the brass history and in ivory on both the tumblers and the memory strip.
 INLAYS = (
     (
         "................",
@@ -139,6 +139,42 @@ INLAYS = (
         ".......##.......",
         "................",
     ),
+    (  # Henry's serif monogram
+        "................",
+        "..#####..#####..",
+        "..#####..#####..",
+        "...###....###...",
+        "...###....###...",
+        "...###....###...",
+        "...###....###...",
+        "...##########...",
+        "...##########...",
+        "...###....###...",
+        "...###....###...",
+        "...###....###...",
+        "...###....###...",
+        "..#####..#####..",
+        "..#####..#####..",
+        "................",
+    ),
+    (  # Winding key
+        "................",
+        ".....######.....",
+        "....########....",
+        "....##....##....",
+        "....##....##....",
+        "....##....##....",
+        "....########....",
+        ".....######.....",
+        ".......##.......",
+        ".......##.......",
+        ".......######...",
+        ".......######...",
+        ".......##.......",
+        ".......#####....",
+        ".......#####....",
+        "................",
+    ),
 )
 def symbol(d,x,y,s,ink=3):
     rows=INLAYS[s]
@@ -170,17 +206,17 @@ d.rectangle((3,14,156,80),1)
 d.rectangle((5,16,154,63),2)
 d.rectangle((5,64,154,79),0)
 for x in (80,113):d.line((x,16,x,79),fill=1)
-label(d,"CLUES",43,20,0)
+label(d,"YOUR TRIES",43,20,0)
 for x,word in ((96,"IN"),(136,"OUT OF")):
     label(d,word,x,17,0)
     label(d,"PLACE",x,25,0)
-for idx,(seq,n) in enumerate([((0,1,2),3),((1,2,3),2)]):
-    y=32+idx*16
-    for j,s in enumerate(seq):symbol(d,32+j*16,y,s,0)
-    label(d,str(idx+1)+".",18,y+4,0)
-    label(d,"0",96,y+4,0);label(d,str(n),136,y+4,0)
 label(d,"LAST",18,68,3)
-for x in (40,56,72,96,136):label(d,"-",x,68,2)
+for y in (32,48,64):
+    if y!=64:
+        # Inset chevrons point down the history toward the newest try.
+        for i in range(4):
+            d.line((14+i,y+6+i,21-i,y+6+i),1)
+    for x in (40,56,72,96,136):label(d,"-",x,y+4,2 if y==64 else 1)
 
 # Dial centers are half-pixels: 39.5, 79.5 and 119.5. The two-pixel
 # highlight breaks only at the bevels. Keep 2px of air inside every rim.
@@ -201,12 +237,15 @@ for x in (40,80,120):
 def clock_ink(x,y):
     return 1 if y>=16 else 0
 atlas.item("clock_lid",clock,clock_ink)
-for name,s in zip(("one","spider","clock_face","rose"),range(4)):
-    im=Image.new("L",(16,16));symbol(ImageDraw.Draw(im),0,0,s);atlas.item(name,im,lambda x,y:1)
-for n in range(4):
-    im=Image.new("L",(16,16))
-    label(ImageDraw.Draw(im),str(n),8,4,3)
-    atlas.item("total_"+str(n),im,lambda x,y:1)
+for prefix,paper,ink in (("",0,3),("old_",2,0)):
+    for n in range(len(INLAYS)):
+        im=Image.new("L",(16,16),paper)
+        symbol(ImageDraw.Draw(im),0,0,n,ink)
+        atlas.item(prefix+"sign_"+str(n),im,lambda x,y:1)
+    for n in range(4):
+        im=Image.new("L",(16,16),paper)
+        label(ImageDraw.Draw(im),str(n),8,4,ink)
+        atlas.item(prefix+"total_"+str(n),im,lambda x,y:1)
 for name,selected in [('caret_on',True),('caret_off',False)]:
     im=clock.crop((32,112,48,120));dl=ImageDraw.Draw(im)
     if selected:

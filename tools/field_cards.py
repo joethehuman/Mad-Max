@@ -281,7 +281,7 @@ def board_rule(d):
 def dials():
     image, d = lines()
     board_rule(d)
-    ink(d, "SET THE DIALS", 5, 1)
+    ink(d, "3 UNIQUE SIGNS", 5, 1)
     long_key(d, 98, 1, "SELECT")
     ink(d, "HELP", 131, 1)
     pad(d, 5, 16, "x")
@@ -375,7 +375,8 @@ def replay_bar():
 
 def board_cards():
     yield "SAY_BLUR", reply("MAX", "TOO BLURRY.", "I NEED A TELESCOPE.")
-    yield "SAY_DIALS", reply("CLUE", "ROW 1 HAS ALL 3.", "ALL OUT OF PLACE.")
+    yield "SAY_DIALS", reply("HELP", "IN: RIGHT SPOT.", "OUT: MOVE IT.")
+    yield "SAY_TEST", reply("HINT", "CHANGE ONE SIGN.", "COMPARE TOTALS.")
     yield "SAY_GLASS", dialogue("FOUND", "A BRASS TELESCOPE!")
     yield "SAY_RIDGE", reply("HOLLY", "TRY THE RIDGE BY", "THE OLD PINE.")
     yield "SAY_CAVE", reply("HOLLY", "A CAVE BELOW", "THE WHITE LEDGE!")

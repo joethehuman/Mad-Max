@@ -107,22 +107,31 @@ static void board_wait(void) {
 static void clock_wheels(const uint8_t *wheel, uint8_t selected) {
     for (uint8_t i = 0; i != 3; ++i) holly_dial(i, wheel[i], i == selected);
 }
-static uint8_t test_lock(const uint8_t *wheel) {
-    static const uint8_t combination[] = {2, 0, 1};
+static uint8_t test_lock(const uint8_t *wheel, ClockTry *history, uint8_t *count) {
+    static const uint8_t combination[] = {2, 4, 5};
     uint8_t exact = 0, symbols = 0, present = 0;
     for (uint8_t i = 0; i != 3; ++i) {
         if (wheel[i] == combination[i]) ++exact;
         present |= 1u << wheel[i];
     }
-    /* A repeated symbol can match only one tumbler of this combination. */
-    for (uint8_t i = 0; i != 3; ++i) if (present & (1u << i)) ++symbols;
-    if(exact==3)return 1;
-    holly_last_try(wheel,exact,symbols-exact);
+    if (exact == 3) return 1;
+    /* Distinct answer, but a repeated test is legal. Each sign scores once. */
+    for (uint8_t i = 0; i != 3; ++i) if (present & (1u << combination[i])) ++symbols;
+    /* Re-reading the same result must not evict useful evidence. */
+    if (!*count || history->wheel[0]!=wheel[0] || history->wheel[1]!=wheel[1] || history->wheel[2]!=wheel[2]) {
+        if (*count < CLOCK_ROWS) ++*count;
+        for (uint8_t i = *count-1; i; --i) history[i] = history[i-1];
+        for (uint8_t i = 0; i != 3; ++i) history->wheel[i] = wheel[i];
+        history->exact = exact;
+        history->misplaced = symbols-exact;
+        holly_history(history,*count);
+    }
     board_notice(STRIP_TRY_0_0+4*exact+(symbols-exact),120);
     return 0;
 }
 uint8_t holly_clock(void) BANKED {
-    uint8_t selected = 0, wheel[3] = {0, 0, 0};
+    ClockTry history[CLOCK_ROWS];
+    uint8_t count = 0, selected = 0, wheel[3] = {0, 1, 2};
     open_board();
     holly_lid_load();
     clock_wheels(wheel, selected);
@@ -135,15 +144,16 @@ uint8_t holly_clock(void) BANKED {
         uint8_t keys = joypad(), edge = pressed(keys);
         if (edge & J_SELECT) {
             notice_frames=0;
-            /* Read one real clue aloud, without naming a single correct slot. */
             field_strip(STRIP_SAY_DIALS);
+            holly_wait(MORE_DIALOGUE);
+            field_strip(STRIP_SAY_TEST);
             board_wait();
             field_strip(STRIP_DIALS);
             continue;
         }
         if (edge & J_B) return leave_board(0);
         if (edge & J_A) {
-            if (test_lock(wheel)) break;
+            if (test_lock(wheel,history,&count)) break;
             grit(0x56, 0x42);bell(N_C3,0x32);
             continue;
         }
@@ -152,8 +162,8 @@ uint8_t holly_clock(void) BANKED {
         if (!move) continue;
         if (move == J_LEFT) selected = selected ? selected - 1 : 2;
         if (move == J_RIGHT) selected = selected == 2 ? 0 : selected + 1;
-        if (move == J_UP) wheel[selected] = (wheel[selected] + 1) & 3;
-        if (move == J_DOWN) wheel[selected] = (wheel[selected] + 3) & 3;
+        if (move == J_UP) wheel[selected] = wheel[selected]==CLOCK_SIGNS-1 ? 0 : wheel[selected]+1;
+        if (move == J_DOWN) wheel[selected] = wheel[selected] ? wheel[selected]-1 : CLOCK_SIGNS-1;
         if (move == J_UP || move == J_DOWN) {
             grit(0x17,0x31);
             pluck(move==J_UP?N_Bb4:N_G4,0x32);
