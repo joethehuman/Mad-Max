@@ -2,11 +2,16 @@
 import argparse
 from pathlib import Path
 import re
+import sys
 from tempfile import TemporaryDirectory
 from openingplay import Run
 from field_cards import replay_bar, directions
 from holly_boards_play import assert_panel
 from course_puzzles import check_door_hint, move, old_tape, resume, wait
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'art'))
+from maze_map import rooms
+sys.path.pop(0)
 
 def maze(run,capture=lambda name:None,detours=False,cold=None,replay=False):
     wait(run,lambda:run.byte('chapter_state')==9)
@@ -21,14 +26,19 @@ def maze(run,capture=lambda name:None,detours=False,cold=None,replay=False):
         move(run,'mind_x',x,wide=True)
     def take(x,target,key='up'):
         source=run.byte('mind_room')
-        walk(x);run.press(key);wait(run,lambda:run.byte('mind_room')==target)
+        walk(x);facing=run.byte('mind_face')
+        run.press(key);wait(run,lambda:run.byte('mind_room')==target)
         assert run.byte('mind_room')==target,(source,x,key,target,run.byte('mind_room'))
         run.step(8)
-        # Both ends of a right-to-right traversal must face left on entry.
-        if run.word('mind_x')>=216 or (target==4 and run.word('mind_x')==61):
-            assert run.byte('mind_face')==1
-        elif run.word('mind_x')<=32:
-            assert run.byte('mind_face')==0
+        # Edge arrivals face inward, including the short balcony spans.
+        # At interior thresholds, keep the direction brought into the door.
+        landing=run.word('mind_x')
+        span=rooms[target]
+        if landing-span.left<=24:
+            facing=0
+        elif span.right-landing<=24:
+            facing=1
+        assert run.byte('mind_face')==facing,(source,target,landing,facing)
     def blocked(x):
         room=run.byte('mind_room')
         if room==22:check_door_hint(run,'mind_x',x,'DOOR LOCKED',wide=True)
@@ -60,7 +70,7 @@ def maze(run,capture=lambda name:None,detours=False,cold=None,replay=False):
     run.step(80);hint_at(47,'GRAND STAIRS')
     if detours:
         take(18,0);take(224,1)
-        take(65,9);take(225,12);walk(24);capture('library-stairwell')
+        take(65,9);take(225,12);capture('library-arrival');walk(24);capture('library-stairwell')
         def balcony_leaves():
             walk(12)
             run.step(6)
