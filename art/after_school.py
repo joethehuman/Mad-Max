@@ -320,36 +320,45 @@ def architecture(gate):
     # Stagger little family groups behind the continuous ironwork.
     profiles = ((16, 6, 20), (52, 8, 26), (78, 6, 18),
                 (129, 7, 23), (161, 6, 19), (207, 8, 24))
+    def headstone(x, i):
+        _, w, height = profiles[i]
+        top = 80-height
+        if i in (1, 4):
+            # Stepped cap with clipped corners.
+            d.rectangle((x-w,top+4,x+w,78), fill=INK)
+            d.rectangle((x-w+2,top+2,x+w-2,top+4), fill=INK)
+            d.rectangle((x-w+4,top,x+w-4,top+2), fill=INK)
+            d.line((x-w+1,top+5,x+w-2,top+5),fill=RIDGE)
+            d.line((x-w+3,top+3,x+w-3,top+3),fill=PINE)
+            d.line((x-w+4,top+1,x+w-5,top+1),fill=RIDGE)
+        else:
+            d.rounded_rectangle((x-w,top,x+w,80),radius=w,fill=INK)
+            d.arc((x-w+1,top+1,x+w-1,top+2*w-1),180,315,fill=RIDGE)
+        d.rectangle((x-w+1,top+6,x+w-2,76),fill=PINE)
+        d.line((x-w+1,top+6,x-w+1,76),fill=RIDGE)
+        if height>=23:
+            d.line((x-1,top+7,x-1,top+13),fill=RIDGE)
+            d.line((x-3,top+9,x+1,top+9),fill=RIDGE)
+            d.line((x-4,top+15,x+2,top+15),fill=INK)
+        else:
+            d.line((x-3,top+8,x+2,top+8),fill=INK)
+            d.line((x-2,top+10,x+1,top+10),fill=INK)
+        d.rectangle((x-w-2,76,x+w+2,79),fill=INK)
+        d.line((x-w-1,76,x+w,76),fill=RIDGE)
+
     for row in range(6208, gate_x, 240):
-        for i, (offset, w, height) in enumerate(profiles):
+        for i, (offset, w, _) in enumerate(profiles):
             x = row + offset
             if x+w+3 >= gate_x:
                 break
-            top = 80-height
-            if i in (1, 4):
-                # Stepped cap with clipped corners.
-                d.rectangle((x-w,top+4,x+w,78), fill=INK)
-                d.rectangle((x-w+2,top+2,x+w-2,top+4), fill=INK)
-                d.rectangle((x-w+4,top,x+w-4,top+2), fill=INK)
-                d.line((x-w+1,top+5,x+w-2,top+5),fill=RIDGE)
-                d.line((x-w+3,top+3,x+w-3,top+3),fill=PINE)
-                d.line((x-w+4,top+1,x+w-5,top+1),fill=RIDGE)
-            else:
-                d.rounded_rectangle((x-w,top,x+w,80),radius=w,fill=INK)
-                d.arc((x-w+1,top+1,x+w-1,top+2*w-1),180,315,fill=RIDGE)
-            d.rectangle((x-w+1,top+6,x+w-2,76),fill=PINE)
-            d.line((x-w+1,top+6,x-w+1,76),fill=RIDGE)
-            if height>=23:
-                d.line((x-1,top+7,x-1,top+13),fill=RIDGE)
-                d.line((x-3,top+9,x+1,top+9),fill=RIDGE)
-                d.line((x-4,top+15,x+2,top+15),fill=INK)
-            else:
-                d.line((x-3,top+8,x+2,top+8),fill=INK)
-                d.line((x-2,top+10,x+1,top+10),fill=INK)
-            d.rectangle((x-w-2,76,x+w+2,79),fill=INK)
-            d.line((x-w-1,76,x+w,76),fill=RIDGE)
+            headstone(x, i)
+
+    # The gate plate supplies only the arch and wall. The last six stones
+    # share their profiles and foreground fence with the rest of the ride.
+    for offset, i in ((23, 3), (63, 5), (86, 2), (110, 4), (143, 1), (319, 3)):
+        headstone(gate_x + offset, i)
     for x in range(6210,WIDTH-12,8):
-        if gate_x-4<=x<gate_x+gate.width:continue
+        if gate_x+175 <= x < gate_x+304:continue
         d.line((x,74,x,82),fill=INK)
         d.line((x-1,74,x,72,x+1,74),fill=INK)
         d.line((x,77,x+8,77),fill=INK)
