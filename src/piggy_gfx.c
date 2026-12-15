@@ -16,9 +16,9 @@ extern const uint8_t pig_waffle_tiles[];
 extern const uint16_t pig_waffle_inks[];
 extern const uint8_t pig_arena_tiles[],pig_arena_count,pig_recoil_tiles[],pig_recoil_count;
 extern const uint8_t *const pig_motion[];
-extern const uint8_t pig_vine_cells[],pig_defeat_tiles[],pig_defeat_count;
+extern const uint8_t pig_vine_cells[];
 enum { COIL, AIRBORNE, DRAW_FIST, EXTEND_FIST, WINDED, RUNNER, VINE_TIP,
-       SHAFT, WHIP, DOG_AIR, DOG_LAND, GUARD_AIR, GUARD_LAND, WHIP_TIP, WHIP_BEND, SHAFT_BEND, FRACTURE };
+       SHAFT, WHIP, DOG_AIR, DOG_LAND, GUARD_AIR, GUARD_LAND, WHIP_TIP, WHIP_BEND, SHAFT_BEND };
 static const PigScene *scene;
 static uint8_t vine_axis, vine_first, vine_end, vine_variant, vine_accent[20];
 /* The lower wall's original two inks, followed by two glowing bark inks. */
@@ -466,32 +466,40 @@ static void actors(void) {
 }
 
 /* Mirror the hit burst on both axes, then spread its shards. */
-static void quartered_fx(int16_t x,uint8_t y,uint8_t tile,uint8_t spread){
-    object(x-8-spread,y-8-spread,tile,PSYCHIC_INK);
-    object(x+spread,y-8-spread,tile,PSYCHIC_INK|S_FLIPX);
-    object(x-8-spread,y+spread,tile,PSYCHIC_INK|S_FLIPY);
-    object(x+spread,y+spread,tile,PSYCHIC_INK|S_FLIPX|S_FLIPY);
+static void quartered_fx(int16_t x,uint8_t y,uint8_t tile,uint8_t spread,uint8_t ink){
+    object(x-8-spread,y-8-spread,tile,ink);
+    object(x+spread,y-8-spread,tile,ink|S_FLIPX);
+    object(x-8-spread,y+spread,tile,ink|S_FLIPY);
+    object(x+spread,y+spread,tile,ink|S_FLIPX|S_FLIPY);
+}
+
+/* Let the splinters fall just inside the curtain after he breaks through. */
+enum { SPLINTER_TICKS=20 };
+static void splinters(uint8_t t){
+    static const uint8_t height[SPLINTER_TICKS]={73,71,69,68,67,67,67,68,69,71,
+                                                 73,76,79,83,87,92,97,103,109,116};
+    uint8_t flip=pig_boss_left?S_FLIPX:0;
+    int16_t x=pig_boss_left?152:0;
+    int8_t dx=pig_boss_left?-t:t;
+    uint8_t y=height[t];
+    object(x+dx,y,SHARDS,ELEVEN_INK|flip);
+    object(x+dx/2,y+t+5,SPARKS,HAZARD_INK|flip);
+    object(x+dx/3,y+2*t+11,SHARDS,ELEVEN_INK|flip|S_FLIPY);
 }
 
 static void ballroom_cast(void) {
     uint8_t prop=VECNA_INK|(pig_boss_left?0:S_FLIPX);
     if(pig_outro && !pig_door_open){
         uint8_t t=DEFEAT_END-pig_boss_ticks;
-        int8_t recoil=t<8?(t>>1):4;
-        int16_t x=(int16_t)pig_boss_x+(pig_pulse_left?-recoil:recoil);
-        /* Keep the split face in frame even after the retreat to the wall. */
-        if(x>147)x=147;
-        if(x<13)x=13;
-        if(t==0){
-            /* The last hit ends all attacks. Reuse their VRAM for the breakup. */
-            VBK_REG=1;set_sprite_data(pig_cameo_count,pig_defeat_count,pig_defeat_tiles);VBK_REG=0;
+        if(t<10){
+            uint8_t spread=t<5?0:t-4;
+            quartered_fx(pig_exit_x+(pig_boss_left?-5:5),104,spread?SHARDS:BURST,spread,PSYCHIC_INK);
+        }else if(t>=WALL_IMPACT && t<WALL_BREAK){
+            uint8_t spread=t<WALL_IMPACT+4?0:t-WALL_IMPACT-3;
+            quartered_fx(pig_boss_left?157:3,76,spread?SHARDS:BURST,spread,HAZARD_INK);
         }
-        if(t<DEFEAT_RECOIL){
-            if(t<4)art(CRACK,x,pig_boss_y-13,PSYCHIC_INK,1);
-            art(VECNA_HURT,x,pig_boss_y,prop,0);
-        }else if(t<DEFEAT_END-DEFEAT_HOLD){
-            motion(FRACTURE+(t-DEFEAT_RECOIL)/DEFEAT_CEL_TICKS,x,pig_boss_y,prop);
-        }
+        if(t<EXIT_CLEAR)art(VECNA_HURT,pig_exit_x,pig_boss_y,prop,0);
+        if(t>=WALL_BREAK && t<WALL_BREAK+SPLINTER_TICKS)splinters(t-WALL_BREAK);
         return;
     }
     if(pig_outro) {
@@ -514,7 +522,7 @@ static void ballroom_cast(void) {
     uint8_t hit=pig_phase_time;
     if((hit && pig_phase_time>4) || action==BOSS_REEL || action==BOSS_DOWN){
         /* A normal hit stays on the same knee. Reserve the standing
-           recoil for a broken binding and the final disintegration. */
+           recoil for a broken binding and the last push. */
         pose=action==BOSS_OPEN?VECNA_KNEEL:VECNA_HURT;
         x+=pig_boss_left?2:-2;
     }else switch(action){
@@ -530,7 +538,7 @@ static void ballroom_cast(void) {
     }
     if(hit){
         uint8_t spread=pig_phase_time>=6?0:6-pig_phase_time;
-        quartered_fx(x+(pig_boss_left?-5:5),feet-14,spread?SHARDS:BURST,spread);
+        quartered_fx(x+(pig_boss_left?-5:5),feet-14,spread?SHARDS:BURST,spread,PSYCHIC_INK);
     }
     if(extended)motion(pose,x,feet,prop);
     else art(pose,x,feet,prop,0);

@@ -22,7 +22,7 @@ uint8_t pig_y, pig_left, pig_pose, pig_invincible, pig_fx, pig_fx_ticks;
 uint8_t pig_outro, pig_door_open;
 uint8_t pig_beat, pig_wave, pig_cause, pig_freeze, pig_encounter_live;
 uint16_t pig_x, pig_camera;
-int16_t pig_sweep_x, pig_pulse_x;
+int16_t pig_sweep_x, pig_pulse_x, pig_exit_x;
 uint8_t pig_pulse_y, pig_pulse_left, pig_pulse_live, pig_boss_hp, pig_drop_x, pig_drop_y, pig_drop_target, pig_crouch;
 uint16_t pig_waffle_x;
 uint8_t pig_waffle_y;
@@ -190,6 +190,10 @@ static void move(uint8_t j,uint8_t e) {
     else if(!grounded)pig_pose=ELEVEN_JUMP;
     else if(pig_fx_ticks && pig_fx==SWISH)pig_pose=ELEVEN_SHOVE;
     else if(dir)pig_pose=(pig_beat&8)?ELEVEN_STEP:ELEVEN_STRIDE;
+    /* Keep the arm out while a long push is still travelling. Otherwise
+       a planted Eleven can flash back to idle just before the final hit. */
+    else if(pig_room==BALLROOM && pig_pulse_live && pig_pulse_left==pig_left && pig_fx==SWISH)
+        pig_pose=ELEVEN_SHOVE;
     else pig_pose=ELEVEN_STAND;
 }
 
@@ -334,11 +338,39 @@ static void enemy_tick(void) {
     if(!busy){pig_encounter_live=0;++pig_wave;}
 }
 
+/* Measure from the near side of the screen. Keep the signed center moving
+   past the edge so the outstretched hand is the last thing to disappear. */
+static void final_push(void) {
+    static const struct { int8_t inset; uint8_t feet; } path[EXIT_CLEAR+1]={
+        {16,118},{16,118},{16,118},{16,118},{16,118},{16,118},
+        {16,115},{16,112},{15,109},{15,106},{14,104},{14,102},
+        {13,100},{13, 98},{12, 96},{11, 95},{10, 94},{ 9, 93},
+        /* Shoulder hits the wall, bounces and hangs for a beat. */
+        { 7, 92},{ 7, 92},{ 8, 92},{ 9, 92},{10, 93},{10, 93},{10, 93},
+        /* The wall gives. Continue up and out of the gym. */
+        { 9, 91},{ 8, 89},{ 7, 87},{ 5, 85},{ 3, 84},{ 1, 83},
+        {-1, 82},{-3, 81},{-6, 80},{-9, 79},{-12,78},{-15,77}
+    };
+    uint8_t t=DEFEAT_END-pig_boss_ticks;
+    if(t<=EXIT_CLEAR){
+        int8_t inset=path[t].inset;
+        pig_exit_x=pig_boss_left?160-inset:inset;
+        pig_boss_y=path[t].feet;
+    }
+    if(t==WALL_IMPACT)pig_cue(CUE_BREAK);
+    if(t==WALL_BREAK)pig_cue(CUE_DEFEAT);
+    if(pig_y<GROUND)pig_y=pig_y>GROUND-3?GROUND:pig_y+3;
+    if(t<6)pig_pose=ELEVEN_FOCUS;
+    else if(t<EXIT_CLEAR+4)pig_pose=ELEVEN_SHOVE;
+    else pig_pose=t<EXIT_CLEAR+10?ELEVEN_FOCUS:ELEVEN_STAND;
+}
+
 static void rescue(void) {
-    pig_pose=ELEVEN_SHOVE;pig_left=pig_pulse_left;
-    pig_fx_ticks=pig_invincible=0;
+    pig_left=!pig_boss_left;
+    pig_fx_ticks=pig_invincible=pig_crouch=0;
     pig_boss_phase=4;pig_boss_action=BOSS_DOWN;pig_boss_ticks=DEFEAT_END;
     pig_outro=1; pig_cue(CUE_HIT);
+    final_push();
     save_piggy(0,1);
 }
 
@@ -676,8 +708,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
         last=j;
         if(pig_outro && !pig_door_open && pig_boss_ticks>1){
             --pig_boss_ticks;
-            if(pig_boss_ticks==DEFEAT_END-DEFEAT_RECOIL)pig_cue(CUE_BREAK);
-            if(pig_y<GROUND)++pig_y;
+            final_push();
         }else if(pig_outro){
             if(!pig_door_open){
                 pig_end_wall();

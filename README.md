@@ -6,6 +6,8 @@ A six-chapter *Stranger Things* fan game for Game Boy Color and ModRetro Chromat
 
 This candidate combines [chapter presentation](docs/RC2-A.md), [Piggy Back](docs/RC2-B.md) and [storm courses and puzzles](docs/RC2-C.md) on RC1. The three notes describe the individual passes. The entrance owns the window until Play, then the hall shows the two-row waffle meter on the first gameplay frame. Only First Run walks forward at the light.
 
+The post-playtest build carries the headstones through the last cemetery gate and gives Eleven the same short haircut in both school films. In the Snow Ball, each attack leaves an opening. The last push sends Vecna up and out through his side of the gym before the original release film. `tools/piggy-course-check.py` plays both exits and checks the visible sprites.
+
 Each track opens on its playable scene. Release the previous button and press A or Start to play. B returns to Track List, or to the title in developer mode. Resuming inside a level or retrying immediately skips the card. Build the checked-out candidate with `ASEPRITE=headless ./build.sh`. Verify the resulting `build/Mad Max.gbc` with the checks below.
 
 ## Archived RC1 package
@@ -104,7 +106,7 @@ The build reads the saved Aseprite masters directly. The optional commands below
 | Cemetery, house, school and return visits | `python art/maze_rooms.py --author` | `Creel House and school.aseprite` and the transparent differences in `Used thresholds.aseprite` |
 | Three school wings, Eleven and Vecna’s floor poses | `python art/piggy/school_course.py` | `piggy/Main Hall.aseprite`, `Classrooms.aseprite`, `West Wing.aseprite` and `School fighters.aseprite` |
 | The three arena states | `python art/dance.py` | `piggy/Snow Ball.aseprite` |
-| Vecna’s combat poses and breakup | `python art/piggy/fight_motion.py` | Vecna layers in `piggy/School fighters.aseprite` and `piggy/Vines and recoil.aseprite` |
+| Vecna’s combat poses and archived breakup | `python art/piggy/fight_motion.py` | Vecna layers in `piggy/School fighters.aseprite` and `piggy/Vines and recoil.aseprite` |
 
 `art/school.py` draws both versions of Hawkins School. `art/piggy/school_layout.py` supplies the world coordinates for the full playable wings and their encounter landmarks. `art/dance.py` draws both gyms. After changing shared fixtures, redraw the relevant masters in **both** tracks. Edit enemies, vines, pinned Max and the powers directly in their Aseprite files. The character recipes preserve those hand-drawn cels.
 

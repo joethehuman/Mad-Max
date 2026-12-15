@@ -35,7 +35,7 @@ extern uint8_t pig_y, pig_left, pig_pose, pig_invincible, pig_fx, pig_fx_ticks;
 extern uint8_t pig_outro, pig_door_open;
 extern uint8_t pig_beat, pig_wave, pig_cause, pig_freeze, pig_encounter_live;
 extern uint16_t pig_x, pig_camera;
-extern int16_t pig_sweep_x, pig_pulse_x;
+extern int16_t pig_sweep_x, pig_pulse_x, pig_exit_x;
 extern uint8_t pig_pulse_y, pig_pulse_left, pig_pulse_live, pig_boss_hp, pig_drop_x, pig_drop_y, pig_drop_target, pig_crouch;
 extern uint16_t pig_waffle_x;
 extern uint8_t pig_waffle_y;
@@ -55,8 +55,7 @@ enum { PIG_NO_STRIP=255, PIG_NO_SWEEP=-16 };
 extern uint8_t pig_strip;
 extern uint8_t pig_dirty;
 
-enum { DEFEAT_RECOIL=12, DEFEAT_CEL_TICKS=9, DEFEAT_HOLD=14,
-       DEFEAT_END=DEFEAT_RECOIL+4*DEFEAT_CEL_TICKS+DEFEAT_HOLD };
+enum { WALL_IMPACT=18, WALL_BREAK=25, EXIT_CLEAR=36, DEFEAT_END=62 };
 /* Story clock (frames since release), shared by gameplay and an independently
    selected First Run. Max falls, receives the line on her feet, then leaves. */
 enum { RELEASE_END=232, RELEASE_LAND=32, RELEASE_RUN=112, RECAP_NO_HUD=255 };

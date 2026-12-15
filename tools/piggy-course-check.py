@@ -809,6 +809,46 @@ class Run:
         assert self.val('boss_hp')==8 and self.val('boss_action')==WAIT
         print('PASS neutral hit, defended windups and single-tap counters after the low bolt, each ceiling vine and the full-width punch, dodged or taken.')
 
+    def final_push_checks(self,entrance):
+        """Finish on both sides by waiting for the chosen opening at one HP.
+        Follow Vecna's visible 8x8 objects all the way out of the room."""
+        for right in (False,True):
+            self.restore(entrance)
+            for _ in range(3500):
+                if self.val('outro'):break
+                keys=self.boss_buttons()
+                if self.val('boss_hp')==1 and (self.val('boss_x')>80)!=right:
+                    keys.discard('b')
+                self.step(keys)
+            assert self.val('outro') and not self.val('boss_hp')
+            assert (self.val('boss_x')>80)==right and self.val('left')!=right
+            side='right' if right else 'left'
+            top,counts,poses=[],[],set()
+            for tick in range(1,57):
+                self.step()
+                assert not self.mem('story_active') and not self.val('door_open')
+                poses.add(self.val('pose'))
+                raw=self.gb.memory[0xfe00:0xfea0]
+                body=[(raw[n+1]-8,raw[n]-16) for n in range(0,160,4)
+                      if raw[n] and raw[n+3]&7==3]  # VECNA_INK
+                counts.append(len(body))
+                if body:
+                    assert all((x>80)==right for x,_ in body), (side,tick,body)
+                    top.append(min(y for _,y in body))
+                if tick in (5,14,21,31,50):
+                    self.check_hud()
+                    self.snap(f'launch-{side}-{tick:02}')
+            assert {0,4,5} <= poses  # stand, brace, push
+            assert top[0]-min(top)>=35 and counts[-16:]==[0]*16
+            assert counts[:12]==[12]*12 and 8 in counts and 4 in counts
+            assert counts[25:]==sorted(counts[25:],reverse=True), counts
+            assert self.mem('pending_tracks')==3
+            for _ in range(40):
+                if self.mem('story_active'):break
+                self.step()
+            assert self.mem('story_active')==3
+        print('PASS last push lifts Vecna, clips through either wall and clears before the saved release film.')
+
     def contact_checks(self,entrance):
         self.restore(entrance)
         # No shooting. Stand by the left corner and hop over the low vine.
@@ -969,6 +1009,7 @@ if __name__=='__main__':
         run.boot(args.mode);entrances=run.play(args.crouch)
         run.room_checks(entrances);run.feedback_checks(entrances[6]);run.contact_checks(entrances[6])
         run.counter_checks(entrances[6],args.mode)
+        run.final_push_checks(entrances[6])
         run.waffle_checks(entrances);run.ambush_checks(entrances)
         run.recoil_checks(entrances);run.boss_attack_checks(entrances[6])
         run.pursuit_checks(entrances);run.classroom_check(entrances[0]);run.wrong_inputs(entrances);run.failed(entrances[6],args.mode)
