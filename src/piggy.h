@@ -51,7 +51,7 @@ typedef struct {
 } PigScene;
 extern const PigScene pig_scenes[];
 extern const uint16_t pig_widths[];
-enum { PIG_NO_STRIP=255 };
+enum { PIG_NO_STRIP=255, PIG_NO_SWEEP=-16 };
 extern uint8_t pig_strip;
 extern uint8_t pig_dirty;
 

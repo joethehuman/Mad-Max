@@ -465,16 +465,6 @@ static void actors(void) {
     }
 }
 
-/* The arc disappears while Vecna kneels. */
-static void guard(int16_t x,uint8_t feet,uint8_t flip){
-    uint8_t glint=pig_guard_contact>=8;
-    uint8_t tile=glint?GUARD_STOP:GUARD_ARC;
-    uint8_t prop=flip|(glint?PSYCHIC_INK:HAZARD_INK);
-    int16_t edge=x+(flip?10:-18);
-    object(edge,feet-24,tile,prop);
-    object(edge,feet-16,tile,prop|S_FLIPY);
-}
-
 /* Mirror the hit burst on both axes, then spread its shards. */
 static void quartered_fx(int16_t x,uint8_t y,uint8_t tile,uint8_t spread){
     object(x-8-spread,y-8-spread,tile,PSYCHIC_INK);
@@ -548,10 +538,9 @@ static void ballroom_cast(void) {
         motion(VINE_TIP,pig_drop_x,pig_drop_y,HAZARD_INK);
     }else if(action==WALL_PUNCH && pig_vine_tip!=PUNCH_ROOT){
         motion(WHIP_TIP,(int16_t)pig_vine_tip+(pig_boss_left?4:-3),99,prop);
-    }else if(action==SWEEP){
+    }else if(pig_sweep_x!=PIG_NO_SWEEP){
         motion(RUNNER,pig_sweep_x,118-((pig_beat>>2)&1),HAZARD_INK|(prop&S_FLIPX));
     }
-    if(action!=BOSS_OPEN && !hit)guard(x,feet,prop&S_FLIPX);
     if(action==SWEEP_TELL && pig_boss_ticks<20){
         int8_t offset=pig_boss_left?-8:8;
         motion(RUNNER,x+offset,120+(pig_boss_ticks>>3),HAZARD_INK|(prop&S_FLIPX));

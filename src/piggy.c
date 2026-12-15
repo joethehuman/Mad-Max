@@ -8,6 +8,7 @@
 #include <string.h>
 
 enum { WAFFLE_COUNT=3, WAFFLE_HP=3, FULL_HEALTH=WAFFLE_HP*WAFFLE_COUNT, PULSE_TICKS=10, PULSE_SPEED=5 };
+enum { GYM_PULSE_TICKS=28, PROTECTION_TICKS=60, PUSH_RECOVERY=20, HIT_RECOVERY=30 };
 enum { LUNGE_HIT=1, SWEEP_HIT, FALL_HIT, WAFFLE_HEAL, PUNCH_HIT, LANDING_HIT, BODY_HIT };
 enum { BOSS_LEFT_MARK=17, BOSS_RIGHT_MARK=143, BOSS_FEET=118, ARENA_RIGHT=149,
        BODY_GAP=14, SAFE_GAP=22, LEAP_FRAMES=42, BOLT_TELL_FRAMES=42, FALL_TELL_FRAMES=40, PUNCH_TELL_FRAMES=46 };
@@ -26,7 +27,7 @@ uint8_t pig_pulse_y, pig_pulse_left, pig_pulse_live, pig_boss_hp, pig_drop_x, pi
 uint16_t pig_waffle_x;
 uint8_t pig_waffle_y;
 static uint8_t rafter, drops_left, next_attack;
-static uint8_t punch_connected, vine_motion, leap_start, attack_landed, body_contact;
+static uint8_t punch_connected, vine_motion, leap_start, body_contact;
 static int8_t wall_push;
 PigEnemy pig_enemies[ENEMY_LIMIT];
 uint8_t pig_strip;
@@ -77,8 +78,8 @@ static void enter(uint8_t room) {
     pig_pose=ELEVEN_STAND; pig_left=0; grounded=1;
     pig_boss_phase=pig_phase_time=pig_guard_contact=0; pig_boss_action=BOSS_WAIT; pig_boss_ticks=32;
     pig_boss_x=BOSS_RIGHT_MARK;pig_boss_y=BOSS_FEET;pig_boss_left=1;
-    pig_sweep_x=pig_boss_x;pig_crouch=0;rafter=255;drops_left=0;pig_boss_hp=9;
-    next_attack=BOLT_ATTACK;wall_push=0;punch_connected=attack_landed=body_contact=0;
+    pig_sweep_x=PIG_NO_SWEEP;pig_crouch=0;rafter=255;drops_left=0;pig_boss_hp=9;
+    next_attack=BOLT_ATTACK;wall_push=0;punch_connected=body_contact=0;
     leap_start=pig_vine_tip=pig_boss_x;vine_motion=VINE_EXTEND;
     if(room==HALL || room==BALLROOM)pig_beat=0;
     if(room==BALLROOM){
@@ -110,8 +111,7 @@ static void collect_waffle(void) {
 static void damage(uint8_t cause, uint8_t from_left) {
     if(pig_invincible || !pig_health)return;
     --pig_health;
-    if(pig_room==BALLROOM && cause!=BODY_HIT)attack_landed=1;
-    pig_freeze=3; pig_invincible=60;
+    pig_freeze=3; pig_invincible=PROTECTION_TICKS;
     knock=from_left?1:-1; damage_face=pig_left;
     cooldown=8; pig_cause=cause;
     effect(CRACK,9,CUE_DAMAGE);
@@ -342,6 +342,13 @@ static void rescue(void) {
     save_piggy(0,1);
 }
 
+static uint8_t ready_to_cast(void) {
+    if(wall_push)return 0;
+    /* A long gym shot must finish travelling even when B is held. */
+    if(pig_room==BALLROOM)return !cooldown && !pig_pulse_live;
+    return !cooldown || (!pig_pulse_live && pig_left!=pig_pulse_left);
+}
+
 /* The ripple moves independently of Eleven once it leaves her palm.
    A target can be struck only once by each wave, including at point blank. */
 static void cast_pulse(void) {
@@ -349,8 +356,10 @@ static void cast_pulse(void) {
     pig_pulse_left=pig_left;
     pig_pulse_x=pig_x+(pig_left?-7:7);
     pig_pulse_y=pig_y-(pig_crouch?9:16);
-    pig_pulse_live=PULSE_TICKS+1;
-    pulse_hits=0;cooldown=20;
+    /* In the gym a duck or a knockback can leave the whole floor between
+       them. Give the wave time to cross it at its usual speed. */
+    pig_pulse_live=pig_room==BALLROOM?GYM_PULSE_TICKS+1:PULSE_TICKS+1;
+    pulse_hits=0;cooldown=PUSH_RECOVERY;
     effect(SWISH,7,CUE_SHOVE);
     if(grounded && !pig_crouch)pig_pose=ELEVEN_SHOVE;
 }
@@ -367,16 +376,25 @@ static void pulse_tick(void) {
     if(!--pig_pulse_live)return;
     pig_pulse_x+=pig_pulse_left?-PULSE_SPEED:PULSE_SPEED;
     if(pig_room==BALLROOM){
-        uint8_t palm_contact=pig_pulse_live==PULSE_TICKS && distance(pig_x,pig_boss_x)<=8;
-        uint8_t reach=pig_boss_action==BOSS_OPEN?9:15;
-        if((distance(pig_pulse_x,pig_boss_x)>reach && !palm_contact) ||
+        if(pig_pulse_x < -8 || pig_pulse_x>168){pig_pulse_live=0;return;}
+        uint8_t palm_contact=pig_pulse_live==GYM_PULSE_TICKS && distance(pig_x,pig_boss_x)<=8;
+        if((distance(pig_pulse_x,pig_boss_x)>10 && !palm_contact) ||
            pig_pulse_y+5<pig_boss_y-30 || pig_pulse_y>pig_boss_y+4)return;
-        if(pig_boss_action!=BOSS_OPEN){deflect();return;}
+        /* Test the pose the player saw as the wave arrived. During a
+           windup, attack or leap it breaks into two sparks at his body. */
+        if(pig_boss_action!=BOSS_OPEN && pig_boss_action!=BOSS_WAIT){
+            if(cooldown<6)cooldown=6;
+            deflect();return;
+        }
         pig_pulse_live=0;
+        /* Space consecutive hits by half a second, measured from contact.
+           A missed shot still gets the normal, quicker follow-up. */
+        cooldown=HIT_RECOVERY;
         --pig_boss_hp;pig_phase_time=9;pig_freeze=3;
         if(!pig_boss_hp){rescue();return;}
         if(pig_boss_hp==6 || pig_boss_hp==3){
             ++pig_boss_phase;
+            drops_left=0;
             pig_boss_action=BOSS_REEL;pig_boss_ticks=24;
             pig_cue(CUE_BREAK);
         }else pig_cue(CUE_STRIKE);
@@ -417,11 +435,10 @@ static void prepare_leap(void) {
 }
 
 static void boss_opening(void) {
-    /* Only a missed attack leaves him winded. A hit chains straight into
-       the next leap, so there is no kneeling pose that rejects a counter. */
-    if(attack_landed && course_assist!=MODE_EASY){prepare_leap();return;}
+    /* Recover after every attack, even if it caught Eleven. Each drop
+       in a volley gets its own kneel and rising two-note cue. */
     pig_boss_action=BOSS_OPEN;
-    pig_boss_ticks=course_assist==MODE_EASY?94:course_assist==MODE_MEDIUM?78:58;
+    pig_boss_ticks=course_assist==MODE_EASY?72:course_assist==MODE_MEDIUM?64:58;
     pig_cue(CUE_FOCUS);
 }
 
@@ -445,7 +462,6 @@ static void drop_tell(void) {
 }
 
 static void begin_attack(void) {
-    attack_landed=0;
     pig_boss_left=pig_boss_x>80;
     switch(next_attack){
     case BOLT_ATTACK:
@@ -530,9 +546,15 @@ static void punch(void) {
 static void boss_tick(void) {
     if(pig_phase_time)--pig_phase_time;
     if(pig_boss_ticks)--pig_boss_ticks;
+    /* The bolt keeps rolling to the edge after passing Eleven. She can
+       already counter once it is behind her and cannot catch her again. */
+    if(pig_sweep_x!=PIG_NO_SWEEP){
+        pig_sweep_x+=pig_boss_left?-2:2;
+        if(pig_sweep_x < -8 || pig_sweep_x>168)pig_sweep_x=PIG_NO_SWEEP;
+    }
     switch(pig_boss_action){
     case BOSS_WAIT:
-        if(!pig_boss_ticks)begin_attack();
+        if(!pig_boss_ticks && !pig_phase_time)begin_attack();
         break;
     case SWEEP_TELL:
         if(!pig_boss_ticks){
@@ -542,10 +564,10 @@ static void boss_tick(void) {
         }
         break;
     case SWEEP:
-        pig_sweep_x+=pig_boss_left?-2:2;
         if(distance(pig_sweep_x,pig_x)<=8 && shoe_y()>=110-((pig_beat>>2)&1))
             damage(SWEEP_HIT,!pig_boss_left);
-        if(pig_sweep_x < -8 || pig_sweep_x>168)boss_opening();
+        if(pig_boss_left ? pig_sweep_x<(int16_t)pig_x-8 : pig_sweep_x>(int16_t)pig_x+8)
+            boss_opening();
         break;
     case FALL_TELL:
         if(pig_boss_ticks<32)pig_drop_y=20-(pig_boss_ticks>>2);
@@ -555,10 +577,7 @@ static void boss_tick(void) {
         pig_drop_y+=3;
         if(distance(pig_drop_x,pig_x)<=8 && pig_drop_y>=pig_y-(pig_crouch?14:27) &&
            pig_drop_y<=pig_y+4)damage(FALL_HIT,pig_x>=pig_drop_x);
-        if(pig_drop_y>=122){
-            if(drops_left){--drops_left;drop_tell();}
-            else boss_opening();
-        }
+        if(pig_drop_y>=122)boss_opening();
         break;
     case PUNCH_TELL:
         if(pig_boss_left && pig_boss_x<ARENA_RIGHT)++pig_boss_x;
@@ -574,7 +593,10 @@ static void boss_tick(void) {
     case BOSS_REEL:
         /* Let even a last-tick strike finish before the leap cue.
            Its eight ticks fit within the existing shot cooldown. */
-        if(!pig_boss_ticks && !pig_phase_time)prepare_leap();
+        if(!pig_boss_ticks && !pig_phase_time){
+            if(drops_left){--drops_left;drop_tell();}
+            else prepare_leap();
+        }
         break;
     case LEAP_TELL:
         if(!pig_boss_ticks){pig_boss_action=BOSS_LEAP;pig_boss_ticks=LEAP_FRAMES;pig_cue(CUE_JUMP);}
@@ -703,8 +725,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
             if(cooldown)--cooldown;
             move(j,e);
             if(pig_room!=BALLROOM)begin_bout();
-            if((j&J_B) && !wall_push && (!cooldown ||
-               (!pig_pulse_live && pig_room!=BALLROOM && pig_left!=pig_pulse_left)))cast_pulse();
+            if((j&J_B) && ready_to_cast())cast_pulse();
             pulse_tick();
             if(!pig_outro){
                 if(pig_room==BALLROOM)boss_tick();

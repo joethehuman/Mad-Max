@@ -15,7 +15,8 @@ void pig_hud_load(void) BANKED {
     set_bkg_data(WAFFLES,16,waffles);
     VBK_REG=0;
     set_bkg_data(LABEL,28,headings+(gym?3:pig_room)*448u);
-    set_sprite_data(GUARD_ARC,FX_COUNT,guard_fx);
+    /* Keep the master's first two (shield) cels out of play. */
+    set_sprite_data(DEFLECT,FX_COUNT-(DEFLECT-GUARD_ARC),guard_fx+16*(DEFLECT-GUARD_ARC));
     if(gym)set_bkg_data(METER,12,bindings);
 }
 

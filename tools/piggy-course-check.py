@@ -197,7 +197,9 @@ class Run:
     def boss_buttons(self):
         action = self.val('boss_action')
         x, boss = self.word('x'), self.val('boss_x')
-        buttons = {'b'}
+        # Wait for the counter pose and come down from the jump before
+        # shooting. No neutral hits or continuous fire needed to win.
+        buttons = {'b'} if action == OPEN and self.val('y') >= 108 else set()
         if action in (PUNCH_TELL, PUNCH):
             return {'down'}
         if action in (FALL_TELL, FALL):
@@ -215,7 +217,7 @@ class Run:
         if action in (LEAP_TELL, LEAP):
             return buttons
         left = boss < x
-        if abs(boss - x) > 34 or bool(self.val('left')) != left:
+        if abs(boss - x) > 54 or bool(self.val('left')) != left:
             buttons.add('left' if left else 'right')
         return buttons
 
@@ -711,18 +713,22 @@ class Run:
         wave=parts('pig_pose_34')  # SWISH
         kneel=parts('pig_motion_4')  # WINDED
         for _ in range(400):
-            self.step(self.boss_buttons())
+            keys=self.boss_buttons()
+            if self.val('boss_action')==BOLT_TELL and 'blocked' not in seen:
+                keys.add('b')
+            self.step(keys)
             if self.val('room')!=6:break
             raw=self.gb.memory[0xfe00:0xfea0]
             sprites=[(raw[n+2],bool(raw[n+3]&8)) for n in range(0,160,4) if raw[n]]
             effects=[EFFECTS[t-FX_BASE] for t,bank in sprites if not bank and FX_BASE<=t<FX_BASE+len(EFFECTS)]
+            assert not {'GUARD_ARC','GUARD_STOP'}.intersection(effects), effects
             if 'DEFLECT' in effects and 'blocked' not in seen:
                 assert self.val('boss_hp')==9 and effects.count('DEFLECT')==2
                 seen.add('blocked')
                 self.snap('blocked')
             if 'SPARKS' in effects:seen.add('dispersed')
             if self.val('boss_action')==OPEN and kneel<=set(sprites):
-                # The last blocked wave may still be dissolving as he drops his guard.
+                # The last blocked wave may still be dissolving as he kneels.
                 assert set(effects)<={'DEFLECT','SPARKS'}, ('unexpected overlay while kneeling',effects)
                 if wave<=set(sprites) and not effects:seen.add('counter')
             if 'BURST' in effects:
@@ -739,7 +745,69 @@ class Run:
         self.tap('start')
         assert self.val('strip')==255 and self.val('boss_hp')==8
         self.check_hud()
-        print('PASS guard deflection, unmarked kneeling pose, intact counter, hit and paused boss health.')
+        print('PASS windup deflection, unmarked kneel, intact counter, hit and paused boss health.')
+
+    def counter_checks(self,entrance,mode):
+        """Fork the same attack into a dodge and a hit, with no memory edits."""
+        self.restore(entrance)
+        tells={BOLT_TELL:BOLT,FALL_TELL:FALL,PUNCH_TELL:PUNCH}
+        duration={0:58,1:72,2:64}[mode]
+        # No shots the first time through. Exercise both drops of the volley.
+        starts=[]
+        previous=None
+        for _ in range(1600):
+            action=self.val('boss_action')
+            if action in tells and action!=previous:
+                starts.append((action,self.snapshot()))
+                if action==PUNCH_TELL:break
+            previous=action
+            self.step(self.boss_buttons()-{'b'})
+        assert [a for a,_ in starts]==[BOLT_TELL,FALL_TELL,FALL_TELL,PUNCH_TELL]
+        assert self.val('health')==9 and self.val('boss_hp')==9
+        for i,(tell,start) in enumerate(starts):
+            for dodge in (True,False):
+                self.restore(start)
+                face='left' if self.val('boss_x')<self.word('x') else 'right'
+                # A tap during windup always breaks into sparks.
+                self.step({face,'b'},3)
+                blocked=False
+                for _ in range(250):
+                    action=self.val('boss_action')
+                    if action==OPEN:break
+                    assert action in (tell,tells[tell]), (tell,action)
+                    blocked |= bool(self.val('guard_contact'))
+                    if dodge:keys=self.boss_buttons()-{'b'}
+                    elif tell==FALL_TELL:
+                        dx=self.val('drop_target')-self.word('x')
+                        keys=({'left'} if dx<0 else {'right'}) if abs(dx)>1 else set()
+                    else:keys=set()
+                    self.step(keys)
+                assert blocked and self.val('boss_hp')==9
+                assert action==OPEN and self.val('boss_ticks') in (duration,duration-1)
+                assert self.val('health')==(9 if dodge else 8), (i,dodge,self.val('health'))
+                if not dodge and tell==PUNCH_TELL:
+                    assert abs(self.val('boss_x')-self.word('x'))==139
+                # Allow a human reaction and finish descending. One tap
+                # must now take a segment, even from the opposite wall.
+                self.step((),15)
+                for _ in range(18):
+                    if self.val('y')>=110:break
+                    self.step()
+                self.snap(f'opening-{i}-{"dodge" if dodge else "hit"}')
+                self.step({face,'b'},3)
+                for _ in range(32):
+                    if self.val('boss_hp')!=9:break
+                    self.step()
+                assert self.val('boss_hp')==8 and self.val('boss_action')==OPEN, (i,dodge)
+                self.step((),4)
+                self.check_hud()
+                self.snap(f'counter-{i}-{"dodge" if dodge else "hit"}')
+        self.restore(entrance)
+        for _ in range(90):
+            self.step({'b'})
+            if self.val('boss_hp')!=9:break
+        assert self.val('boss_hp')==8 and self.val('boss_action')==WAIT
+        print('PASS neutral hit, defended windups and single-tap counters after the low bolt, each ceiling vine and the full-width punch, dodged or taken.')
 
     def contact_checks(self,entrance):
         self.restore(entrance)
@@ -900,6 +968,7 @@ if __name__=='__main__':
     try:
         run.boot(args.mode);entrances=run.play(args.crouch)
         run.room_checks(entrances);run.feedback_checks(entrances[6]);run.contact_checks(entrances[6])
+        run.counter_checks(entrances[6],args.mode)
         run.waffle_checks(entrances);run.ambush_checks(entrances)
         run.recoil_checks(entrances);run.boss_attack_checks(entrances[6])
         run.pursuit_checks(entrances);run.classroom_check(entrances[0]);run.wrong_inputs(entrances);run.failed(entrances[6],args.mode)
