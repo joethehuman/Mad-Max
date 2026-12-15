@@ -491,14 +491,15 @@ static void ballroom_cast(void) {
     uint8_t prop=VECNA_INK|(pig_boss_left?0:S_FLIPX);
     if(pig_outro && !pig_door_open){
         uint8_t t=DEFEAT_END-pig_boss_ticks;
+        int16_t x=pig_boss_left?160-pig_exit_inset:pig_exit_inset;
         if(t<10){
             uint8_t spread=t<5?0:t-4;
-            quartered_fx(pig_exit_x+(pig_boss_left?-5:5),104,spread?SHARDS:BURST,spread,PSYCHIC_INK);
+            quartered_fx(x+(pig_boss_left?-5:5),104,spread?SHARDS:BURST,spread,PSYCHIC_INK);
         }else if(t>=WALL_IMPACT && t<WALL_BREAK){
             uint8_t spread=t<WALL_IMPACT+4?0:t-WALL_IMPACT-3;
             quartered_fx(pig_boss_left?157:3,76,spread?SHARDS:BURST,spread,HAZARD_INK);
         }
-        if(t<EXIT_CLEAR)art(VECNA_HURT,pig_exit_x,pig_boss_y,prop,0);
+        if(t<EXIT_CLEAR)art(VECNA_HURT,x,pig_boss_y,prop,0);
         if(t>=WALL_BREAK && t<WALL_BREAK+SPLINTER_TICKS)splinters(t-WALL_BREAK);
         return;
     }

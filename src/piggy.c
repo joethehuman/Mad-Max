@@ -22,12 +22,15 @@ uint8_t pig_y, pig_left, pig_pose, pig_invincible, pig_fx, pig_fx_ticks;
 uint8_t pig_outro, pig_door_open;
 uint8_t pig_beat, pig_wave, pig_cause, pig_freeze, pig_encounter_live;
 uint16_t pig_x, pig_camera;
-int16_t pig_sweep_x, pig_pulse_x, pig_exit_x;
+int16_t pig_sweep_x, pig_pulse_x;
 uint8_t pig_pulse_y, pig_pulse_left, pig_pulse_live, pig_boss_hp, pig_drop_x, pig_drop_y, pig_drop_target, pig_crouch;
 uint16_t pig_waffle_x;
 uint8_t pig_waffle_y;
 static uint8_t rafter, drops_left, next_attack;
-static uint8_t punch_connected, vine_motion, leap_start, body_contact;
+static uint8_t punch_connected, vine_motion, leap_start;
+/* Keep the former hit latch's one-byte footprint and startup timing. */
+int8_t pig_exit_inset;
+static uint8_t body_contact;
 static int8_t wall_push;
 PigEnemy pig_enemies[ENEMY_LIMIT];
 uint8_t pig_strip;
@@ -353,8 +356,7 @@ static void final_push(void) {
     };
     uint8_t t=DEFEAT_END-pig_boss_ticks;
     if(t<=EXIT_CLEAR){
-        int8_t inset=path[t].inset;
-        pig_exit_x=pig_boss_left?160-inset:inset;
+        pig_exit_inset=path[t].inset;
         pig_boss_y=path[t].feet;
     }
     if(t==WALL_IMPACT)pig_cue(CUE_BREAK);
