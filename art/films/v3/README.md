@@ -22,6 +22,8 @@ The first film’s finishing layers anchor Max’s hands. Lucas’s reach uses t
 
 Eleven’s short hair is painted directly in the school arrival and Chapter 3 finishing masters. The doorway, collar and nape move with her turn and walk. The gym has a separate layer for the lights, neckline and the part of Max’s run uncovered by the crop. Keep Eleven’s existing eyes and speech above the new profile. The Snow Ball door insert, original atlases and exposure lists are unchanged. The original Lua recipes predate these finishing layers.
 
+The top layer `Eleven • temples and ears` refines the edge of the crop as she turns. Both scenes name this layer in `palette.json` as `native_ink`. The packer fits the rest of the picture first, then maps each opaque touch-up pixel to the closest of the four existing colors at that position. This keeps the eyes, lighting and background stable. Leave the layer visible, with clear or fully opaque pixels.
+
 The seven timelines supply 508 campaign exposures including the 22 fade levels on the reunion. The packer adds one extra view for Track 02 replays. It replaces only the last two rows of the final drawing with the return control. It has no duration in the continuous campaign. For the bedside and cave cut, keep the press at field 266 and the first transfer back to the cave at 336 if the score is unchanged. The heel lift at master cel 250 shares the old pivot exposure with 244.
 
 The Lua files one directory up are the original drawing recipes. A normal build reads the saved Aseprite layers. To regenerate a single master intentionally, run the following from the repository root after `tools/prepare.py` has written the font. This replaces that scene's finishing file, including any subsequent manual changes.

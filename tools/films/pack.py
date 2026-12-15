@@ -22,7 +22,7 @@ BANK_SIZE = 16384
 NAMES = [f"chapter-{i:02d}" for i in range(1, 7)] + ["school-arrival"]
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from export_ase import frames as ase_frames
+from export_ase import frames as ase_frames, layered_frames
 from film_type import letter_picture
 
 BUILD = ROOT / "build/films"
@@ -52,10 +52,10 @@ def native_plan(name, plan):
     return indices, ticks, captions, states
 
 
-def selected_images(source, atlas, indices, captions, finish, art, notes):
+def selected_images(source, atlas, indices, captions, finish, art, notes, ink_layer=None):
     # One Aseprite frame per original source cel. A change in cartridge
     # exposure timings cannot slide a retouch onto the wrong drawing.
-    paint = ase_frames(finish, data=art)
+    paint = ase_frames(finish, data=art, exclude=ink_layer)
     grid = Image.open(BytesIO(atlas)).convert("RGB") if atlas else None
     selected = {source_index: index for index, source_index in enumerate(indices)}
     with Image.open(BytesIO(source)) as master:
@@ -133,6 +133,39 @@ def protect_hospital_skin(payload, picture):
     return bytes(bank), result
 
 
+def apply_native_ink(finish, art, layer, indices, payloads, frames):
+    """Touch up only painted pixels, using each location's four existing LCD inks."""
+    from encode import decode, write_tiles
+    from stable import nearest
+
+    selected = {cel: i for i, cel in enumerate(indices)}
+    found = False
+    for cel, (size, _, layers) in enumerate(layered_frames(finish, data=art)):
+        if cel not in selected:
+            continue
+        for position, (name, x, y, image) in enumerate(layers):
+            if name != layer:
+                continue
+            if position != len(layers) - 1:
+                raise ValueError(f"{finish}: {layer} must be the top visible layer")
+            found = True
+            overlay = Image.new("RGBA", size)
+            overlay.alpha_composite(image, (x, y))
+            rgba = np.asarray(overlay)
+            if np.any((rgba[..., 3] != 0) & (rgba[..., 3] != 255)):
+                raise ValueError(f"{finish}: use opaque pixels on {layer}")
+            painted = rgba[..., 3] == 255
+            i = selected[cel]
+            bank = bytearray(payloads[i])
+            groups, pens, colors = decode(bank)
+            pens[painted], _ = nearest(groups[painted], rgba[painted, :3].astype(np.int32), colors)
+            write_tiles(bank, pens)
+            payloads[i] = bytes(bank)
+            frames[i] = colors[groups, pens].astype(np.uint8)
+    if not found:
+        raise ValueError(f"{finish}: missing visible ink layer {layer}")
+
+
 def compile_film(name):
     folder = ROOT / "art/films/v3" / name
     source = folder / "motion.gif"
@@ -156,9 +189,13 @@ def compile_film(name):
     # see exactly the layers that were hashed, even if the artist saves
     # the file again while the converter runs.
     art = finish.read_bytes()
+    policy_file = folder / "palette.json"
+    policy = policy_file.read_bytes() if policy_file.exists() else None
+    shots = json.loads(policy) if policy is not None else {}
+    ink_layer = shots.get("native_ink")
 
     def pictures():
-        return selected_images(source_bytes, atlas_bytes, indices, captions, finish, art, notes)
+        return selected_images(source_bytes, atlas_bytes, indices, captions, finish, art, notes, ink_layer)
 
     if eyes is not None and len(eyes) != len(indices):
         raise ValueError(f"{name}: expected eye landmarks for every selected exposure")
@@ -171,7 +208,7 @@ def compile_film(name):
     algorithm = sha256(portrait_dependency + Path(__file__).with_name("encode.py").read_bytes()
                        + repr(CONVERT).encode() + converter.read_bytes()).digest()
     typesetting = Path(__file__).with_name("film_type.py").read_bytes() if notes or captions else b""
-    digest = sha256(source_bytes + atlas_bytes + art + plan_bytes
+    digest = sha256(source_bytes + atlas_bytes + art + plan_bytes + json.dumps(ink_layer).encode()
                     + inspect.getsource(native_plan).encode() + inspect.getsource(selected_images).encode()
                     + typesetting + algorithm
                     + (ROOT / "tools/lettering.py").read_bytes() + (ROOT / "tools/export_ase.py").read_bytes()).hexdigest()
@@ -215,21 +252,22 @@ def compile_film(name):
         frames = list(data["frames"])
         ticks = list(map(int, data["ticks"]))
         payloads = list(map(bytes, data["payloads"]))
-    policy_file = folder / "palette.json"
-    if policy_file.exists():
+    if policy is not None:
         from stable import fit_shots
-        policy = policy_file.read_bytes()
         version = sha256(digest.encode() + policy + Path(__file__).with_name("stable.py").read_bytes()).hexdigest()
         stable = BUILD / f"{name}-stable-{version[:16]}.npz"
         if not stable.exists():
             images = [np.asarray(im) for im in pictures()]
-            fitted, pixels = fit_shots(payloads, frames, images, indices, json.loads(policy))
+            fitted, pixels = fit_shots(payloads, frames, images, indices, shots)
             with TemporaryDirectory(dir=BUILD) as tmp:
                 output = Path(tmp) / "stable.npz"
                 np.savez_compressed(output, payloads=[np.frombuffer(cel, np.uint8) for cel in fitted], frames=pixels)
                 output.replace(stable)
         with np.load(stable) as data:
             payloads, frames = list(map(bytes, data["payloads"])), list(data["frames"])
+    # Apply on both cache hits and misses, after all scene-wide palette fitting.
+    if ink_layer is not None:
+        apply_native_ink(finish, art, ink_layer, indices, payloads, frames)
     fades = [0] * len(ticks)
     if name in ("chapter-05", "chapter-06"):
         # Only the bedside shot in the tape film uses this framing. Source

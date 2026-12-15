@@ -49,11 +49,12 @@ def layered_frames(path, *, data=None):
                                             for _, name, x, y, cel in sorted(cels)]
 
 
-def frames(path, *, data=None):
+def frames(path, *, data=None, exclude=None):
     for size, duration, cels in layered_frames(path, data=data):
         canvas = Image.new('RGBA', size)
-        for _, x, y, cel in cels:
-            canvas.alpha_composite(cel, (x, y))
+        for name, x, y, cel in cels:
+            if name != exclude:
+                canvas.alpha_composite(cel, (x, y))
         yield canvas, duration
 
 
