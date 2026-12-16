@@ -50,10 +50,11 @@ def layered_frames(path, *, data=None):
 
 
 def frames(path, *, data=None, exclude=None):
+    excluded = (exclude,) if isinstance(exclude, str) else (exclude or ())
     for size, duration, cels in layered_frames(path, data=data):
         canvas = Image.new('RGBA', size)
         for name, x, y, cel in cels:
-            if name != exclude:
+            if name not in excluded:
                 canvas.alpha_composite(cel, (x, y))
         yield canvas, duration
 
