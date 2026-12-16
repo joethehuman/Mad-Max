@@ -52,10 +52,10 @@ def native_plan(name, plan):
     return indices, ticks, captions, states
 
 
-def selected_images(source, atlas, indices, captions, finish, art, notes, ink_layer=None):
+def selected_images(source, atlas, indices, captions, finish, art, notes, ink_layers=None):
     # One Aseprite frame per original source cel. A change in cartridge
     # exposure timings cannot slide a retouch onto the wrong drawing.
-    paint = ase_frames(finish, data=art, exclude=ink_layer)
+    paint = ase_frames(finish, data=art, exclude=ink_layers)
     grid = Image.open(BytesIO(atlas)).convert("RGB") if atlas else None
     selected = {source_index: index for index, source_index in enumerate(indices)}
     with Image.open(BytesIO(source)) as master:
@@ -133,37 +133,69 @@ def protect_hospital_skin(payload, picture):
     return bytes(bank), result
 
 
-def apply_native_ink(finish, art, layer, indices, payloads, frames):
-    """Touch up only painted pixels, using each location's four existing LCD inks."""
+def fit_native_overlay(payload, rgba, painted):
+    """Refit the overlay while locking every uncovered pixel to its original RGB555 value."""
+    from encode import ATTRS_SIZE, TILES_SIZE, decode, write_palettes, write_tiles
+    from stable import fit_cel
+
+    bank = bytearray(payload)
+    groups, pens, colors = decode(bank)
+    original = colors[groups, pens].astype(np.uint8)
+    target = original.copy()
+    target[painted] = rgba[painted, :3]
+
+    # Reuse the shot fitter with the original drawing as the stationary plate.
+    attrs = np.frombuffer(bank, np.uint8, ATTRS_SIZE, TILES_SIZE).reshape(18, 32)[:, :20]
+    initial = (attrs & 7).ravel()
+    fitted, palette, indices = fit_cel(target, (~painted).ravel(), pens.ravel(),
+                                       initial, colors, initial)
+    attrs[:] = (attrs & 8) | fitted.reshape(18, 20)
+    write_palettes(bank, palette)
+    write_tiles(bank, indices)
+
+    groups, pens, colors = decode(bank)
+    pixels = colors[groups, pens].astype(np.uint8)
+    if not np.array_equal(pixels[~painted], original[~painted]):
+        raise ValueError("Native overlay changed an uncovered pixel")
+    return bytes(bank), pixels
+
+
+def apply_native_ink(finish, art, ink_layers, indices, payloads, frames, *, refit=False):
+    """Fit each ink layer over the last, preserving all pixels outside that layer."""
     from encode import decode, write_tiles
     from stable import nearest
 
     selected = {cel: i for i, cel in enumerate(indices)}
-    found = False
+    if isinstance(ink_layers, str):
+        ink_layers = [ink_layers]
+    missing = set(ink_layers)
     for cel, (size, _, layers) in enumerate(layered_frames(finish, data=art)):
         if cel not in selected:
             continue
-        for position, (name, x, y, image) in enumerate(layers):
-            if name != layer:
-                continue
-            if position != len(layers) - 1:
-                raise ValueError(f"{finish}: {layer} must be the top visible layer")
-            found = True
+        names = [name for name, *_ in layers]
+        first = next((i for i, name in enumerate(names) if name in ink_layers), len(names))
+        if names[first:] != [name for name in ink_layers if name in names]:
+            raise ValueError(f"{finish}: keep native ink layers on top in palette.json order")
+        for name, x, y, image in layers[first:]:
+            missing.discard(name)
             overlay = Image.new("RGBA", size)
             overlay.alpha_composite(image, (x, y))
             rgba = np.asarray(overlay)
             if np.any((rgba[..., 3] != 0) & (rgba[..., 3] != 255)):
-                raise ValueError(f"{finish}: use opaque pixels on {layer}")
+                raise ValueError(f"{finish}: use opaque pixels on {name}")
             painted = rgba[..., 3] == 255
             i = selected[cel]
+            if refit:
+                payloads[i], frames[i] = fit_native_overlay(payloads[i], rgba, painted)
+                continue
             bank = bytearray(payloads[i])
             groups, pens, colors = decode(bank)
             pens[painted], _ = nearest(groups[painted], rgba[painted, :3].astype(np.int32), colors)
             write_tiles(bank, pens)
             payloads[i] = bytes(bank)
             frames[i] = colors[groups, pens].astype(np.uint8)
-    if not found:
-        raise ValueError(f"{finish}: missing visible ink layer {layer}")
+    if missing:
+        raise ValueError(f"{finish}: missing visible ink layers {sorted(missing)}")
 
 
 def compile_film(name):
@@ -192,10 +224,10 @@ def compile_film(name):
     policy_file = folder / "palette.json"
     policy = policy_file.read_bytes() if policy_file.exists() else None
     shots = json.loads(policy) if policy is not None else {}
-    ink_layer = shots.get("native_ink")
+    ink_layers = shots.get("native_ink")
 
     def pictures():
-        return selected_images(source_bytes, atlas_bytes, indices, captions, finish, art, notes, ink_layer)
+        return selected_images(source_bytes, atlas_bytes, indices, captions, finish, art, notes, ink_layers)
 
     if eyes is not None and len(eyes) != len(indices):
         raise ValueError(f"{name}: expected eye landmarks for every selected exposure")
@@ -208,7 +240,7 @@ def compile_film(name):
     algorithm = sha256(portrait_dependency + Path(__file__).with_name("encode.py").read_bytes()
                        + repr(CONVERT).encode() + converter.read_bytes()).digest()
     typesetting = Path(__file__).with_name("film_type.py").read_bytes() if notes or captions else b""
-    digest = sha256(source_bytes + atlas_bytes + art + plan_bytes + json.dumps(ink_layer).encode()
+    digest = sha256(source_bytes + atlas_bytes + art + plan_bytes + json.dumps(ink_layers).encode()
                     + inspect.getsource(native_plan).encode() + inspect.getsource(selected_images).encode()
                     + typesetting + algorithm
                     + (ROOT / "tools/lettering.py").read_bytes() + (ROOT / "tools/export_ase.py").read_bytes()).hexdigest()
@@ -266,8 +298,9 @@ def compile_film(name):
         with np.load(stable) as data:
             payloads, frames = list(map(bytes, data["payloads"])), list(data["frames"])
     # Apply on both cache hits and misses, after all scene-wide palette fitting.
-    if ink_layer is not None:
-        apply_native_ink(finish, art, ink_layer, indices, payloads, frames)
+    if ink_layers:
+        apply_native_ink(finish, art, ink_layers, indices, payloads, frames,
+                         refit=shots.get("refit_ink", False))
     fades = [0] * len(ticks)
     if name in ("chapter-05", "chapter-06"):
         # Only the bedside shot in the tape film uses this framing. Source
