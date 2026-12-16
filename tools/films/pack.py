@@ -133,8 +133,35 @@ def protect_hospital_skin(payload, picture):
     return bytes(bank), result
 
 
-def apply_native_ink(finish, art, layer, indices, payloads, frames):
-    """Touch up only painted pixels, using each location's four existing LCD inks."""
+def fit_native_overlay(payload, rgba, painted):
+    """Refit the overlay while locking every uncovered pixel to its original RGB555 value."""
+    from encode import ATTRS_SIZE, TILES_SIZE, decode, write_palettes, write_tiles
+    from stable import fit_cel
+
+    bank = bytearray(payload)
+    groups, pens, colors = decode(bank)
+    original = colors[groups, pens].astype(np.uint8)
+    target = original.copy()
+    target[painted] = rgba[painted, :3]
+
+    # Reuse the shot fitter with the original drawing as the stationary plate.
+    attrs = np.frombuffer(bank, np.uint8, ATTRS_SIZE, TILES_SIZE).reshape(18, 32)[:, :20]
+    initial = (attrs & 7).ravel()
+    fitted, palette, indices = fit_cel(target, (~painted).ravel(), pens.ravel(),
+                                       initial, colors, initial)
+    attrs[:] = (attrs & 8) | fitted.reshape(18, 20)
+    write_palettes(bank, palette)
+    write_tiles(bank, indices)
+
+    groups, pens, colors = decode(bank)
+    pixels = colors[groups, pens].astype(np.uint8)
+    if not np.array_equal(pixels[~painted], original[~painted]):
+        raise ValueError("Native overlay changed an uncovered pixel")
+    return bytes(bank), pixels
+
+
+def apply_native_ink(finish, art, layer, indices, payloads, frames, *, refit=False):
+    """Touch up painted pixels without changing the rest of the converted drawing."""
     from encode import decode, write_tiles
     from stable import nearest
 
@@ -156,6 +183,9 @@ def apply_native_ink(finish, art, layer, indices, payloads, frames):
                 raise ValueError(f"{finish}: use opaque pixels on {layer}")
             painted = rgba[..., 3] == 255
             i = selected[cel]
+            if refit:
+                payloads[i], frames[i] = fit_native_overlay(payloads[i], rgba, painted)
+                continue
             bank = bytearray(payloads[i])
             groups, pens, colors = decode(bank)
             pens[painted], _ = nearest(groups[painted], rgba[painted, :3].astype(np.int32), colors)
@@ -267,7 +297,8 @@ def compile_film(name):
             payloads, frames = list(map(bytes, data["payloads"])), list(data["frames"])
     # Apply on both cache hits and misses, after all scene-wide palette fitting.
     if ink_layer is not None:
-        apply_native_ink(finish, art, ink_layer, indices, payloads, frames)
+        apply_native_ink(finish, art, ink_layer, indices, payloads, frames,
+                         refit=shots.get("refit_ink", False))
     fades = [0] * len(ticks)
     if name in ("chapter-05", "chapter-06"):
         # Only the bedside shot in the tape film uses this framing. Source
