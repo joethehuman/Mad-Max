@@ -26,9 +26,10 @@ def select(run, track):
     # The road uses its daylight colors. The other entrances must match
     # the tape's gold on both the map and the instruction window.
     gold = (232, 184, 80) if track == 1 else (240, 176, 96)
-    for label, glyphs in (('number', view[16:23, 14:25, :3]),
-                          ('slashes', view[16:23, 29:39, :3]),
-                          ('play', view[121:128, 122:150, :3])):
+    for label, glyphs in (('track', view[16:23, 13:42, :3]),
+                          ('number', view[16:23, 47:58, :3]),
+                          ('slashes', view[16:23, 60:70, :3]),
+                          ('play', view[121:128, 121:150, :3])):
         ink = glyphs[np.any(glyphs != view[15, 14, :3], axis=2)]
         assert len(ink) and np.all(ink == gold), ('intro accent', track, label)
     run.step(30, 'a', 'right')

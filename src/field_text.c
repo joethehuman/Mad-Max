@@ -9,7 +9,7 @@ extern const uint8_t hint_patterns[],hint_plates[],board_patterns[],board_plates
 /* Replace only the reserved 208..255 lettering tiles. The first stays
    blank for the open spaces on each card.
    The hints are two rows high. The wake panel has two extra sky rows. */
-static void typeset(uint16_t offset,uint8_t card,uint8_t wake) NONBANKED {
+static void typeset(uint16_t offset,uint8_t card,uint8_t wake,uint8_t window_attr) NONBANKED {
     uint8_t caller=CURRENT_BANK,rows=3;
     const uint8_t *patterns,*plate;
     if(card>=FIRST_BOARD){
@@ -31,7 +31,7 @@ static void typeset(uint16_t offset,uint8_t card,uint8_t wake) NONBANKED {
         stream_tiles(patterns+glyph,dest,1);
         src+=2;dest+=16;
     }
-    fill_win_rect(0,0,20,rows,15);
+    fill_win_rect(0,0,20,rows,window_attr);
     if(wake){
         fill_bkg_rect(1,1,12,2,15);
         VBK_REG=0;
@@ -56,7 +56,9 @@ void field_strip(uint8_t card) BANKED {
     uint8_t hint=card>=FIRST_HINT && card<FIRST_BOARD;
     uint8_t road=card==STRIP_PAUSE_1 ||
                  (card>=STRIP_RETRY_LIP && card<=STRIP_RETRY_ROCK);
-    typeset(strips[card],card,wake);
+    /* The ride lends palette 7 to scenery. Use the sky's bright palette
+       0 and keep the letters above the board's shadow on a midair pause. */
+    typeset(strips[card],card,wake,road?(BKGF_BANK1|BKGF_PRI):15);
     field_pending=(card>=STRIP_SAY_CALL && card<=STRIP_SAY_BOX) ||
                   (card>=STRIP_SAY_BLUR && card<=STRIP_SAY_CAVE);
     uint8_t speech=card==STRIP_SAY_CALL || card==STRIP_SAY_CURSE;
@@ -92,7 +94,7 @@ void field_dismiss(void) NONBANKED {
 /* Entrances are at scroll zero. While the simulation is stopped, borrow
    the idle map queue to remember the sky under the title. The actors and
    the course remain resident. Only 208..255 in bank 1 belong to type. */
-enum { TITLE_W=14, TITLE_H=3 };
+enum { TITLE_W=17, TITLE_H=3 };
 static uint8_t sky_count;
 volatile uint8_t intro_active;
 uint8_t intro_back;

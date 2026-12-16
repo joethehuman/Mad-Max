@@ -11,7 +11,7 @@ img:clear(ink)
 for i=0,6 do poly({86+i*12,0,91+i*12,0,160,69-i*12,160,75-i*12},night) end
 box(9,9,10,13,peach);txt(15,8,"SIDE A  /  FOR EMMA",sand)
 txt(9,22,"MAD MAX",rust,3);txt(8,20,"MAD MAX",cream,3)
-txt(10,46,"CHAPTER 1",aqua);ln(71,49,148,49,blue)
+txt(10,46,"TRACK 01",aqua);ln(71,49,148,49,blue)
 layer("Cassette shell")
 poly({19,61,137,61,143,67,143,111,139,116,19,116,14,111,14,67},navy)
 poly({17,60,136,60,141,65,141,108,136,113,17,113,12,108,12,65},blue)

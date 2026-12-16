@@ -116,7 +116,7 @@ class Run:
                 break
             self.step(1)
         self.step(12)
-        assert self.byte('intro_active') == track, ('missing chapter card', track)
+        assert self.byte('intro_active') == track, ('missing track card', track)
         assert self.g.memory[0xff40]&0x20 and self.g.memory[0xff4a]==120
         assert self.g.memory[0xff43]==0
         capture(f'intro-{track}')
@@ -132,9 +132,9 @@ class Run:
         assert not self.byte('intro_active') and not self.byte('mind_vblank_overrun')
         assert not (self.g.memory[0xff40]&0x20) or track in (3,5)
         # The first field after release must show the same actor and set.
-        # Only the 14x3 title footprint and bottom strip can change.
+        # Only the 17x3 title footprint and bottom strip can change.
         world = self.g.screen.ndarray[:120].copy()
-        world[8:32, 8:120] = view[8:32, 8:120]
+        world[8:32, 8:144] = view[8:32, 8:144]
         assert np.array_equal(view[:120], world), ('entrance jumped', track)
         capture(f'play-{track}')
 

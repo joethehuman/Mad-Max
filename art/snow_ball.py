@@ -135,7 +135,7 @@ def chapter_card():
     d = ImageDraw.Draw(im)
     d.line((56, 54, 103, 54), fill=TITLE[1])
     d.line((71, 55, 88, 55), fill=TITLE[2])
-    centered(d,'CHAPTER 3',63,TITLE[2])
+    centered(d,'TRACK 03',63,TITLE[2])
     centered(d,'PIGGY BACK',78,TITLE[3],2,2)
     return im
 

@@ -118,8 +118,8 @@ def cemetery(mode):
     image = Image.new("L", (160, 32))
     d = ImageDraw.Draw(image)
     d.line((0, 0, 95, 0), fill=2)
-    ink(d, "01", 5, 5, 2)
-    ink(d, "COMPLETE", 25, 5)
+    ink(d, "TRACK 01", 1, 5, 2)
+    ink(d, "COMPLETE", 48, 5)
     button(d, 42, 20, "A")
     ink(d, "TRACK LIST" if mode == 1 else "TO TITLE", 58, 20)
     return image
@@ -328,8 +328,8 @@ def replay_bar():
     image = Image.new("L", (160, 16))
     d = ImageDraw.Draw(image)
     d.line((0, 0, 159, 0), fill=1)
-    ink(d, "02", 6, 5, 2)
-    ink(d, "COMPLETE", 26, 5)
+    ink(d, "TRACK 02", 4, 5, 2)
+    ink(d, "COMPLETE", 53, 5)
     button(d, 103, 5, "A")
     ink(d, "RETURN", 118, 5)
     return image
@@ -364,10 +364,10 @@ def chapter_card(track):
     image = Image.new("L", (160, 48))
     d = ImageDraw.Draw(image)
     accent, rule = 2, 1
-    ink(d, f"0{track}", 6, 8, accent)
-    for x in (22, 26):
+    ink(d, f"TRACK 0{track}", 5, 8, accent)
+    for x in (54, 58):
         d.line((x, 14, x+3, 8), fill=accent, width=2)
-    ink(d, TITLES[track-1], 35, 8)
+    ink(d, TITLES[track-1], 66, 8)
     # Keep each line in one tile row and hold the right column for transport.
     run = (("> RUN", "< SLOW"), ("A TAP/HOLD JUMP",))
     controls = (
@@ -378,7 +378,7 @@ def chapter_card(track):
             (("<> WALK",), ("^ TALK OR USE",)),
             run)
     for y, action in zip((25, 40), controls[track-1], strict=True):
-        for x, part in zip((5, 55), action):
+        for x, part in zip((3, 53), action):
             key, label = part.split(" ", 1)
             if key in ("A", "B"):
                 long_key(d, x, y, key)
@@ -395,9 +395,9 @@ def chapter_card(track):
                 raise ValueError(f"Control overlaps transport on track {track}")
     d.line((105, 25, 105, 46), fill=rule)
     long_key(d, 110, 25, "A")
-    ink(d, "PLAY", 122, 25, accent)
+    ink(d, "PLAY", 121, 25, accent)
     long_key(d, 110, 40, "B")
-    ink(d, "BACK", 122, 40)
+    ink(d, "BACK", 121, 40)
     return image
 
 
@@ -407,7 +407,7 @@ def build_intros():
         image = chapter_card(track)
         patterns, ids = pack("Intro " + str(track), image)
         width = (image.crop((0, 0, 160, 24)).getbbox()[2] + 13) // 8
-        assert width <= 14
+        assert width <= 17  # TITLE_W in field_text.c, up to 51 of 60 map writes.
         title = b"".join(ids[i:i+width] for i in (0, 20, 40))
         code.append("static " + array("intro_" + str(track),
                                       bytes([len(patterns)//16, width]) + title + ids[60:] + patterns))

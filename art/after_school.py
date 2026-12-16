@@ -5,11 +5,11 @@ import struct
 import sys
 import random
 import zlib
-from PIL import Image, ImageDraw
+from PIL import Image, ImageColor, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from gameplay_inks import exact_cells, ride_swatches
+from gameplay_inks import STONE_SKY, ride_cells, ride_column
 from lettering import GLYPHS
 from prepare import ROUTE, rise_at
 
@@ -19,6 +19,7 @@ STUDIES = ROOT / "art/ride"
 SKY, LIGHT, RIDGE = "#dfab83", "#f9cf9c", "#939381"
 PINE, DISTANT_GREEN, INK = "#56635d", "#45484a", "#30343a"
 STEEL = "#aaa9a6"
+GRANITE, STONE_LIGHT = "#787880", "#b8b8c0"
 BARK, BRICK, ORANGE = "#765850", "#aa785f", "#df843e"
 
 TREE_POSITIONS = [269,476,657,973,1284,1459,1840,1912,2247,2488,2857,
@@ -328,23 +329,25 @@ def architecture(gate):
             d.rectangle((x-w,top+4,x+w,78), fill=INK)
             d.rectangle((x-w+2,top+2,x+w-2,top+4), fill=INK)
             d.rectangle((x-w+4,top,x+w-4,top+2), fill=INK)
-            d.line((x-w+1,top+5,x+w-2,top+5),fill=RIDGE)
-            d.line((x-w+3,top+3,x+w-3,top+3),fill=PINE)
-            d.line((x-w+4,top+1,x+w-5,top+1),fill=RIDGE)
+            d.line((x-w+1,top+5,x+w-2,top+5),fill=STONE_LIGHT)
+            d.line((x-w+3,top+3,x+w-3,top+3),fill=GRANITE)
+            # Reflect the skyline along the one-pixel top lip where the
+            # tallest caps meet the treetops in the tile row above.
+            d.line((x-w+4,top+1,x+w-5,top+1),fill=RIDGE if top < 56 else STONE_LIGHT)
         else:
             d.rounded_rectangle((x-w,top,x+w,80),radius=w,fill=INK)
-            d.arc((x-w+1,top+1,x+w-1,top+2*w-1),180,315,fill=RIDGE)
-        d.rectangle((x-w+1,top+6,x+w-2,76),fill=PINE)
-        d.line((x-w+1,top+6,x-w+1,76),fill=RIDGE)
+            d.arc((x-w+1,top+1,x+w-1,top+2*w-1),180,315,fill=STONE_LIGHT)
+        d.rectangle((x-w+1,top+6,x+w-2,76),fill=GRANITE)
+        d.line((x-w+1,top+6,x-w+1,76),fill=STONE_LIGHT)
         if height>=23:
-            d.line((x-1,top+7,x-1,top+13),fill=RIDGE)
-            d.line((x-3,top+9,x+1,top+9),fill=RIDGE)
+            d.line((x-1,top+7,x-1,top+13),fill=STONE_LIGHT)
+            d.line((x-3,top+9,x+1,top+9),fill=STONE_LIGHT)
             d.line((x-4,top+15,x+2,top+15),fill=INK)
         else:
             d.line((x-3,top+8,x+2,top+8),fill=INK)
             d.line((x-2,top+10,x+1,top+10),fill=INK)
         d.rectangle((x-w-2,76,x+w+2,79),fill=INK)
-        d.line((x-w-1,76,x+w,76),fill=RIDGE)
+        d.line((x-w-1,76,x+w,76),fill=STONE_LIGHT)
 
     for row in range(6208, gate_x, 240):
         for i, (offset, w, _) in enumerate(profiles):
@@ -372,6 +375,33 @@ def architecture(gate):
         d.line((cx-half,y,cx+half,y),fill=PINE)
     im.alpha_composite(gate,(WIDTH-gate.width-80,2))
     return campus,im
+
+def stone_edges(sky, crowns, trees, masonry):
+    # A stone takes three of the four colors in an 8px cell. Carry the
+    # surrounding tree or hill behind its edge instead of tinting the stone.
+    backdrop = Image.alpha_composite(sky, crowns)
+    backdrop.alpha_composite(trees)
+    ink, ridge, pine, sunset, face, light = (
+        ImageColor.getcolor(color, "RGBA")
+        for color in (INK, RIDGE, PINE, SKY, GRANITE, STONE_LIGHT)
+    )
+    stone = {face, light}
+    edge = layer()
+    for x in range(6208, WIDTH, 8):
+        fields = (ridge, pine, sunset) if STONE_SKY in ride_column(x) else (ridge, pine)
+        for y in range(48, 80, 8):
+            cell = [(i, j) for i in range(x, x+8) for j in range(y, y+8)]
+            if not any(masonry.getpixel(pos) in stone for pos in cell):
+                continue
+            visible = [pos for pos in cell if not masonry.getpixel(pos)[3]
+                       and backdrop.getpixel(pos) != ink]
+            colors = [backdrop.getpixel(pos) for pos in visible]
+            field = max(fields, key=colors.count)
+            for pos, color in zip(visible, colors):
+                if field != color:
+                    edge.putpixel(pos, field)
+    return edge
+
 
 def pavement():
     im=layer();d=ImageDraw.Draw(im);rng=random.Random(211)
@@ -438,20 +468,26 @@ def hazards():
                 d.polygon([(a-1,21),(a,21-h//2),(crown,22-h),
                            (a+ww-2,22-h),(a+ww,20-h//3),(a+ww-1,22),(a+1,23)],fill=INK)
                 d.polygon([(a,20),(a+1,21-h//2),(crown,22-h),
-                           (a+ww-3,22-h),(crown+1,20)],fill=RIDGE)
-                d.line((crown,22-h,crown+2,22-h),fill=RIDGE)
+                           (a+ww-3,22-h),(crown+1,20)],fill=STONE_LIGHT)
+                d.line((crown,22-h,crown+2,22-h),fill=STONE_LIGHT)
+            # Keep the narrow crown in shadow in the cell shared with
+            # the curb. Its four pavement inks are already in use.
+            seam = 107 - rise_at(x)
+            top = (seam // 8 + 1) * 8 - (98 - rise_at(x))
+            cap = obj.crop((0, 0, obj.width, top))
+            obj.paste(INK, (0, 0, obj.width, top), cap)
             d.point((l-2,22),fill=INK);d.line((r,23,r+2,22),fill=INK)
         else:
             for _ in range(2*w):
                 a=rng.randint(l,r);yy=22+round(rng.uniform(-4,4)*sin(pi*(a-l)/w))
-                d.line((a,yy,a+rng.randrange(1,3),yy),fill=rng.choice([BARK,INK,RIDGE]))
+                d.line((a,yy,a+rng.randrange(1,3),yy),fill=rng.choice([BARK,INK,STONE_LIGHT]))
             # The deck's nail marks are almost as dark as individual
             # grains. Group a few into small, lit chips across the lane.
             if 4056 <= x < 5928:
                 for off,dy in [(3,1),(7,-1),(11,2),(14,-3),(17,0),(22,-2),(25,1),(w-2,0)]:
                     xx,yy=l+off,22+dy
                     d.line((xx-1,yy,xx+1,yy),fill=INK)
-                    d.line((xx,yy-1,xx+1,yy-1),fill=RIDGE)
+                    d.line((xx,yy-1,xx+1,yy-1),fill=STONE_LIGHT)
         for col in range(obj.width):
             at=x+col-l
             im.alpha_composite(obj.crop((col,0,col+1,obj.height)),(at,98-rise_at(at)))
@@ -477,18 +513,20 @@ def scene_layers():
     trees, warm, cool = props()
     crowns, gate = pines()
     campus, masonry = architecture(gate)
+    sky = atmosphere()
     curb = layer()
     d = ImageDraw.Draw(curb)
     d.rectangle((0,132,WIDTH-1,135), fill=INK)
     d.line((0,132,WIDTH-1,132), fill=RIDGE)
     return [
-        ("Clouds and distant ridge", atmosphere()),
+        ("Clouds and distant ridge", sky),
         ("River valley", valley()),
         ("Riveted water tower and bridge", steelwork()),
         ("Cemetery canopies", crowns),
         ("School bus", school_bus()),
         ("Playing field and cross streets", campus),
         ("Sidewalk trees", trees),
+        ("Ridge behind headstones", stone_edges(sky, crowns, trees, masonry)),
         ("Cemetery masonry and gate", masonry),
         ("School and brick shopfronts", warm),
         ("Street furniture and small shopfronts", cool),
@@ -504,5 +542,5 @@ if __name__ == "__main__":
     for _, part in layers:
         finished.alpha_composite(part)
     # Reject the specific cell if it cannot encode the artist's exact colors.
-    exact_cells(finished.convert("RGB"), ride_swatches(), "After School")
+    ride_cells(finished.convert("RGB"))
     save(layers)

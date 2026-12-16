@@ -12,6 +12,7 @@ from lettering import lettering, centered
 from palette import BUILD, GEN, file, array, rgb555, tilebytes
 
 TITLES = ("MAD MAX", "MAX'S MIND", "PIGGY BACK", "FIRST RUN", "VECNA'S MIND", "FINAL RUN")
+SIDES = ("SIDE A", "SIDE B")
 INK, NIGHT, SLATE, TEAL, AQUA, PAPER, SAND, RUST, ORANGE, GOLD, GREY = range(11)
 COLORS = [tuple(bytes.fromhex(c)) for c in
           "202838 303848 485868 407078 80b8b0 f8e0b0 d8b888 985048 e88058 f8b868 706860".split()]
@@ -223,9 +224,9 @@ def actions(atlas, group, labels):
 
 def tapes():
     atlas = Atlas("liner0", 25, STOCK)
-    for text in ("NEW GAME", "CHOOSE TAPE", "ERASE TAPE"):
+    for text in ("NEW GAME", "CHOOSE A SIDE", "ERASE SIDE"):
         heading(atlas, "tape_header", text)
-    for slot in range(2):
+    for slot, side in enumerate(SIDES):
         for focus in (False, True):
             for count in range(-1, 7):
                 im, d = strip(24+32*slot, 32)
@@ -234,7 +235,7 @@ def tapes():
                     d.rounded_rectangle((10, 1, 149, 29), 3, fill=bg)
                     play(d, 13, 15, AQUA)
                 cassette(d, 22, 10, ink, bg, AQUA if focus else TEAL)
-                lettering(d, f"TAPE {slot+1}", 49, 6, ink)
+                lettering(d, side, 49, 6, ink)
                 if count < 0:
                     lettering(d, "EMPTY", 49, 17, AQUA if focus else GREY)
                 else:
@@ -247,18 +248,18 @@ def tapes():
     atlas.add("tape_gap", strip(88, 8)[0])
     modes(atlas, "tape")
     im, d = strip(96, 32)
-    centered(d, "SELECT A TAPE TO SEE", 5, INK)
+    centered(d, "SELECT A SIDE TO SEE", 5, INK)
     centered(d, "ITS TRACK LIST.", 16, INK)
     atlas.add("tape_list", im)
-    for slot in range(2):
+    for side in SIDES:
         im, d = strip(24, 40)
-        centered(d, f"ERASE TAPE {slot+1}?", 7, RUST)
+        centered(d, f"ERASE {side}?", 7, RUST)
         centered(d, "PROGRESS WILL BE LOST.", 21, INK)
         atlas.add("erase_message", im)
     for selected in range(2):
         im, d = strip(64, 64)
         d.rectangle((10, 30, 149, 38), fill=PAPER)
-        for i, label in enumerate(("KEEP SAVE", "ERASE TAPE")):
+        for i, label in enumerate(("KEEP SAVE", "ERASE SIDE")):
             y = 4 + 23*i
             if selected == i:
                 d.rounded_rectangle((24, y, 135, y+16), 3, fill=RUST if i else INK)
@@ -273,9 +274,9 @@ def tracks():
     atlas = Atlas("tracks0", 26, STOCK)
     heading(atlas, "index_header", "TRACK LIST", 0)
     heading(atlas, "index_header", "TEST MODE", right="NO SAVES")
-    for slot in range(2):
+    for side in SIDES:
         for count in range(7):
-            heading(atlas, "index_header", f"TAPE {slot+1}", count)
+            heading(atlas, "index_header", side, count)
     # Two 12-pixel rows share one tile row. Only five combinations of
     # lock/available/completed can occur under sequential unlocking.
     for pair in range(3):

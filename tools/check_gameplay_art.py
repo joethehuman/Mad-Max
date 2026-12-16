@@ -86,7 +86,7 @@ def cgb(im):
 
 def ride_rows(stage):
     rows = ride_swatches()
-    return rows[:6] + [rows[i] for i in ride_slots(stage)]
+    return [rows[i] for i in ride_slots(stage)]
 
 
 def ride():
@@ -149,7 +149,7 @@ def ride_materials(actual):
         diffs=np.abs(np.diff((dusk >> shift) & 31, axis=0))
         # Only mask the exact accent slot on a change of offscreen users.
         for i in range(63):
-            for slot,(old,new) in enumerate(zip(ride_slots(i),ride_slots(i+1)),6):
+            for slot,(old,new) in enumerate(zip(ride_slots(i),ride_slots(i+1))):
                 if old != new:
                     diffs[i,4*slot:4*slot+4] = 0
         assert diffs.max()<=1

@@ -5,11 +5,11 @@ shadow_bytes=b''.join(tilebytes(np.asarray(shadow.crop((x,0,x+8,8)))[:,:,3].asty
 (GEN/'contact.inc').write_text(','.join(map(str,shadow_bytes))+'\n')
 # These inks belong to the Hawkins painting. Letting the much larger asphalt
 # and sky fields choose all palettes lost letters and cut holes in the clouds.
-from gameplay_inks import exact_cells, ride_slots, ride_swatches
-# The two accent slots change only while all their previous users are off camera.
+from gameplay_inks import ride_cells, ride_slots, ride_swatches
+# Accent slots change only while all their previous users are off camera.
 # Reuse the regular lighting upload. No extra runtime transfers or sprite cost.
 pals = ride_swatches()
-road = exact_cells(Image.open(BUILD/'ride.png'),pals,'After School')
+road = ride_cells(Image.open(BUILD/'ride.png'))
 width=len(road)//17
 registry=''
 roadnames=[]
@@ -21,13 +21,7 @@ for start in range(0,width,48):
     # uploaded in one VRAM transfer after its 17 cells have been gathered.
     cells = {}
     lookup = []
-    for i, (tile, ink) in enumerate(cols):
-        x = (start + i // 17) * 8
-        slot = {8:7,9:6,10:7}.get(ink, ink)
-        if slot >= 6:
-            for stage in range(64):
-                if x+8 > 128*stage-43 and x < 128*(stage+1)+117:
-                    assert ride_slots(stage)[slot-6]==ink, ('ride palette change in view',x,slot,stage)
+    for tile, slot in cols:
         cell = tile + bytes([slot])
         lookup.append(17 * cells.setdefault(cell, len(cells)))
     name = 'road' + str(bank)
@@ -44,8 +38,8 @@ registry += 'const RoadBlock *const road_banks[]={' + ','.join(roadnames) + '};\
 lighting = json.loads((ROOT/'art/ride/lighting.json').read_text())
 dusk_words = []
 for stage in range(64):
-    for row in [*pals[:6],*(pals[i] for i in ride_slots(stage))]:
-        for color in row:
+    for slot in ride_slots(stage):
+        for color in pals[slot]:
             key = bytes(map(int,color)).hex()
             day, evening = (np.array(list(bytes.fromhex(c))) >> 3 for c in lighting[key])
             channels = ((63-stage)*day + stage*evening + 31)//63
