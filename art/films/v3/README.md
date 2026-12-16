@@ -22,7 +22,9 @@ The first film’s finishing layers anchor Max’s hands. Lucas’s reach uses t
 
 Edit `Eleven • natural crop and expression` in the school arrival and Chapter 3 finishing masters. Keep the short hair full over the temples, with the ears visible and the light broken up along the crown. The doorway portraits on master cels 0–45 use the expressions in `../03-school/arrival/key-01.png` through `key-03.png` and the third drawing of `transition-02.gif`, fitted to the current blink, speech and turn. Keep the leftmost 15 pixels clear of the portrait so she enters from behind the door. The Snow Ball insert and the walk retain their existing drawings.
 
-Both films fit the hair and face with the rest of the picture. In the gym keep the eyes and speech pixels clear so their animated layers show through. The underlying layers restore the gym lights and Max as she runs behind Eleven. The gym’s top layer `Eleven • edge against the ponytail` uses `native_ink` to blend four edge pixels into the passing red hair with the colors already on screen.
+Keep the base portraits and animated eye and speech layers intact. Toggle `Eleven • expression details` in the doorway or `Eleven • expression and neckline` in the gym to compare the small facial corrections with the original drawings. Check the ear and cheek through gym cels 25 and 31 and the shadow under the jaw through 54 and 56.
+
+The doorway details use `native_ink` to select from colors already on screen. The gym fits the face and neck with the rest of the picture. Keep `Eleven • edge against the ponytail` above the corrections so its four `native_ink` pixels blend into Max’s red hair as she runs behind Eleven.
 
 The doorway uses `eyes_xy` to keep the eyelids and pupils distinct, with one left and right eye position per exposure. The encoder keeps the hallway colors steady as she turns. The Snow Ball doors and the walk use the standard conversion, marked `null` in the landmark list. Keep the insert, atlases and exposure timing intact.
 
