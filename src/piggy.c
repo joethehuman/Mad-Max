@@ -1,5 +1,6 @@
 #pragma bank 134
 #include "score.h"
+#include "music.h"
 #include "story_film.h"
 #include "piggy.h"
 #include "mind.h"
@@ -98,6 +99,7 @@ static void enter(uint8_t room) {
     pig_strip=PIG_NO_STRIP;
     chapter_state=SCHOOL_STATE;
     pig_load();
+    pig_score_start();
 }
 
 static void collect_waffle(void) {
@@ -698,7 +700,11 @@ uint8_t piggy_play(uint8_t entry) BANKED {
     pig_health=FULL_HEALTH;paused=pig_beat=0;
     if(start==HALL)story_play(STORY_SCHOOL, 0, 0);
     enter(start);
-    if(start==HALL && !pig_intro()){silence();return 0;}
+    if(start==HALL){
+        music_start(MUSIC_THE_DOOR);
+        if(!pig_intro()){silence();return 0;}
+        pig_score_start();
+    }
     pig_dirty=1;
     if(entry==PIG_RELEASE){
         pig_door_open=pig_outro=1;pig_boss_phase=4;
@@ -744,6 +750,7 @@ uint8_t piggy_play(uint8_t entry) BANKED {
         else if(pig_freeze){
             if(e&J_A)jump_buffer=5;
             --pig_freeze;
+            music_tick();
         }
         /* The previous draw presented Eleven at the center of the doorway. */
         else if(pig_room<=DIRECT && pig_x==walk_limit && grounded && pig_wave>=end_bout[pig_room]){

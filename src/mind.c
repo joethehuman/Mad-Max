@@ -1,5 +1,6 @@
 #pragma bank 56
 #include "score.h"
+#include "music.h"
 #include "mind_maze.h"
 #include "campaign.h"
 #include "story_film.h"
@@ -8,6 +9,7 @@
 #include "tape.h"
 
 uint8_t mind_room,mind_face,mind_y,mind_step;
+uint8_t maze_crossing;
 uint16_t mind_flags,mind_x,mind_mask;
 uint16_t maze_room_colors[28];
 /* Session-only. Opposite faces of one door share a hinge. The journal
@@ -90,11 +92,15 @@ static void enter(uint8_t room,uint8_t x,uint8_t fresh,uint8_t opening){
     if(fresh){
         tape_dim_display();SPRITES_8x8;
         mind_map_count=0;mind_mask=0;
-        upload(r->group,r->plate);font_load();move_win(7,128);
+        if(maze_crossing)mind_music();
+        upload(r->group,r->plate);
+        if(maze_crossing)music_tick();
+        font_load();move_win(7,128);
         SCX_REG=room_view;
         if(opening)intro_stage(2);else hud(nearby(),1);
         SHOW_BKG;DISPLAY_ON;
         actor(0);
+        if(maze_crossing)music_tick();
         /* Reveal the new map, scroll position and Max on the same field. */
         half_light();
         set_bkg_palette(7,1,tape_font_colors);
@@ -116,7 +122,7 @@ static uint8_t use_exit(uint8_t index,uint8_t edge){
     const MazeDoor *d=doors+index;
     if(!(edge&(d->kind==MZ_DROP?J_DOWN:J_UP)))return 0;
     if(d->kind==MZ_BLOCKED){
-        grit(0x54,0x53);
+        hold_noise=9;grit(0x54,0x53);
         return 1;
     }
     if(d->hinge)maze_ajar[d->hinge]=1;
@@ -130,13 +136,13 @@ static uint8_t use_exit(uint8_t index,uint8_t edge){
             mind_face=mind_x>d->x;
             while(mind_x!=d->x){
                 mind_x+=mind_face?-1:1;
-                actor(4+((++walk_phase>>2)&7));
+                music_tick();actor(4+((++walk_phase>>2)&7));
             }
         }
         for(uint8_t speed=0;mind_y<landing;){
             if(speed<7)++speed;
             mind_y+=1+(speed>>1);if(mind_y>landing)mind_y=landing;
-            actor(38);
+            music_tick();actor(38);
         }
         mind_sound(5);
     }else{
@@ -145,16 +151,21 @@ static uint8_t use_exit(uint8_t index,uint8_t edge){
             if(mind_x<d->x)++mind_x;
             else if(mind_x>d->x)--mind_x;
             if((step&1)==0)--mind_y;
-            actor(4+((step>>1)&7));
+            music_tick();actor(4+((step>>1)&7));
         }
     }
+    music_tick();
     if(!same_hall)half_light();
-    enter(d->destination,d->arrival,!same_hall,0);return 1;
+    maze_crossing=1;
+    enter(d->destination,d->arrival,!same_hall,0);
+    maze_crossing=0;
+    return 1;
 }
 void mind_play(uint8_t resume) BANKED {
     const SaveGame *s=saves+active_slot;
     uint8_t film=dev_mode || s->cleared>=2?STORY_SNOW_REPLAY:STORY_SNOW_BALL;
-    if(chapter_state!=END){silence();mind_score_start();}
+    uint8_t fresh=chapter_state!=END;
+    if(fresh)silence();
     chapter_state=9;mind_flags=0;mind_face=0;mind_step=0;
     if(resume==2){mind_room=CONTACT;story_play(film,0,0);return;}
     uint8_t room=resume?s->room:MAZE_GRAVE,x=resume?(uint8_t)s->x:24;
@@ -163,6 +174,7 @@ void mind_play(uint8_t resume) BANKED {
     for(uint8_t i=0;i<MAZE_HINGES;++i)maze_ajar[i]=0;
     uint8_t opening=room==MAZE_GRAVE && !mind_flags && x<=28;
     enter(room,x,1,opening);
+    if(fresh)mind_score_start();
     if(opening){
         if(!intro_wait()){silence();return;}
         last_keys=joypad();

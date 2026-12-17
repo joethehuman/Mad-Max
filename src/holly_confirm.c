@@ -6,6 +6,7 @@
 void holly_confirm_view(uint8_t blocked) BANKED {
     uint16_t offset = blocked ? 300 : 0;
     upload_patterns();
+    if(!blocked)music_tick();
     put_tiles(0, 0, 20, 15, scope_maps + offset, scope_attrs + offset);
     if (!blocked) {
         /* Without the control window, center the 120-line plate between

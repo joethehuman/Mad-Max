@@ -1,6 +1,7 @@
 #pragma bank 182
 #include "mind.h"
 #include "motion_video.h"
+#include "music.h"
 #include "field_cards.inc"
 
 extern const uint8_t field_patterns[],field_plates[];
@@ -137,7 +138,10 @@ uint8_t intro_wait(void) BANKED {
         vsync();
         uint8_t keys=joypad(),hit=keys&~last;
         last=keys;
-        if(!(hit&(J_A|J_START|J_B)))continue;
+        if(!(hit&(J_A|J_START|J_B))){
+            if(intro_active<=3 || intro_active==5)music_tick();
+            continue;
+        }
         intro_back=!!(hit&J_B);
         if(!intro_back){
             mind_map_count=sky_count;

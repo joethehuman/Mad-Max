@@ -1,3 +1,5 @@
+#include "holly_puzzles.h"
+#include "music.h"
 /* A signed BG tileset wraps from $97ff to $8800 between tiles 127 and 128.
    The sprite patterns at $8000 and the font in VRAM1 at tile 208 stay intact. */
 static void upload_patterns(void) {
@@ -11,6 +13,8 @@ static void upload_patterns(void) {
                  board_patterns + 2048);
 #endif
 #if BOARD_TILE_COUNT > 256
+    /* Only the final sighting keeps playing across a board transfer. */
+    if(holly_board==HOLLY_BOARD_SCOPE)music_tick();
     VBK_REG = 1;
     set_bkg_data(0, BOARD_TILE_COUNT > 384 ? 128 : BOARD_TILE_COUNT - 256,
                  board_patterns + 4096);

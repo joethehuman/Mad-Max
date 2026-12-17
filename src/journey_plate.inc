@@ -1,3 +1,4 @@
+#include "music.h"
 /* Included beside each scene's tiles, so VRAM transfers can read ROMX directly. */
 void JOURNEY_LOAD(uint8_t view) BANKED {
     const uint8_t *src=patterns;
@@ -7,12 +8,15 @@ void JOURNEY_LOAD(uint8_t view) BANKED {
         VBK_REG=bank;
         uint8_t part=count>128u?128u:(uint8_t)count;
         tape_copy_tile_block(0x9000,src,part);src+=(uint16_t)part*16u;count-=part;
+        if(journey_crossing)music_tick();
         if(count){
             part=count>128u?128u:(uint8_t)count;
             tape_copy_tile_block(0x8800,src,part);src+=(uint16_t)part*16u;count-=part;
+            if(journey_crossing)music_tick();
         }
     }
     VBK_REG=0;set_bkg_tiles(0,0,JOURNEY_COLS,16,terrain+start);
+    if(journey_crossing)music_tick();
     VBK_REG=1;set_bkg_tiles(0,0,JOURNEY_COLS,16,inks+start);VBK_REG=0;
     VBK_REG=1;fill_bkg_rect(0,16,32,2,8);VBK_REG=0;fill_bkg_rect(0,16,32,2,208);
 }

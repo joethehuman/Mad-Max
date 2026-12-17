@@ -5,9 +5,12 @@
 #include "campaign.h"
 #include "journey_gfx.h"
 #include "holly_puzzles.h"
+#include "music.h"
+#include "score_journey.inc"
 
 uint8_t vecna_room, vecna_progress, vecna_stop, vecna_x, vecna_y, vecna_holly_x;
 volatile uint8_t journey_ready;
+uint8_t journey_crossing;
 static uint8_t partner_y, partner_pose, partner_left, last_keys, walk, scroll, current_view;
 static uint8_t ridge_explained;
 static uint8_t trail_x[19], trail_y[19], trail, idle_frame, last_hint;
@@ -150,26 +153,19 @@ static void hud(uint8_t request){
     }else if(request || h!=last_hint)field_hint(prompts[h]);
     last_hint=h;
 }
-/* Holly's question travels with the pair. The answering voice enters
-   when she joins Max, then drops an octave on the far side of the ridge. */
-static uint8_t journey_beat, journey_wait;
+/* Holly joins on the next downbeat. Crossing the creek and looking
+   back from the ridge keep the walking phrase in time. */
+static uint8_t trail_cue(void){
+    if(!(vecna_progress&J_TALKED))return MUSIC_SHELTER;
+    if(vecna_room==JOURNEY_CAVE && (vecna_progress&J_OPEN))return MUSIC_LADDER;
+    if(vecna_progress&J_SIGHT)return MUSIC_LEDGE;
+    if(vecna_progress&J_SCOPE)return MUSIC_LENS;
+    if(vecna_room==JOURNEY_HOUSE)return MUSIC_HENRYS_HOUSE;
+    return MUSIC_TWO_SHADOWS;
+}
 void journey_music(void) BANKED {
-    static const uint16_t notes[][8]={
-        {N_Eb4,0,0,N_C4,0,0,N_G4,0},{N_F4,0,0,0,N_C4,0,0,0},
-        {N_Eb4,0,N_G4,0,N_Bb4,0,0,N_G4},{0,0,N_C5,0,0,0,N_Bb4,0},
-        {N_Ab4,0,0,N_G4,0,0,N_Eb4,0},{N_F4,0,N_G4,0,0,0,N_D4,0}
-    };
-    static const uint8_t verse[]={0,1,2,3,0,4,5,1};
-    static const uint16_t roots[]={N_C4,N_Ab3,N_Eb4,N_C4,N_C4,N_Ab3,N_Bb3,N_C4};
-    if(journey_wait){--journey_wait;return;}
-    journey_wait=vecna_room==JOURNEY_HOUSE?20:25;
-    uint8_t i=journey_beat&7,bar=(journey_beat++>>3)&7;
-    uint16_t f=notes[verse[bar]][i];
-    if(f)pluck(f,0x36);
-    if(!i || (i==4 && (bar&1)))round_note(roots[bar],215,SOFT);
-    if(!(vecna_progress&J_TALKED))return;
-    if(i==2 && (bar&1))bell(vecna_progress&J_SIGHT?N_Eb3:N_Eb4,0x26);
-    if(i==5 && !(bar&1))bell(vecna_progress&J_SIGHT?N_G3:N_G4,0x25);
+    music_request=trail_cue();
+    music_tick();
 }
 static uint8_t at_opening;
 static void frame(uint8_t moving){
@@ -193,15 +189,26 @@ static void frame(uint8_t moving){
     journey_draw_max(pose,vecna_x-scroll,vecna_y,scroll);
 }
 static void repaint(void){
+    uint8_t walking=journey_ready && vecna_room!=JOURNEY_BOTTOM;
     journey_ready=0;
-    tape_dim_display();field_dismiss();mind_map_count=0;mind_mask=0;SPRITES_8x8;
-    current_view=scenery_view();load_plate();
+    tape_dim_display();
+    if(walking)journey_music();
+    field_dismiss();mind_map_count=0;mind_mask=0;SPRITES_8x8;
+    current_view=scenery_view();
+    journey_crossing=walking;
+    load_plate();
+    journey_crossing=0;
+    if(walking)journey_music();
     font_load();vecna_load_holly();
+    if(walking)music_tick();
     move_win(7,128);last_hint=NO_HINT;
     frame(0);
+    if(walking)music_tick();
     if(at_opening)intro_stage(5);
     vsync();light_plate(0);SHOW_BKG;SHOW_SPRITES;
     last_keys=joypad();journey_ready=1;
+    /* The threshold belongs to Lucas's cassette. */
+    if(!walking && vecna_room!=JOURNEY_BOTTOM)music_start(trail_cue());
 }
 static void checkpoint(uint8_t port){
     vecna_stop=port;save_vecna(vecna_room,vecna_progress,port);
@@ -211,7 +218,7 @@ static void enter(uint8_t room,uint8_t port){
     if(journey_ready){
         /* Use the outgoing plate's half-light inks. Reading an active LCD
            palette byte can return FF if mode 3 starts during the read. */
-        vsync();light_plate(1);vsync();
+        vsync();journey_music();light_plate(1);vsync();journey_music();
     }
     vecna_room=room;vecna_y=floors[room];walk=idle_frame=0;
     vecna_x=port==JOURNEY_FEATURE?feature_x[room]:(port==JOURNEY_RIGHT?widths[room]-19:21);
@@ -225,6 +232,7 @@ static void ascend(uint8_t room){
     HIDE_WIN;
     uint8_t target=feature_x[vecna_room];
     for(uint8_t step=0;step<12;++step){
+        journey_music();
         if(vecna_x<target){++vecna_x;mind_face=0;}
         else if(vecna_x>target){--vecna_x;mind_face=1;}
         if(!(step&1))--vecna_y;
@@ -366,7 +374,7 @@ static void descend(void){
     vecna_prepare_threshold();
 }
 uint8_t vecna_play(uint8_t resume) BANKED {
-    chapter_state=12;silence();journey_beat=journey_wait=ridge_explained=0;
+    chapter_state=12;silence();journey_ready=ridge_explained=0;
     const SaveGame *s=saves+active_slot;
     uint8_t room=resume?s->vecna_room:JOURNEY_SHELTER, port=resume?s->vecna_stop:JOURNEY_LEFT;
     vecna_progress=resume?s->vecna_progress:0;

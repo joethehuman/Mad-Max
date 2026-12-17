@@ -1,10 +1,9 @@
 #include "game.h"
 #include "score.h"
-#include "motion_video.h"
+#include "music.h"
 
 static const uint16_t pitch[]={0,N_C3,N_D3,N_E3,N_Gb3,N_Ab3,N_Bb3,N_C4,
     N_D4,N_E4,N_Gb4,N_Ab4,N_A4,N_B4,N_C5,N_D5,N_E5,N_Gb5};
-static uint8_t beat,wait,phrase;
 
 /* A zero envelope disconnects a DAC, causing a step in the output.
    Keep the DACs biased instead. Trigger a silent note with a length of
@@ -64,38 +63,8 @@ void grit(uint8_t reg,uint8_t level){
 }
 void chime(uint8_t n){pluck(pitch[n],0x45);bell(pitch[n+6],0x44);}
 
-void music(uint8_t area){
-    /* Keep the original three districts, skating tempo and answering
-       phrases. The bass moves while the hook rests. Wheels own noise. */
-    static const uint8_t hooks[][16]={
-        {8,0,11,0,13,11,0,8,7,0,0,5,0,7,0,0},
-        {11,13,0,14,0,13,11,0,8,0,11,0,7,0,0,0},
-        {8,0,0,0,7,0,5,0,6,0,0,0,0,0,0,0},
-        {13,0,11,0,8,0,7,0,5,0,7,0,8,0,0,0}
-    };
-    static const uint16_t harmony[4][4]={
-        {N_E4,N_E4,N_Ab3,N_C4},{N_E4,N_Ab3,N_Bb3,N_C4},
-        {N_D4,N_Ab3,N_G3,N_G3},{N_E4,N_D4,N_Ab3,N_C4}
-    };
-    uint8_t elapsed=action_fields;
-    if(wait>=elapsed){wait-=elapsed;return;}
-    uint8_t length=area==2?23:area==1?17+(beat&1):17;
-    uint8_t used=elapsed-wait;
-    wait=length-(used<=length?used:1);
-    uint8_t section=(phrase&3)==3 && area!=2?3:area;
-    uint8_t n=hooks[section][beat];
-    if(n)bell(pitch[n],area==2?0x34:0x45);
-    uint16_t root=harmony[section][beat>>2];
-    if(!(beat&3))round_note(root,area==2?183:113,FULL);
-    if((beat&3)==2 && area!=2)round_note(root,46,SOFT);
-    if((beat&3)==1 && area!=2)pluck(root,0x33);
-    if((beat&7)==6 && area!=2)pluck(beat==6?N_B4:N_E4,0x22);
-    if(area==2 && (beat&7)==3)pluck(N_D4,0x23);
-    beat=(beat+1)&15;
-    if(!beat)++phrase;
-}
-
 void pause_sound(uint8_t resume){
+    music_resync();
     silence();
     grit(0x34,0x21);
     pluck(resume?N_G4:N_C4,0x43);

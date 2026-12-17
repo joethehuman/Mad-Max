@@ -1,5 +1,6 @@
 #include "story_film.h"
 #include "score.h"
+#include "music.h"
 #include "mind.h"
 #include "campaign.h"
 #include "piggy.h"
@@ -15,8 +16,7 @@ void road_bird_draw(uint16_t camera_x) BANKED;
 void road_caption(uint8_t index) BANKED;
 void road_end_captions(uint8_t mode) BANKED;
 
-void audio_init(void); void silence(void); void music(uint8_t area);
-void grit(uint8_t reg,uint8_t level); void chime(uint8_t n);
+void audio_init(void);
 volatile uint8_t chapter_state,shown_pose,shown_x,shown_y;
 uint16_t timer;
 static uint8_t last,ride_replay,previous_count;
@@ -342,14 +342,18 @@ void main(void){
                 begin_ride(0);last=(chapter_state==RIDE)?pad_held:joypad();continue;
             }
         }else if(chapter_state==TRANCE){
+            if(!timer)music_start(MUSIC_AT_THE_GATE);
+            if(timer<40)music_tick();
             if(timer==1 || timer==39){
                 if(!(hit&J_A)){draw_max(skate_pose(j),world_x-camera,pavement()-z,(uint8_t)camera);continue;}
                 /* Keep the first line on the LCD until Vecna replaces it. */
-                if(timer==1){chime(2);timer=37;}
-                else{field_dismiss();chime(1);timer=76;}
+                if(timer==1){music_start(MUSIC_MAXINE);timer=37;}
+                else{
+                    field_dismiss();timer=76;
+                    round_note(N_C4,110,SOFT);pluck(N_G3,0x35);bell(N_Eb4,0x46);
+                }
             }
             if(timer==38)road_caption(20);
-            if(timer==0)chime(3);
             if(++timer==101){
                 vsync();chapter_state=FILM;
                 story_play(STORY_CEMETERY,0,0);
