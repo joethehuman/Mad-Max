@@ -217,8 +217,10 @@ static const uint8_t feature_x[]={130,101,187,154,119,206,153,120};
 static void enter(uint8_t room,uint8_t port){
     if(journey_ready){
         /* Use the outgoing plate's half-light inks. Reading an active LCD
-           palette byte can return FF if mode 3 starts during the read. */
-        vsync();journey_music();light_plate(1);vsync();journey_music();
+           palette byte can return FF if mode 3 starts during the read.
+           Commit the inks before a downbeat can use up VBlank. */
+        vsync();light_plate(1);journey_music();
+        vsync();journey_music();
     }
     vecna_room=room;vecna_y=floors[room];walk=idle_frame=0;
     vecna_x=port==JOURNEY_FEATURE?feature_x[room]:(port==JOURNEY_RIGHT?widths[room]-19:21);

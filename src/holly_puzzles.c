@@ -136,7 +136,8 @@ uint8_t holly_clock(void) BANKED {
     holly_board = HOLLY_BOARD_CLOCK;
     music_start(MUSIC_CLOCK);
     for (;;) {
-        vsync();
+        if (mind_map_count) mind_still_frame();
+        else vsync();
         uint8_t keys = joypad(), edge = pressed(keys);
         if (edge & J_SELECT) {
             notice_frames=0;
@@ -169,7 +170,8 @@ uint8_t holly_clock(void) BANKED {
     discovery();
     for (uint8_t y = 0; y != 15; ++y) {
         holly_drawer_row(y);
-        vsync();music_tick();
+        mind_still_frame();
+        music_tick();
     }
     field_strip(STRIP_SAY_GLASS);
     holly_wait(MORE_DIALOGUE);
@@ -291,8 +293,9 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
     board_wait();
     tape_dim_display();music_tick();
     holly_confirm_view(0);
-    vsync();music_tick();
+    vsync();
     set_bkg_palette(0, 8, scope_colors);
+    music_tick();
     /* Show the discovered cave once Holly's line has been dismissed. */
     uint8_t last=joypad();
     for(uint8_t frame=0;frame<150;++frame){

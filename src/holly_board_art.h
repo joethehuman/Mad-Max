@@ -8,6 +8,7 @@ void holly_lid_load(void) BANKED;
 void holly_dial(uint8_t wheel, uint8_t value, uint8_t selected) BANKED;
 enum { CLOCK_SIGNS=6, CLOCK_ROWS=3 };
 typedef struct { uint8_t wheel[3],exact,misplaced; } ClockTry;
+/* Both queue tile and ink pairs for the next mind_still_frame. */
 void holly_history(const ClockTry *history, uint8_t count) BANKED;
 void holly_drawer_row(uint8_t row) BANKED;
 void holly_stones_load(void) BANKED;
