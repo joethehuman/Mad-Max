@@ -16,9 +16,9 @@ gears = {
 }
 turns = {
     "wind": ("..1. .2.. 4..3 ..2.", "_{r}:6 .:2 _{v}:4 .:4"),
-    "back": ("..4. .3.. 2..3 ..1.", "_{r}:4 .:4 {v}:3 .:5"),
+    "back": ("..4. .3.. ...2 ..1.", "_{r}:4 .:4 {v}:3 .:5"),
     "rest": (".... ..1. ..2. ....", "{r}:5 .:11"),
-    "fast": ("1.2. 3.4. 3.2. 1.3.", "_{r}:6 .:2 _{v}:6 .:2"),
+    "fast": ("..2. 3.4. ..3. 1.3.", "_{r}:6 .:2 _{v}:6 .:2"),
 }
 
 
@@ -33,15 +33,15 @@ toll = "iD5:4 .:2 fBb4:4 .:2 lG4:4"
 clock = Song("CLOCK", (7, 8), [
     turn("Gm", toll),
     turn("Eb", ".:4 G4:3 A4:3 Bb4:4 .:2", "back"),
-    turn("Cm", "C5:4 .:2 Bb4:4 G4:3 Eb4:3"),
+    turn("Cm", "C5:4 .:2 Bb4:4 fG4:3 .:3"),
     turn("D", "Gb4:4 .:4 fD4:3 .:5", "rest"),
     turn("Gm", toll),
     turn("Bb", ".:4 D4:3 F4:3 Bb4:4 .:2", "back"),
-    turn("Ab", "C5:4 .:2 Ab4:3 G4:3 Eb4:4"),
+    turn("Ab", "C5:4 .:2 Ab4:3 G4:3 fEb4:4"),
     turn("D", "D4:4 .:6 fGb4:4 .:2", "rest"),
     turn("Eb", "G4:4 .:4 hD5:2 hEb5:4 .:2", "back"),
     turn("F", "A4:4 .:4 hC5:4 .:4", "wind"),
-    turn("Dm", "D5:4 .:2 C5:4 A4:3 F4:3", "fast"),
+    turn("Dm", "D5:4 .:2 C5:4 fA4:3 .:3", "fast"),
     turn("Gm", "G4:5 .:3 fD4:3 .:5", "back"),
     turn("Cm", "Eb4:4 .:2 G4:4 .:2 C5:4", "fast"),
     turn("Ab", "Bb4:4 Ab4:4 G4:4 .:4", "wind"),
@@ -82,14 +82,14 @@ sky = Song("TELESCOPE", 10, [
     prism("wF4:3 D4:3 G4:4 .:2", "G4:3 F4:3 D4:3 G4:3", "Bb2:5 . _G2:4 .:2"),
 ], meter=12)
 
-# Stone impacts take pulse one. Pulse two and the low 3+3+2 ostinato
-# keep moving even on an unbroken string of successful pushes.
+# Stone impacts take pulse one and noise. Pulse two keeps singing.
+# Let the second half of the low 3+3+2 figure echo under the pushes.
 def pull(key, line, shape=0):
     root, fifth, chord = gears[key]
     reply, low, drums = [
-        ("..1. .2.. ..4. .3..", "{r}:3 !{r}:3 _{v}:2 {r}:3 !{r}:3 /{v}:2", "k.....g.k.....g."),
-        ("1..2 ..3. 2..3 ..4.", "{r}:3 _{v}:3 !{r}:2 {r}:4 .:2 /{v}:2", "k..g..m.......g."),
-        ("...2 .... ..3. ....", "{r}:4 .:4 _{v}:4 .:4", "v.......m......."),
+        ("..1. .2.. ..4. ....", "{r}:3 !{r}:3 _{v}:2 _{r}:3 /{r}:3 /{v}:2", "......g........."),
+        ("..1. .2.. ..3. ....", "{r}:3 _{v}:3 !{r}:2 _{r}:5 .:3", "......g........."),
+        ("...2 .... ..3. ....", "_{r}:4 .:4 _{v}:4 .:4", "v..............."),
     ][shape]
     return Bar(pattern(reply, chord), line, low.format(r=root, v=fifth), drums, "qw")
 
@@ -97,7 +97,7 @@ def pull(key, line, shape=0):
 heave = "G4:3 Eb4:3 C4:4 .:3 fG3:3"
 stones = Song("STONES", 8, [
     pull("Cm", heave),
-    pull("Cm", ".:3 G3:3 C4:2 Eb4:3 D4:3 C4:2", 1),
+    pull("Cm", ".:3 G3:3 C4:2 Eb4:3 D4:3 .:2", 1),
     pull("Ab", "Eb4:3 G4:3 Ab4:4 .:3 Eb4:3"),
     pull("G", "D4:4 .:2 B3:4 .:2 fG3:4", 2),
     pull("Cm", heave),

@@ -16,11 +16,11 @@ chords = {
 }
 feels = {
     "call": (".... 2... ..3.", "_{r}:6 .:2 _{v}:4", ""),
-    "walk": ("..1. 2... 3.4.", "{r}:5 . _{v}:4 _{o}:2", "g.....g....."),
-    "pair": ("1.2. 3.2. 4.3.", "{r}:4 _{v}:2 {o}:3 . _{v}:2", "k...t.g...t."),
+    "walk": ("..1. 2... .3..", "{r}:5 . _{v}:4 .:2", "g.....g....."),
+    "pair": ("..2. 3... 4.3.", "{r}:4 _{v}:2 _{o}:4 .:2", "k.....g....."),
     "moon": ("..2. 3..4 ..5.", "{r}:5 . _{o}:5 .", "v..........."),
     "dim":  ("..1. .2.. .3..", "_{r}:6 {v}:3 .:3", "T.....t....."),
-    "step": ("1..2 .31. .2.4", "{r}:3 _{o}:3 {r}:3 _{v}:3", "k..g..T..g.."),
+    "step": ("..1. .3.. .2..", "{r}:3 _{o}:3 {r}:4 .:2", "k.....T....."),
 }
 
 
@@ -47,15 +47,15 @@ shelter = Song("SHELTER", 10, [
 # Step into the gap Max leaves at the end of each line. Let the companion
 # finish it. The little voice joins only once Holly has answered.
 together = Song("TWO_SHADOWS", 9, [
-    Bar(question, ".:6 fG4:2 iBb4:2 aC5:2", "C3:6 _G3:4 _C4:2", "k.....g.....", "wa"),
-    bar("Ab", "C5:4 .:2 G4:2 F4:2 Eb4:2", "walk"),
-    bar("Eb", answer, "pair", "sp"),
+    Bar(question, ".:7 fG4:2 iBb4:2 aC5", "C3:6 _G3:4 .:2", "k.....g.....", "wa"),
+    bar("Ab", ".:2 C5:3 . G4:2 F4:2 Eb4:2", "walk"),
+    bar("Eb", answer, "pair", "wp"),
     bar("Bb", "Bb4:4 G4:2 F4:3 D4:3", "walk"),
     bar("Gm", "D4:4 F4:2 ~G4:4 .:2", "moon"),
-    bar("Ab", "C5:3 Bb4:3 G4:4 Eb4:2", "pair", "wp"),
-    bar("Fm", "F4:4 Ab4:2 C5:4 Ab4:2", "walk", "wa"),
+    bar("Ab", "C5:3 Bb4:3 G4:4 .:2", "pair", "wf"),
+    bar("Fm", "F4:4 Ab4:2 C5:4 eAb4:2", "walk"),
     bar("Bb", "Bb4:6 .:2 fF4:2 fG4:2", "walk"),
-    bar("Eb", "Eb4:2 G4:2 Bb4:2 G4:3 C5:3", "pair", "wp"),
+    Bar("Eb4:2 G4:2 Bb4:3 .:5", ".:7 fG4:2 aC5:3", "Eb2:5 . _Bb2:6", "k.....g.....", "wf"),
     bar("Gm", "Bb4:4 G4:2 D4:4 .:2", "moon"),
     bar("Ab", "C4:3 Eb4:3 G4:3 Bb4:3", "walk", "wa"),
     bar("Cm", "C5:5 .:3 fG4:4", "pair", "wp"),
@@ -77,13 +77,13 @@ henry = Song("HENRYS_HOUSE", 10, [
 # Coming back across the creek with the telescope. The opening of the
 # question turns upwards and the fifth widens to a sixth.
 ridge = Song("LENS", 8, [
-    Bar("G4:3 Bb4:3 ~Eb5:6", "G3:2 Bb3:2 Eb4:2 Bb3:2 dEb5:4",
-        "Eb2:4 _Bb2:2 Eb3:3 . _Bb2:2", "k...t.g...t.", "wp"),
-    bar("Bb", "D5:4 Bb4:2 G4:2 F4:4", "moon", "wa"),
+    Bar("G4:3 Bb4:3 lEb5:6", ".:2 Bb3:2 Eb4:2 .:3 fBb4:3",
+        "Eb2:5 . _Bb2:6", "g.....g.....", "wf"),
+    bar("Bb", "D5:4 Bb4:2 G4:2 F4:4", "moon"),
     bar("Ab", "C5:4 G4:2 Eb4:4 .:2", "pair", "wp"),
     bar("Eb", ".:2 G4:3 Bb4:3 C5:4", "walk"),
     bar("Fm", "Ab4:3 F4:3 C4:4 Eb4:2", "moon"),
-    bar("Cm", "G4:3 C5:3 Eb5:5 .", "pair", "wp"),
+    bar("Cm", "G4:3 C5:3 fEb5:5 .", "pair", "wp"),
     bar("Ab", "C5:4 Bb4:2 G4:3 Eb4:3", "moon"),
     bar("Bb", "F4:5 .:3 fD4:2 fF4:2", "walk"),
     bar("Eb", answer, "pair"),
@@ -92,12 +92,14 @@ ridge = Song("LENS", 8, [
     bar("Bb", "G4:4 F4:2 D4:3 F4:3", "walk"),
 ], meter=12)
 
+# On the way into the cave the two footsteps fall in together.
+# Leave the ends of the bars open before the stone rhythm takes over.
 ledge = Song("LEDGE", 9, [
-    bar("Cm", "G4:3 Eb4:3 C4:4 .:2", "step", "wa"),
+    bar("Cm", "G4:3 Eb4:3 C4:4 .:2", "step"),
     bar("Ab", "Eb4:4 .:2 G4:4 fAb4:2", "walk"),
     bar("Fm", "C5:4 Bb4:2 Ab4:4 F4:2", "step", "wp"),
     bar("G", "G4:4 .:2 D4:3 B3:3", "dim"),
-    bar("Db", "F4:3 Eb4:3 Db4:4 .:2", "step", "wa"),
+    bar("Db", "F4:3 Eb4:3 Db4:4 .:2", "step"),
     bar("Cm", "Eb4:4 .:2 G3:3 Bb3:3", "step"),
     bar("Ab", "C4:4 Eb4:2 G4:4 Eb4:2", "walk"),
     bar("G", "D4:3 B3:3 G3:4 .:2", "dim"),

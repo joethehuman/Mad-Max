@@ -1,17 +1,26 @@
 # Mad Max music
 
-The dedication sings E♭, G, B♭, G, C. The score keeps coming back to those notes. Its other recurring sound is the clock. It falls from D through B♭ to G. Inside the house, the last note rises a semitone.
+The dedication sings E♭, G, B♭, G, C. The score keeps coming back to those notes. The clock falls from D through B♭ to G. Inside the house, the last note rises a semitone to A♭. That distance between D and A♭ comes back whenever Vecna takes hold.
 
 | Track | Editable music | What changes in play |
 | --- | --- | --- |
 | 01 · Mad Max | [ride.py](ride.py) | A count-in at the school gives way to a syncopated lead. Keys take over at the record shop, the bass jumps octaves on the bridge, and the backbeat drains away near the graves. Each speaker at the gate gets a separate held phrase. |
-| 02 · Max’s Mind | [mind.py](mind.py) | The clock starts in the cemetery. The lower house, rafters and school reshape it on the next downbeat. A slow dance comes into focus as Max reaches the band room. |
-| 03 · Piggy Back | [school.py](school.py) | Eleven’s falling answer runs through three wings. A half-time break opens the fight. The part climbs as the bindings break. The second pulse carries the tune so the first can signal an opening. |
+| 02 · Max’s Mind | [mind.py](mind.py) | The clock starts in the cemetery. The lower house, rafters and school reshape it on the next downbeat. A slow dance comes into focus in the band room. The drums recede as the melody carries onto the empty floor. |
+| 03 · Piggy Back | [school.py](school.py) | Eleven’s falling B, A, G, E runs through three wings. Pulse two carries the tune. Short answers on pulse one leave space for attacks and the A–E counter signal. The fight opens in half time and builds to a double kick as the bindings break. |
 | 04 · First Run | [tape_audio.c](../src/tape_audio.c) | The original storm arrangement and the false ending keep their own timing. |
-| 05 · Vecna’s Mind | [journey.py](journey.py) and [puzzles.py](puzzles.py) | Holly completes Max’s phrase in 6/8. The clock ticks at 30-field intervals. Notes echo in the telescope, then the stones settle into groups of 3, 3 and 2. The tune thins to a few notes at the ladder. |
+| 05 · Vecna’s Mind | [journey.py](journey.py) and [puzzles.py](puzzles.py) | Holly completes Max’s phrase in 6/8. The clock ticks at 30-field intervals. Notes echo in the telescope. The stones move in groups of 3, 3 and 2, with a quieter repeat under the impacts. The tune thins to a few notes at the ladder. |
 | 06 · Final Run | [tape_audio.c](../src/tape_audio.c) | Lucas’s cassette leads into the original second run. The reunion and credits answer the dedication. |
 
-[Picture cues](../src/picture_audio.c) follow the film exposures. Time there is in displayed fields. Space the attacks in increasing order and let the envelopes decay over a held caption. The hospital tape has its own cue sheet in [tape.c](../src/tape.c).
+## Picture cues
+
+[The film score](../src/picture_audio.c) follows the displayed fields of each film. Count from zero at the first exposure. Dialogue holds stop this clock.
+
+- **Cemetery.** Start with low D against A♭ on the close-up. When Max lifts at field 103, bend the upper D toward E♭ against the stationary bass. The lightning breaks the chord. The first notes of the clock follow the cut to blue.
+- **Snow Ball.** The dance loses voices as the lights go. D and A♭ return at the red door, field 151. Leave space for the caption.
+- **School.** Eleven’s four notes first sound an octave below the action theme. Let “Max?” hang before the last two notes. Bring the beat in when the player takes control.
+- **Release.** Keep Max’s fall and recovery low. Bring back the dedication as she turns to run at field 244.
+
+Enter at most one event per field, in order. `P` retunes pulse one without a new attack. Follow a sustained `M` with a decaying `M` before any caption hold or cut. The hospital tape has its own cue sheet in [tape.c](../src/tape.c).
 
 ## Writing a bar
 
