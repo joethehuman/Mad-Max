@@ -428,8 +428,27 @@ def pavement():
         d.line((xx,112,xx-2,127),fill=INK)
     return im
 
+def rubble_piles():
+    # One bottom-aligned 24×16 study per pile, in course order. The gray
+    # faces stop below the curb tile, which uses all four pavement colors.
+    cell_w, cell_h = 24, 16
+    sheet = Image.open(STUDIES / "Rubble.png").convert("RGBA")
+    marks = [(x, w) for x, kind, w in ROUTE if kind == "rubble"]
+    if sheet.size != (cell_w * len(marks), cell_h):
+        raise ValueError("Rubble.png needs one 24×16 cell per rubble mark")
+    piles = {}
+    for i, (x, w) in enumerate(marks):
+        left = i * cell_w
+        cell = sheet.crop((left, 0, left + cell_w, cell_h))
+        bounds = cell.getbbox()
+        if not bounds or bounds[0] != 0 or bounds[2:] != (w, cell_h):
+            raise ValueError(f"Rubble at {x} must span {w} pixels from the lower left")
+        piles[x] = cell.crop((0, 0, w, cell_h))
+    return piles
+
 def hazards():
     im=layer()
+    piles = rubble_piles()
     for x,kind,w in ROUTE:
         if kind in ('clear','bird'):continue
         obj=Image.new('RGBA',(w+12,35));d=ImageDraw.Draw(obj);l,r=5,w+4
@@ -459,24 +478,8 @@ def hazards():
                 d.line((mid-1,stripe,mid+1,stripe),fill=LIGHT,width=2)
                 d.rectangle((a,base-1,a+width-1,base),fill=INK)
         elif kind=='rubble':
-            # Separate rounded stones: a broad exposed face, a darker shoulder,
-            # and small loose chips at the feet. Vary the profile at each mark.
-            for dx,h,ww in [(0,4,w//3),(w//4,10,w//2),(w*2//3,6,w//3)]:
-                a=l+dx
-                h=max(3,h+rng.randrange(-2,2))
-                crown=a+max(2,ww//3)
-                d.polygon([(a-1,21),(a,21-h//2),(crown,22-h),
-                           (a+ww-2,22-h),(a+ww,20-h//3),(a+ww-1,22),(a+1,23)],fill=INK)
-                d.polygon([(a,20),(a+1,21-h//2),(crown,22-h),
-                           (a+ww-3,22-h),(crown+1,20)],fill=STONE_LIGHT)
-                d.line((crown,22-h,crown+2,22-h),fill=STONE_LIGHT)
-            # Keep the narrow crown in shadow in the cell shared with
-            # the curb. Its four pavement inks are already in use.
-            seam = 107 - rise_at(x)
-            top = (seam // 8 + 1) * 8 - (98 - rise_at(x))
-            cap = obj.crop((0, 0, obj.width, top))
-            obj.paste(INK, (0, 0, obj.width, top), cap)
-            d.point((l-2,22),fill=INK);d.line((r,23,r+2,22),fill=INK)
+            pile = piles[x]
+            obj.alpha_composite(pile, (l, 23 - pile.height))
         else:
             for _ in range(2*w):
                 a=rng.randint(l,r);yy=22+round(rng.uniform(-4,4)*sin(pi*(a-l)/w))
