@@ -69,6 +69,7 @@ void pig_draw(void) BANKED;
 void pig_hud_load(void) BANKED;
 void pig_hud_draw(uint8_t old_health,uint8_t old_boss) BANKED;
 void pig_cue(uint8_t cue) BANKED;
+void pig_score_start(void) BANKED;
 void pig_score(void) BANKED;
 
 /* Launch knuckles on the 32-pixel punch cel. */

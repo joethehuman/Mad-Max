@@ -2,73 +2,89 @@
 #include "story_film.h"
 #include "score.h"
 
-/* Spotting sheet in displayed fields. A note, a little percussion or
-   moving air, never two attacks on the same scanline. Each voice decays
-   in hardware while we wait for a caption to be acknowledged. */
-enum { END, MELODY, ANSWER, PEDAL, BASS, NOISE };
+/* Spotting sheet in displayed fields. Write at most one cue per field.
+   A sustained 0x10 pulse must give way to a decaying note on that same
+   channel before any caption hold or cut. */
+enum { END, MELODY, ANSWER, PEDAL, BASS, NOISE, PITCH };
 typedef struct { uint16_t at, period; uint8_t voice, shape; } Cue;
 #define M(t,n,e) {t,N_##n,MELODY,e}
 #define A(t,n,e) {t,N_##n,ANSWER,e}
 #define W(t,n,l) {t,N_##n,PEDAL,l}
 #define B(t,n,l) {t,N_##n,BASS,l}
 #define X(t,p,e) {t,p,NOISE,e}
+/* Change the first pulse period without restarting the envelope. */
+#define P(t,n,d) {t,N_##n+(d),PITCH,0}
 #define STOP {0,0,END,0}
 
 static const Cue cemetery[]={
-    /* The opening notes rise with Max. The expected high C never lands. */
-    W(0,Eb4,218),M(10,Eb4,0x36),A(43,G4,0x26),
-    W(71,Ab3,211),M(83,Bb4,0x36),X(114,0x64,0x24),
-    W(126,C4,218),A(143,G4,0x25),M(174,Bb4,0x36),
-    W(200,B3,221),A(220,Ab4,0x27),
-    W(246,Bb3,201),X(251,0x73,0x24),M(274,D4,0x36),
-    A(310,Ab3,0x35),W(320,A3,210),M(342,E4,0x35),
-    X(374,0x64,0x74),B(375,C4,165),M(380,C4,0x53),
-    A(394,D4,0x43),X(402,0x55,0x52),B(405,D4,171),
-    X(442,0x63,0x33),W(458,D4,195),
-    A(495,Ab3,0x36),W(514,D4,201),M(553,E3,0x26),STOP
+    /* The red door and the grave share a tritone. A low D is already
+       under her when the close-up cuts in. The Ab stays behind. */
+    B(0,D3,243),M(1,Ab3,0x10),A(2,D3,0x46),X(4,0x65,0x34),
+    A(34,Eb4,0x26),W(56,D3,195),M(66,Ab3,0x26),A(73,D4,0x26),
+    /* Lift. Bend one held D up a semitone against a fixed low D.
+       The pitch reaches Eb at full extension without a second attack. */
+    B(103,D3,236),M(104,D4,0x10),A(106,D3,0x36),
+    P(128,D4,1),P(136,D4,2),A(139,Ab3,0x26),P(143,D4,3),P(149,D4,5),
+    B(157,D3,232),P(158,D4,7),P(165,D4,9),P(172,D4,11),
+    P(178,D4,13),A(181,D4,0x26),P(184,D4,15),P(190,D4,17),
+    P(196,D4,19),P(202,D4,21),P(208,D4,23),W(211,D3,145),
+    P(214,Eb4,0),M(219,Eb4,0x36),
+    /* Lucas reaches. The low end slips a half-step at a time. */
+    B(247,Bb3,183),X(248,0x64,0x33),M(254,F3,0x36),
+    A(281,Ab3,0x25),B(296,A3,193),M(301,Eb4,0x36),
+    A(324,D4,0x25),B(343,Ab3,119),M(349,D3,0x47),
+    X(374,0x64,0x64),B(375,D3,127),A(376,Ab3,0x43),
+    X(394,0x54,0x52),M(397,Eb4,0x33),
+    /* Blue. The first notes of the clock in the other cemetery. */
+    W(434,D3,246),M(459,D4,0x37),A(479,D4,0x16),
+    W(501,Bb3,223),M(511,Bb3,0x37),W(559,G3,161),M(563,G3,0x36),STOP
 };
 static const Cue dance[]={
-    /* The radio, lights failing above the dance floor, and then an
-       empty beat on MAXINE. The last two hits cue the cast and impact. */
-    X(0,0x32,0x33),W(6,D4,202),X(28,0x63,0x24),
-    M(64,D4,0x35),A(65,D3,0x32),W(91,A3,182),
-    X(112,0x24,0x42),M(121,A4,0x33),X(135,0x24,0x42),
-    M(143,F5,0x33),M(150,C5,0x33),X(151,0x24,0x53),
-    B(160,Ab3,210),M(184,F4,0x33),A(214,E4,0x26),
-    W(236,D4,210),M(264,D4,0x45),
-    B(335,Bb3,159),M(351,Gb3,0x34),X(365,0x62,0x32),
-    M(374,G2,0x64),W(381,C4,130),A(405,Db4,0x43),
-    X(422,0x46,0x74),B(423,C4,203),M(432,Ab3,0x44),
-    A(450,D3,0x33),W(475,D4,172),X(488,0x74,0x24),STOP
+    /* A dance heard from the far end of the room. Take it apart
+       with the lights, one voice at a time. */
+    W(0,F4,218),M(4,C5,0x27),A(25,F4,0x15),
+    M(36,A4,0x36),W(57,C4,168),M(68,F4,0x27),
+    A(92,C4,0x25),W(103,D4,157),M(107,E4,0x25),
+    X(118,0x23,0x21),X(139,0x24,0x31),
+    /* The same D and Ab as the first possession. */
+    B(151,D3,242),M(152,Ab3,0x10),A(153,D3,0x46),
+    W(207,D3,198),A(211,Eb4,0x26),M(221,Ab3,0x26),
+    B(259,Ab3,159),M(264,D3,0x37),
+    /* Let everything decay before the dialogue can hold. */
+    W(324,D3,171),A(343,Ab3,0x25),X(365,0x62,0x32),
+    M(374,G2,0x54),B(382,C4,159),A(386,Db4,0x33),
+    X(409,0x46,0x54),B(414,C4,166),M(421,Ab3,0x44),
+    A(450,D3,0x26),W(465,D4,184),X(482,0x74,0x24),STOP
 };
 static const Cue arrival[]={
-    /* A question from the corridor. Answer it from behind the doors. */
-    W(0,D4,210),A(15,A3,0x35),M(44,D4,0x36),
-    W(76,F4,199),A(92,C4,0x26),M(125,A4,0x35),
-    A(153,F4,0x34),W(163,Ab3,167),
-    X(192,0x65,0x42),B(193,D4,155),A(201,Ab3,0x35),
-    X(224,0x54,0x53),B(225,E4,152),M(227,Gb4,0x44),
-    X(250,0x74,0x33),A(257,D4,0x34),
-    W(285,C4,138),M(289,E4,0x43),
-    X(303,0x43,0x21),A(312,B3,0x32),X(322,0x43,0x21),
-    W(329,D4,128),M(333,Gb4,0x34),X(344,0x43,0x21),
-    A(351,Ab3,0x33),X(364,0x43,0x21),B(371,E4,76),STOP
+    /* Eleven's B A G E an octave down. Give her first note a
+       faint echo, then let "Max?" go unanswered. */
+    W(0,E3,245),M(6,B3,0x37),A(22,B3,0x17),
+    M(48,A3,0x37),W(57,E3,237),
+    W(119,E3,225),M(131,G3,0x37),A(155,D4,0x17),
+    M(174,E3,0x37),
+    /* A low vibration behind the doors. Carry it onto the first
+       steps down the hall, leaving the beat for the fight. */
+    W(213,D3,244),M(214,Ab3,0x10),A(217,D3,0x26),
+    X(224,0x65,0x22),A(242,Eb4,0x17),M(262,Ab3,0x25),
+    W(285,E3,232),M(292,B3,0x37),A(316,G3,0x16),
+    W(339,B3,170),M(342,A3,0x26),A(369,E3,0x16),STOP
 };
 static const Cue release[]={
-    /* Shoes find the gym floor. Eleven holds the chord until Max runs.
-       The tape's rhythm takes shape before the first storm. */
-    X(0,0x64,0x44),B(1,Ab3,192),M(9,Eb4,0x45),
-    A(33,Bb3,0x34),X(52,0x53,0x44),W(55,Eb4,212),
-    M(77,G4,0x45),A(109,Eb4,0x26),W(123,Ab3,228),
-    M(145,Bb4,0x45),A(166,G4,0x35),
-    B(188,Bb3,216),M(199,F4,0x35),A(220,D4,0x35),
-    B(244,C4,149),M(246,G4,0x45),A(266,Eb4,0x34),
-    X(277,0x43,0x21),W(280,G4,51),B(284,C4,115),
-    A(297,G4,0x33),X(301,0x43,0x21),M(312,Bb4,0x45),
-    B(324,Ab3,141),X(329,0x43,0x21),A(343,Eb4,0x33),
-    X(352,0x53,0x21),B(364,Bb3,138),M(373,G4,0x45),
-    X(383,0x54,0x21),A(393,D4,0x34),B(404,C4,178),
-    M(411,C4,0x46),A(437,G3,0x34),W(444,C4,89),STOP
+    /* Eleven is still holding him back. Don't resolve at the fall.
+       Give Max a low answer as she looks up. */
+    B(0,C4,195),M(3,G3,0x37),A(25,Ab3,0x26),
+    X(49,0x63,0x34),B(50,Ab3,209),M(59,Eb4,0x27),A(86,C4,0x25),
+    W(104,G3,239),M(117,G3,0x37),A(141,D4,0x26),
+    B(163,C4,221),M(169,Eb4,0x37),A(201,G3,0x26),
+    W(218,G3,135),
+    /* Max takes over when she turns to run. */
+    B(244,C4,141),M(249,Eb4,0x37),M(273,G4,0x36),
+    W(282,G4,68),B(295,Ab3,152),M(297,Bb4,0x36),
+    A(315,Eb4,0x25),M(321,G4,0x36),B(336,Bb3,121),
+    M(345,C5,0x46),X(358,0x43,0x21),A(369,Bb4,0x25),
+    B(376,C4,182),M(390,G4,0x36),X(396,0x43,0x21),
+    M(416,Eb4,0x36),W(431,G3,115),A(446,C4,0x25),STOP
 };
 static const Cue capture[]={
     /* A false resolution. Let the light die out before the line,
@@ -123,6 +139,10 @@ void picture_score(uint8_t scene,uint16_t length){
             case PEDAL: round_note(pitch,shape,SOFT);break;
             case BASS:  round_note(pitch,shape,FULL);break;
             case NOISE: grit(pitch,shape);break;
+            case PITCH:
+                APU_WRITE(NR13_REG,pitch);
+                APU_WRITE(NR14_REG,pitch>>8);
+                break;
         }
     }
     while(t++<length)story_emit(0);

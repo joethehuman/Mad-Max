@@ -1,6 +1,8 @@
 #ifndef MAD_MAX_MIND_PLATES_H
 #define MAD_MAX_MIND_PLATES_H
 #include "game.h"
+#include "music.h"
+extern uint8_t maze_crossing;
 #include <string.h>
 extern uint16_t maze_room_colors[28];
 /* These routines execute in the plate's own ROM bank, under the dark transition palette. */
@@ -20,12 +22,16 @@ static inline void load_maze_plate(const MazePlate *p){
     uint16_t n=p->tiles;
     VBK_REG=0;
     set_data((uint8_t*)0x8800,p->patterns,(n>256?256:n)*16u);
+    /* Keep the ostinato moving through a dark doorway. A banked call
+       restores the plate bank before the next VRAM transfer. */
+    if(maze_crossing)music_tick();
     if(n>256){
         VBK_REG=1;
         uint16_t upper=n-256u;
         set_data((uint8_t*)0x9000,p->patterns+4096u,(upper>128u?128u:upper)*16u);
         if(upper>128u)set_data((uint8_t*)0x8800,p->patterns+6144u,(upper-128u)*16u);
     }
+    if(maze_crossing)music_tick();
     VBK_REG=1;set_bkg_tiles(0,0,p->cols,18,p->attrs);
     VBK_REG=0;set_bkg_tiles(0,0,p->cols,18,p->map);
     /* A few map cells under the same dark transition as the plate.

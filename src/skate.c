@@ -5,6 +5,8 @@
 #include "campaign.h"
 #include "course.h"
 #include "motion_video.h"
+#include "music.h"
+#include "score_ride.inc"
 
 volatile uint8_t mark;
 volatile uint16_t world_x,camera;
@@ -13,7 +15,6 @@ void road_birds_init(void) BANKED;
 uint8_t road_height(uint16_t x) BANKED;
 void road_caption(uint8_t index) BANKED;
 
-void music(uint8_t area);
 static uint16_t next_col;
 static uint8_t sub,speed,phase,push_time,granted;
 uint8_t z,air;
@@ -38,7 +39,11 @@ void skate_follow(void) BANKED {
     if(next_col<left){road_column(left+21);next_col=left;}
     else if(next_col>left){road_column(left);next_col=left;}
 }
-static uint8_t district(void){return world_x<2020?0:world_x<4050?1:2;}
+/* The shop sign, cones and headstones change the arrangement on the
+   next downbeat. Checkpoint starts take the local verse immediately. */
+static uint8_t district(void){
+    return world_x<1840?MUSIC_CAMPUS:world_x<3930?MUSIC_RECORDS:world_x<6000?MUSIC_BRIDGE:MUSIC_HEADSTONES;
+}
 static uint8_t ride_palette(void){
     return world_x>>7;
 }
@@ -72,20 +77,26 @@ void begin_ride(uint8_t show_intro) BANKED {
     VBK_REG=1;set_bkg_data(204,4,curb);fill_bkg_rect(0,17,32,1,12);
     VBK_REG=0;set_bkg_tiles(0,17,32,1,edge);
     uint8_t opening=show_intro && world_x<72;
-    if(opening)intro_stage(1);
+    if(opening){intro_stage(1);music_start(MUSIC_PUSH_OFF);}
     SHOW_BKG;
     draw_max(COAST,world_x-camera,pavement(),(uint8_t)camera);
     SHOW_SPRITES;chapter_state=RIDE;
     if(pending_tracks[active_slot]==1){chapter_state=TRANCE;timer=0;silence();road_caption(15);}
     else if(opening && !intro_wait()){chapter_state=TITLE;return;}
-    else chime(8);
-    if(chapter_state==RIDE)action_start();
+    else{
+        music_start(district());
+        action_start();
+    }
+}
+static void wheels(uint8_t tone,uint8_t env){
+    hold_noise=5;
+    grit(tone,env);
 }
 static void crash(uint8_t reason){
     action_end();chapter_state=CRASH;timer=0;speed=jump_buffer=0;height=lift=0;
     impact=reason;
     if(impact!=HIT_OVERHEAD)z=air=0;
-    grit(0x64,0x72);
+    wheels(0x64,0x72);
 }
 void skate_crash_tick(void) BANKED {
     /* Show the actual point of contact before the fall and retry card. */
@@ -112,7 +123,7 @@ static void accelerate(uint8_t j){
         if(!air && !tuck_time){
             if(!push_time){
                 push_time=34;
-                if(!rough_time && !clean_boost)grit(0x23,0x21);
+                if(!rough_time && !clean_boost)wheels(0x23,0x21);
             }
             uint8_t cap=cruising();
             uint8_t step=rough_time?1:3;
@@ -138,8 +149,8 @@ static void land(uint8_t j){
         }
         /* The rear wheels answer the first contact four fields later.
            Keep the push, takeoff and landing at distinct pitches. */
-        grit(0x43,0x41);
-    }else grit(0x43,0x32);
+        wheels(0x43,0x41);
+    }else wheels(0x43,0x32);
     jump_clear=0;
 }
 void ride(uint8_t j,uint8_t hit) BANKED {
@@ -149,7 +160,7 @@ void ride(uint8_t j,uint8_t hit) BANKED {
     uint16_t before=world_x;
     ++phase;
     if(rough_time)--rough_time;
-    if(clean_boost && --clean_boost==20 && !air && !(j&J_LEFT))grit(0x34,0x31);
+    if(clean_boost && --clean_boost==20 && !air && !(j&J_LEFT))wheels(0x34,0x31);
     if(tuck_time)--tuck_time;
     if(!air && (hit&(J_DOWN|J_B)))tuck_time=DUCK;
     if((j&(J_DOWN|J_B)) && tuck_time<6)tuck_time=6;
@@ -158,7 +169,7 @@ void ride(uint8_t j,uint8_t hit) BANKED {
     if(jump_buffer && !(j&(J_B|J_DOWN)))tuck_time=0;
     accelerate(j);
     if(jump_buffer && !air && !tuck_time){
-        jump_buffer=0;lift=POP;height=0;air=1;grit(0x24,0x32);
+        jump_buffer=0;lift=POP;height=0;air=1;wheels(0x24,0x32);
     }
     if(jump_buffer)--jump_buffer;
     if(air){
@@ -174,7 +185,7 @@ void ride(uint8_t j,uint8_t hit) BANKED {
         uint16_t far=m->x+m->width;
         uint8_t bird=road_bird_step(m->kind==BIRD?m->x:0,world_x,pavement()-z,!air && tuck_time);
         if(bird==BIRD_HIT){crash(HIT_OVERHEAD);return;}
-        if(bird==BIRD_SWEEP && !air && !tuck_time && clean_boost<17)grit(0x35,0x32);
+        if(bird==BIRD_SWEEP && !air && !tuck_time && clean_boost<17)wheels(0x35,0x32);
         if(bird==BIRD_PASSING && tuck_time<2)tuck_time=2;
         if((m->kind==RUBBLE || m->kind==CONES) && world_x>=m->x && world_x<far && z<5){
             crash(HIT_RUBBLE);return;
@@ -186,12 +197,12 @@ void ride(uint8_t j,uint8_t hit) BANKED {
         if(m->kind==GAP && world_x+3>=m->x && world_x<far+3 && z<3 && !granted
            && !(air && lift>0 && world_x<m->x)){
             if(air && lift<0 && world_x+3>=far){
-                granted=1;clean_boost=0;speed=(speed*3u)>>2;rough_time=18;grit(0x47,0x53);
+                granted=1;clean_boost=0;speed=(speed*3u)>>2;rough_time=18;wheels(0x47,0x53);
             }else{crash(world_x<m->x+4?HIT_LIP:SHORT_LANDING);return;}
         }
         if(m->kind==ROUGH && world_x>=m->x && world_x<far && z<4){
             if(!granted){
-                grit(0x47,0x53);rough_time=32;granted=1;clean_boost=0;
+                wheels(0x47,0x53);rough_time=32;granted=1;clean_boost=0;
                 if(clean_jumps)--clean_jumps;
             }
             if(speed>ROLL_SPEED)speed=(speed-ROLL_SPEED>7)?speed-7:ROLL_SPEED;
@@ -218,7 +229,10 @@ void ride(uint8_t j,uint8_t hit) BANKED {
         if(to>from && speed>1)--speed;
         if(to<from && speed<FAST_SPEED)++speed;
     }
-    if(world_x<FINISH-150)music(district());
+    music_request=district();
+    /* Let the beat die away on the last fast roll. If Max brakes
+       outside the gate, the clock keeps her company. */
+    if(world_x<FINISH-96 || speed<ROLL_SPEED)music_tick();
 }
 uint8_t skate_pose(uint8_t j) BANKED {
     if(chapter_state==CRASH){

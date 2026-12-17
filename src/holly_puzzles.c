@@ -1,5 +1,7 @@
 #pragma bank 228
 #include "score.h"
+#include "music.h"
+#include "score_puzzles.inc"
 #include "holly_puzzles.h"
 #include "holly_board_art.h"
 #include "mind.h"
@@ -24,32 +26,26 @@ static uint8_t notice_done(uint8_t input) {
     return 1;
 }
 
-/* The quiet voice is independent of lock position, line of sight and
-   stone layout. Leave the other three free for the player's hands. */
-static uint16_t thought;
-static void board_tone(void) {
-    switch(thought++){
-        case 0:   round_note(N_C4,192,SOFT);break;
-        case 58:  round_note(N_G4,111,SOFT);break;
-        case 185: round_note(N_Eb4,171,SOFT);break;
-        case 259: round_note(N_F4,112,SOFT);break;
-        case 336: round_note(N_Ab3,186,SOFT);break;
-        case 463: round_note(N_Eb4,165,SOFT);break;
-        case 548: round_note(N_G3,234,SOFT);break;
-        case 739: thought=0;break;
-    }
+/* A turn of the cap or a shove gets the channel immediately. */
+static void dial(uint8_t noise,uint8_t level,uint16_t pitch){
+    hold_second=8;hold_noise=4;
+    grit(noise,level);pluck(pitch,0x32);
 }
-/* Continue the current room or puzzle phrase underneath the text.
-   Only a new A press turns a page, including after a held interaction. */
+static void discovery(void){
+    music_start(MUSIC_FOUND);
+    mind_sound(3);
+    music_tick();
+}
+
 uint8_t holly_wait(uint8_t last_page) BANKED {
     uint8_t last=joypad();
     for(;;){
         vsync();
         uint8_t keys=joypad();
-        if(holly_board)board_tone();
+        if(holly_board)music_tick();
         else journey_music();
         if(keys & ~last & J_A){
-            grit(0x24,0x12);
+            hold_noise=4;grit(0x24,0x12);
             if(last_page)field_dismiss();
             return keys;
         }
@@ -57,7 +53,6 @@ uint8_t holly_wait(uint8_t last_page) BANKED {
     }
 }
 static void open_board(void) {
-    thought=0;
     silence();
     tape_dim_display();
     SPRITES_8x8;
@@ -78,7 +73,7 @@ static uint8_t leave_board(uint8_t solved) {
     return solved;
 }
 static uint8_t pressed(uint8_t keys) {
-    board_tone();
+    music_tick();
     uint8_t edges = keys & ~previous_keys;
     previous_keys = keys;
     return edges;
@@ -139,8 +134,10 @@ uint8_t holly_clock(void) BANKED {
     vsync();
     holly_lid_light();
     holly_board = HOLLY_BOARD_CLOCK;
+    music_start(MUSIC_CLOCK);
     for (;;) {
-        vsync();
+        if (mind_map_count) mind_still_frame();
+        else vsync();
         uint8_t keys = joypad(), edge = pressed(keys);
         if (edge & J_SELECT) {
             notice_frames=0;
@@ -154,7 +151,8 @@ uint8_t holly_clock(void) BANKED {
         if (edge & J_B) return leave_board(0);
         if (edge & J_A) {
             if (test_lock(wheel,history,&count)) break;
-            grit(0x56, 0x42);bell(N_C3,0x32);
+            hold_first=8;hold_noise=5;
+            grit(0x56,0x42);bell(N_C3,0x32);
             continue;
         }
         uint8_t move = direction(keys, edge, 9);
@@ -165,15 +163,15 @@ uint8_t holly_clock(void) BANKED {
         if (move == J_UP) wheel[selected] = wheel[selected]==CLOCK_SIGNS-1 ? 0 : wheel[selected]+1;
         if (move == J_DOWN) wheel[selected] = wheel[selected] ? wheel[selected]-1 : CLOCK_SIGNS-1;
         if (move == J_UP || move == J_DOWN) {
-            grit(0x17,0x31);
-            pluck(move==J_UP?N_Bb4:N_G4,0x32);
-        } else grit(0x15,0x21);
+            dial(0x17,0x31,move==J_UP?N_Bb4:N_G4);
+        } else {hold_noise=4;grit(0x15,0x21);}
         clock_wheels(wheel, selected);
     }
-    mind_sound(3);
+    discovery();
     for (uint8_t y = 0; y != 15; ++y) {
         holly_drawer_row(y);
-        vsync();
+        mind_still_frame();
+        music_tick();
     }
     field_strip(STRIP_SAY_GLASS);
     holly_wait(MORE_DIALOGUE);
@@ -247,6 +245,7 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
     set_bkg_palette(0, 8, scope_colors);
     SHOW_SPRITES;
     holly_board = HOLLY_BOARD_SCOPE;
+    music_start(MUSIC_TELESCOPE);
     if(!aligned){
         while(!notice_done(pressed(joypad())))vsync();
         return leave_board(0);
@@ -263,15 +262,18 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
         if (move == J_DOWN && zoom > 0) --zoom;
         if (edge & J_A) {
             angle = (angle + 1) & 3;
-            grit(0x19,0x31);pluck(N_C4,0x32);
+            dial(0x19,0x31,N_C4);
         }
         if (old_pan!=pan || old_zoom!=zoom || (edge&J_A)) {
             uint8_t next=focused(pan,zoom,angle);
-            if (old_zoom!=zoom) {grit(0x32,0x22);pluck(zoom>old_zoom?N_G4:N_Eb4,0x32);}
+            if (old_zoom!=zoom)dial(0x32,0x22,zoom>old_zoom?N_G4:N_Eb4);
             if (old_pan!=pan || old_zoom!=zoom) change_view(zoom,pan,angle,next);
             else { turn_cap(angle,next); vsync(); }
             if(old_zoom!=zoom || next!=match){
-                if(next)chime(7);
+                if(next){
+                    hold_first=hold_second=16;
+                    pluck(N_C4,0x45);bell(N_G4,0x44);
+                }
                 field_strip(next?STRIP_FOCUS:STRIP_ZOOM_1+zoom);
                 match=next;
             }
@@ -282,21 +284,22 @@ uint8_t holly_scope(uint8_t aligned) BANKED {
             if (++steady == 45) break;
         } else steady = 0;
     }
-    mind_sound(3);
+    discovery();
     /* Keep the actual sighting, even at either end of the focus band.
        Each page samples a new A edge, including after the last cap turn. */
     field_strip(STRIP_SAY_FOCUS);
     holly_wait(MORE_DIALOGUE);
     field_strip(STRIP_SAY_CAVE);
     board_wait();
-    tape_dim_display();
+    tape_dim_display();music_tick();
     holly_confirm_view(0);
     vsync();
     set_bkg_palette(0, 8, scope_colors);
+    music_tick();
     /* Show the discovered cave once Holly's line has been dismissed. */
     uint8_t last=joypad();
     for(uint8_t frame=0;frame<150;++frame){
-        vsync();
+        vsync();music_tick();
         uint8_t keys=joypad();
         if(keys & ~last & J_A)break;
         last=keys;
@@ -381,7 +384,8 @@ static void undo_push(void) {
     player_cell=stones[stone]-delta[facing];
     ticks=repeat_key=0;motion=WALK;
     place_pieces();
-    grit(0x23,0x42);chime(3);
+    hold_noise=5;hold_first=hold_second=12;
+    grit(0x23,0x42);pluck(N_G3,0x43);bell(N_Eb4,0x43);
     board_notice(STRIP_UNDONE,40);
 }
 static void stone_step(uint8_t dir) {
@@ -403,6 +407,7 @@ static void stone_step(uint8_t dir) {
         /* One knock per attempted shove, even when the pad stays down. */
         repeat_key=0;
         motion=BLOCK;ticks=4;
+        hold_first=8;hold_noise=6;
         grit(0x44,0x42);bell(N_C3,0x32);
         board_notice(cave_floor[dest]?STRIP_BLOCKED:STRIP_WALL,40);
         return;
@@ -415,7 +420,7 @@ static void stone_step(uint8_t dir) {
     motion=next==SHAFT?FINISH:PUSH;
     if(motion==PUSH)player_cell=next;
     ticks=7;
-    grit(0x45,0x43);
+    hold_noise=6;grit(0x45,0x32);
 }
 static void animate_move(void) {
     static const int8_t slide[]={0,-1,-3,-6,-10,-14,-16};
@@ -438,7 +443,7 @@ static void animate_move(void) {
             position(stones[moving_rock],slide[ticks]-7,&x,&y);
             piece(EFFECT_OAM,DUST,5,x+4,y+7);
         }
-        if(!ticks){grit(0x62,0x52);bell(N_G2,0x42);}
+        if(!ticks){hold_first=8;hold_noise=6;grit(0x62,0x42);bell(N_G2,0x32);}
     }
     ENABLE_OAM_DMA;
 }
@@ -447,9 +452,10 @@ static void open_shaft(void) {
     field_strip(STRIP_SHAFT);
     for(uint8_t i=0;i<76;++i){
         vsync();
-        if(i==0)chime(4);
-        if(i==8)chime(7);
-        if(i==16)chime(10);
+        if(i==0){round_note(N_C4,192,FULL);pluck(N_Eb4,0x44);}
+        if(i==8)bell(N_G4,0x44);
+        if(i==16)pluck(N_Bb4,0x45);
+        if(i==24){bell(N_C5,0x56);pluck(N_Eb4,0x36);}
         /* Loose grit falls between the rails, then a smaller trickle. */
         DISABLE_OAM_DMA;
         if(i<12)piece(EFFECT_OAM,i<6?DUST:GRIT,5,x+4,y-2+i);
@@ -468,6 +474,7 @@ uint8_t holly_rocks(void) BANKED {
     holly_stones_light();
     SHOW_SPRITES;
     holly_board=HOLLY_BOARD_ROCKS;
+    music_start(MUSIC_STONES);
     for(;;){
         vsync();
         uint8_t keys=joypad(),edge=pressed(keys);
@@ -477,7 +484,7 @@ uint8_t holly_rocks(void) BANKED {
             if(keys&J_SELECT){
                 if(!reset){queued=repeat_key=0;board_notice(STRIP_HOLD,0);}
                 if(reset<RESET_HOLD && ++reset==RESET_HOLD){
-                    reset_stones();grit(0x34,0x43);board_notice(STRIP_RESET,36);
+                    reset_stones();hold_noise=6;grit(0x34,0x43);board_notice(STRIP_RESET,36);
                 }
             }else if(reset){
                 if(reset<RESET_HOLD)board_notice(STRIP_HOLD,60);

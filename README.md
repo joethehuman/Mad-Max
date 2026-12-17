@@ -2,25 +2,25 @@
 
 A six-track *Stranger Things* fan game for Game Boy Color and ModRetro Chromatic, built for Emma. The cartridge opens with an illustrated 2½-second dedication. Press A or Start to skip it.
 
-## RC2 local review
+## Release candidate 4
 
-This candidate combines [track presentation](docs/RC2-A.md), [Piggy Back](docs/RC2-B.md) and [storm courses and puzzles](docs/RC2-C.md) on RC1. The three notes describe the individual passes. The entrance owns the window until Play, then the hall shows the two-row waffle meter on the first gameplay frame. Only First Run walks forward at the light.
+[Mad Max v1.0-rc4](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc4) is the current private candidate for Chromatic testing. The [score](music/README.md) follows the ride into the cemetery, the changing rooms in both mindscapes and Eleven’s search and fight. The two storm runs keep their original arrangements. The complete ZIP includes the hardware checklist and verification notes.
 
-The post-playtest build carries the headstones through the last cemetery gate and gives Eleven the same short haircut in both school films. In the Snow Ball, each attack leaves an opening. The last push sends Vecna up and out through his side of the gym before the original release film. `tools/piggy-course-check.py` plays both exits and checks the visible sprites.
-
-Each track opens on its playable scene. Release the previous button and press A or Start to play. B returns to Track List, or to the title in developer mode. Resuming inside a level or retrying immediately skips the card. Build the checked-out candidate with `ASEPRITE=headless ./build.sh`. Verify the resulting `build/Mad Max.gbc` with the checks below.
-
-## Archived RC1 package
-
-[Mad Max v1.0-rc1](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc1) is the private candidate for physical Chromatic testing. It preserves the approved Batch 4 game at `3305e0d` byte for byte. Gameplay, art, films, sound, menus and progression are frozen. Reserve `v1.0.0` for the Christmas 2026 Edition after hardware approval.
-
-[Verification and build identity](docs/Release-v1.0-rc1.md) · [Chromatic checklist](docs/Hardware-checklist.md) · [Controls](#tracks-and-controls)
-
-**Play offline** by downloading the standalone HTML asset or opening `v1.0-rc1/play.html` in the unzipped complete package. Choose **Play with sound**. The player contains the verified cartridge and emulator. It keeps a separate RC1 tape store where the browser permits local-file storage. Keep the file in the same location and browser profile if you want to resume. Browser saves can disappear when site data is cleared.
+**Play offline** by downloading the standalone HTML asset or opening `v1.0-rc4/play.html` in the unzipped complete package. Choose **Play with sound**. The player contains the verified cartridge and emulator. It keeps a separate RC4 tape store where the browser permits local-file storage. Keep the file in the same location and browser profile if you want to resume. Browser saves can disappear when site data is cleared.
 
 **Play the ROM** by opening the supplied `.gbc` in a Game Boy Color emulator. For a local ModRetro preview from this checkout, pass the exact ROM path to `node preview.mjs`. Without an argument it uses the current build. The player snapshots the cartridge and prints its SHA-256.
 
-**For print**, open `v1.0-rc1/Screenshots/index.html` in the complete package or `Screenshots/index.html` in the screenshots download. The six box options are spoiler-free. Booklet, cinema and personal images are grouped separately. Place the original PNGs at their 10:9 aspect ratio.
+**For print**, open `v1.0-rc4/Screenshots/index.html` in the complete package or `Screenshots/index.html` in the screenshots download. The six box options are spoiler-free. Booklet, cinema and personal images are grouped separately. Place the original PNGs at their 10:9 aspect ratio.
+
+Each track opens on its playable scene. Release the previous button and press A or Start to play. B returns to Track List, or to the title in developer mode. Resuming inside a level or retrying immediately skips the card. Build the checked-out candidate with `ASEPRITE=headless ./build.sh`. Verify the resulting `build/Mad Max.gbc` with the checks below.
+
+### Earlier candidates
+
+- [RC3](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc3) updated Eleven’s two films in Piggy Back.
+- [RC2](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc2) combined [track presentation](docs/RC2-A.md), [Piggy Back](docs/RC2-B.md) and [storm courses and puzzles](docs/RC2-C.md).
+- [RC1](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc1) preserved the approved Batch 4 game at `3305e0d`. See its [verification notes](docs/Release-v1.0-rc1.md) and [Chromatic checklist](docs/Hardware-checklist.md).
+
+Reserve `v1.0.0` for the Christmas 2026 Edition after hardware approval.
 
 ## The cassette
 
@@ -44,24 +44,24 @@ Browser controls: arrows = D-pad; **Z** = A; **X** = B; **Enter** = Start; **Shi
 
 ## Building and testing
 
-To reproduce RC1 on a Mac with the ModRetro toolchain installed, start at the root of a clone containing the tag. Use a fresh directory so that generated art, film caches and batteries from earlier work cannot affect verification.
+To reproduce RC4 on a Mac with the ModRetro toolchain installed, start at the root of a clone containing the tag. Use a fresh directory so that generated art, film caches and batteries from earlier work cannot affect verification.
 
 ```sh
 (
 set -eu
 dest="$(mktemp -d)"
-git rev-parse 'v1.0-rc1^{commit}'
-git archive --format=tar -o "$dest/source.tar" v1.0-rc1
+git rev-parse 'v1.0-rc4^{commit}'
+git archive --format=tar -o "$dest/source.tar" v1.0-rc4
 mkdir "$dest/source"
 tar -xf "$dest/source.tar" -C "$dest/source"
 cd "$dest/source"
 ASEPRITE=headless ./build.sh
-printf '%s  %s\n' '32c9a1def7c93d735f1b48f254c6809d637586cd8b1b62ea11b37d34b65d5439' 'build/Mad Max.gbc' | shasum -a 256 -c -
+printf '%s  %s\n' '61f52bc51289ed6013a2b32e65009603aaa4cc69f2fb08696187539e2c159624' 'build/Mad Max.gbc' | shasum -a 256 -c -
 cmp 'build/Mad Max.gbc' build/web/mad-max/mad-max.gbc
 )
 ```
 
-RC1 used GBDK-2020 4.5.0, SDCC 4.5.1 #15267, Python 3.13.12, PyBoy 2.7.0, Pillow 12.3.0 and NumPy 2.5.5. The script looks under `~/Library/Application Support/modretro-chromatic/toolchain/.local` for `gbdk` and `pyboy-venv`. The headless path uses the project's cel exporter. Running `./build.sh` directly uses the local Aseprite application. Both paths read the editable masters. Use the headless path above for the release comparison.
+RC4 used GBDK-2020 4.5.0, SDCC 4.5.1 #15267, Python 3.13.12, PyBoy 2.7.0, Pillow 12.3.0 and NumPy 2.5.5. The script looks under `~/Library/Application Support/modretro-chromatic/toolchain/.local` for `gbdk` and `pyboy-venv`. The headless path uses the project's cel exporter. Running `./build.sh` directly uses the local Aseprite application. Both paths read the editable masters. Use the headless path above for the release comparison.
 
 The packed cartridge is `build/Mad Max.gbc`. Serve the development web export in `build/web/mad-max/` over HTTP. The standalone HTML in the release embeds this same ROM, Binjgb, settings and notices for direct offline use. The build checks the exact generated C file set in `tools/generated-c.list`, header, checksums, bank bounds, DMA alignment, film catalog, WRAM headroom and linked poses. If it reports stray files, keep your saves, move just `build/gen` aside and rerun the build. When generator inputs intentionally add or remove a translation unit, review and update the manifest from a clean build.
 
@@ -121,7 +121,7 @@ The title, reels, liner and credits use the saved `Campaign.aseprite`, `Reels.as
 
 - `tools/track_card.py` packs the title, slots and track pages. `src/track_card.c` changes selection and spindle positions on a hidden map, then switches maps at VBlank. Keep the six reel frames the same size.
 - `tools/field_cards.py` builds the entrance cards and the dialogue, hint, puzzle, pause and retry strips. The card packer checks the 48-tile limit. Track 03 packs the waffle meter, boss health and compact pause and retry controls separately in `tools/piggy_hud.py`. Live puzzle symbols remain separate. Film lettering lives in `tools/films/film_type.py`.
-- `src/opening_audio.c` and `src/reunion.c` share a five-note signature. `src/audio.c`, `src/mind_audio.c`, `src/piggy_audio.c`, `src/vecna.c` and `src/holly_puzzles.c` score the ride, house, school, ridge and puzzles. `src/tape_audio.c` carries the bedside melody through the opening in the rock and into the final run. The two runs share a beat and have different answers at the light.
+- `src/opening_audio.c` and `src/reunion.c` share a five-note signature. The [editable score](music/README.md) covers the ride, house, school, ridge and puzzles. `src/music.c` plays those parts on the four cartridge voices. `src/tape_audio.c` carries the bedside melody through the opening in the rock and into the final run. The two runs share a beat and have different answers at the light.
 - `src/picture_audio.c` cues the illustrations in LCD refreshes. The tape scene takes its cue points from the Track 05 master via `src/tape.c`. When retiming a shot, check the sound against the new exposures. The film records register writes before playback. Verify the recording fits and the display stays in sync with sound enabled.
 
 On a cleared side or in developer mode, Track 02 waits on the illustrated Snow Ball shot for a fresh A press. On first completion, that shot leads directly into the corridor. The replay check above verifies that the entire picture above the return strip stays unchanged.
