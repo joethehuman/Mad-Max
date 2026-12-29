@@ -1,10 +1,12 @@
 """Link the game's code and pull referenced generated art from a native archive."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import os
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-SDK = Path.home() / "Library/Application Support/modretro-chromatic/toolchain/.local/gbdk/bin"
+DEFAULT_SDK = Path.home() / "Library/Application Support/modretro-chromatic/toolchain/.local"
+SDK = Path(os.environ.get("MODRETRO_TOOLCHAIN") or DEFAULT_SDK) / "gbdk/bin"
 OBJECTS = ROOT / "build/cart-obj"
 LCC = SDK / "lcc"
 

@@ -1,7 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-sdk="$HOME/Library/Application Support/modretro-chromatic/toolchain/.local"
+sdk="${MODRETRO_TOOLCHAIN:-$HOME/Library/Application Support/modretro-chromatic/toolchain/.local}"
+export MODRETRO_TOOLCHAIN="$sdk"
 py="$sdk/pyboy-venv/bin/python"
 ase=${ASEPRITE:-/Applications/Aseprite.app/Contents/MacOS/aseprite}
 if [ "$ase" = headless ]; then

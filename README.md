@@ -1,20 +1,24 @@
 # Mad Max
 
-A six-track *Stranger Things* fan game for Game Boy Color and ModRetro Chromatic, built for Emma. The cartridge opens with an illustrated 2½-second dedication. Press A or Start to skip it.
+I made this six-track Game Boy Color adventure for Emma. Skate home through Hawkins, find a way through Max’s memories and make a run for the music. Two sides of a cassette hold two separate saves.
 
-[Read the illustrated manual](docs/Mad-Max-Manual.pdf) · 20 pages · [Download PDF](docs/Mad-Max-Manual.pdf?raw=1)
+An unofficial *Stranger Things* fan game.
 
-## Christmas 2026 Edition
+## [Christmas 2026 edition · v1.0.1](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0.1)
 
-[Download Mad Max v1.0.0](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0.0) for the offline player, cartridge ROM, checksum and screenshots. The Christmas cartridge matches [the tagged source](https://github.com/joethehuman/Mad-Max/tree/v1.0.0) at `2bca1a8`.
+**[Download the game and manual](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/mad-max-v1.0.1.zip)** · [Read the illustrated manual](docs/Mad-Max-Manual.pdf) (20 pages) · [Download PDF](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/Mad-Max-Manual.pdf)
 
-**Play offline** by downloading the standalone HTML asset or opening `v1.0.0/play.html` in the extracted `Mad Max v1.0.0` folder. Choose **Play with sound**. The player contains the verified cartridge and emulator. It keeps the RC5 save key for compatibility where the browser permits local-file storage. Keep the file in the same location and browser profile if you want to resume. Browser saves can disappear when site data is cleared.
+The game is free. Unzip the download and open `Play.html` in a browser, or open the `.gbc` file in a Game Boy Color emulator. You can also play on compatible hardware such as the ModRetro Chromatic.
 
-**Play the ROM** by opening the supplied `.gbc` in a Game Boy Color emulator. For a local ModRetro preview from this checkout, pass the exact ROM path to `node preview.mjs`. Without an argument it uses the current build. The player snapshots the cartridge and prints its SHA-256.
+[Offline player](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/mad-max-v1.0.1-offline.html) · [Cartridge ROM](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/mad-max-v1.0.1.gbc) · [Editable source](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/mad-max-v1.0.1-source.zip) · [Checksums](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/SHA256SUMS.txt) · [Licenses and credits](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/LICENSES.txt)
 
-**For print**, open `v1.0.0/Screenshots/index.html` inside the extracted `Mad Max v1.0.0` folder or `Screenshots/index.html` in the screenshots download. The six box options are spoiler-free. Booklet, cinema and personal images are grouped separately. Place the original PNGs at their 10:9 aspect ratio.
+Choose **Play with sound**. Use the arrows to move, Z for A, X for B, Enter for Start and Shift for Select. Keep the HTML file in the same location and browser profile to resume. Browser storage can be cleared or disabled. The player keeps the original save key.
 
-Each track opens on its playable scene. Release the previous button and press A or Start to play. B returns to Track List, or to the title in developer mode. Resuming inside a level or retrying immediately skips the card. Build the checked-out source with `ASEPRITE=headless ./build.sh`. Verify the resulting `build/Mad Max.gbc` with the checks below.
+The cassette dedication opens the game. Press A or Start to skip to the title. Choose **New Game** for a fresh tape. On each track, release the previous button and press A or Start to play. B returns to Track List. Resuming or retrying within a level skips the card.
+
+[The cassette](#the-cassette) · [Tracks and controls](#tracks-and-controls) · [Build from source](#building-and-testing) · [The closing cassette’s history](https://github.com/joethehuman/Mad-Max/commit/98f0cbfd3cd7ec1b2d8c76293312eac564d42883)
+
+The [original cartridge tag](https://github.com/joethehuman/Mad-Max/tree/v1.0.0) preserves the exact Christmas source. The v1.0.1 source adds the manual, license and updated build instructions. Both versions build the same ROM, byte for byte.
 
 ### Earlier candidates
 
@@ -46,24 +50,27 @@ Browser controls: arrows = D-pad; **Z** = A; **X** = B; **Enter** = Start; **Shi
 
 ## Building and testing
 
-To reproduce v1.0.0 on a Mac with the ModRetro toolchain installed, start at the root of a clone containing the tag. Use a fresh directory so that generated art, film caches and batteries from earlier work cannot affect verification.
+Start in a fresh checkout or extract the **Editable source** ZIP above. The Christmas build used GBDK-2020 4.5.0 with SDCC 4.5.1 #15267, Python 3.13.12, PyBoy 2.7.0, Pillow 12.3.0 and NumPy 2.5.5. The film packer needs the `png2hicolorgb` tool in `gbdk/bin`.
+
+If you have the ModRetro toolchain in its default location on macOS, go straight to the build step. Otherwise, create the following layout outside the source directory. Substitute the location of your unpacked [GBDK-2020 4.5.0](https://github.com/gbdk-2020/gbdk-2020/releases/tag/4.5.0) distribution.
 
 ```sh
-(
-set -eu
-dest="$(mktemp -d)"
-git rev-parse 'v1.0.0^{commit}'
-git archive --format=tar -o "$dest/source.tar" v1.0.0
-mkdir "$dest/source"
-tar -xf "$dest/source.tar" -C "$dest/source"
-cd "$dest/source"
-ASEPRITE=headless ./build.sh
-printf '%s  %s\n' 'fb39b5e4fd9f8a90d0caeba9f6e48d1d9b8bce445f8a8049503f9e113eb6a37b' 'build/Mad Max.gbc' | shasum -a 256 -c -
-cmp 'build/Mad Max.gbc' build/web/mad-max/mad-max.gbc
-)
+export MODRETRO_TOOLCHAIN="$HOME/gbc-tools"
+mkdir -p "$MODRETRO_TOOLCHAIN"
+ln -s /path/to/gbdk "$MODRETRO_TOOLCHAIN/gbdk"
+python3.13 -m venv "$MODRETRO_TOOLCHAIN/pyboy-venv"
+"$MODRETRO_TOOLCHAIN/pyboy-venv/bin/python" -m pip install pyboy==2.7.0 Pillow==12.3.0 numpy==2.5.5
 ```
 
-The Christmas edition used GBDK-2020 4.5.0, SDCC 4.5.1 #15267, Python 3.13.12, PyBoy 2.7.0, Pillow 12.3.0 and NumPy 2.5.5. The script looks under `~/Library/Application Support/modretro-chromatic/toolchain/.local` for `gbdk` and `pyboy-venv`. The headless path uses the project's cel exporter. Running `./build.sh` directly uses the local Aseprite application. Both paths read the editable masters. Use the headless path above for the release comparison.
+Build from the repository root. The headless exporter reads the editable Aseprite masters without a desktop session. To use the Aseprite application instead, set `ASEPRITE` to its executable path.
+
+```sh
+ASEPRITE=headless ./build.sh
+printf '%s  %s\n' fb39b5e4fd9f8a90d0caeba9f6e48d1d9b8bce445f8a8049503f9e113eb6a37b 'build/Mad Max.gbc' | shasum -a 256 -c -
+cmp 'build/Mad Max.gbc' build/web/mad-max/mad-max.gbc
+```
+
+For a local preview with the ModRetro plugin, pass the exact ROM path to `node preview.mjs`. The player snapshots the cartridge and prints its SHA-256.
 
 The packed cartridge is `build/Mad Max.gbc`. Serve the development web export in `build/web/mad-max/` over HTTP. The standalone HTML in the release embeds this same ROM, Binjgb, settings and notices for direct offline use. The build checks the exact generated C file set in `tools/generated-c.list`, header, checksums, bank bounds, DMA alignment, film catalog, WRAM headroom and linked poses. If it reports stray files, keep your saves, move just `build/gen` aside and rerun the build. When generator inputs intentionally add or remove a translation unit, review and update the manifest from a clean build.
 
@@ -135,3 +142,9 @@ On a cleared side or in developer mode, Track 02 waits on the illustrated Snow B
 - The jump input buffer and grace period after stepping off a ledge adapt GBVM's platform controller to Max's fixed-point movement. The MIT notice is in `licenses/GBVM-MIT.txt`. [Upstream platform controller](https://github.com/chrismaltby/gbvm/blob/bd6f41cc5e05cbe6601dcc7f8e2db89bed527fe3/src/states/platform.c)
 - The alternating records inside each save slot and the CRC-CCITT code adapt Moonwake's save writer. Max's save format stores progress, room and safe footing. The MIT notice is in `licenses/Moonwake-MIT.txt`. [Upstream save writer](https://github.com/sdiaoune/moonwake/blob/0f45f5c53b5d054cc27ccb7c6f022188a952ed8c/src/save.c)
 - The local GB Studio/Binjgb player includes its notices in `web/`. The Walkman object recording, Listener encounters, cinema timing, clock replies, maps and score were written for this game.
+
+## Making your own version
+
+The game is source-available. My original contributions, including code, artwork, music and the manual, are available under [Elastic License 2.0](LICENSE) to the extent I control those rights. You can change or remove the personal dedications in your own version. Keep required notices intact and mark your changes.
+
+See [permissions and credits](NOTICE.md) for the original artists, software licenses and limits on third-party material. No franchise rights or official endorsement are included.

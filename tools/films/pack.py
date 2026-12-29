@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+import os
 import json
 import inspect
 import re
@@ -26,7 +27,8 @@ from export_ase import frames as ase_frames, layered_frames
 from film_type import letter_picture
 
 BUILD = ROOT / "build/films"
-SDK = Path.home() / "Library/Application Support/modretro-chromatic/toolchain/.local/gbdk/bin"
+DEFAULT_SDK = Path.home() / "Library/Application Support/modretro-chromatic/toolchain/.local"
+SDK = Path(os.environ.get("MODRETRO_TOOLCHAIN") or DEFAULT_SDK) / "gbdk/bin"
 
 
 def native_plan(name, plan):
