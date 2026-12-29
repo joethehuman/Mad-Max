@@ -3,10 +3,10 @@
 #include "tape.h"
 #include "motion_video.h"
 
-/* Pulse 1 quotes the three-note synth hook of Kate Bush's "Running Up
-   That Hill" (B-flat, G, C). The answering phrases are for Max. The bars leave
-   room for its tail and for Max's feet. Pulses ride over a round bass line.
-   The noise channel belongs entirely to the physical world. */
+/* Pulse 1 plays the three-note cassette motif and Max's answers.
+   Leave space for the tail of each phrase and for her footsteps.
+   The pulse channels sit over a round bass line.
+   Keep the noise channel free for movement and environmental sounds. */
 enum { TIE, OFF, Ab2, Bb2, C3, Eb3, F3, G3, Ab3, Bb3, C4, Eb4, F4,
        G4, Ab4, Bb4, C5, Eb5, F5, G5 };
 static const uint16_t pitch[] = {

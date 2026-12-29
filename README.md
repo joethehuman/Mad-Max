@@ -2,26 +2,27 @@
 
 A six-track *Stranger Things* fan game for Game Boy Color and ModRetro Chromatic, built for Emma. The cartridge opens with an illustrated 2½-second dedication. Press A or Start to skip it.
 
-## Release candidate 5
+[Read the illustrated manual](docs/Mad-Max-Manual.pdf) · 20 pages · [Download PDF](docs/Mad-Max-Manual.pdf?raw=1)
 
-[Mad Max v1.0-rc5](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc5) is the current private candidate for Chromatic testing. Track 01 now uses [17 hand-drawn rock piles](art/ride/Rubble.png). Each has a lighter peak, dark side outlines and a short shadow. The obstacle positions, jump timing and [score](music/README.md) are unchanged. The complete ZIP includes the hardware checklist and verification notes.
+## Christmas 2026 Edition
 
-**Play offline** by downloading the standalone HTML asset or opening `v1.0-rc5/play.html` in the unzipped complete package. Choose **Play with sound**. The player contains the verified cartridge and emulator. It keeps a separate RC5 tape store where the browser permits local-file storage. Keep the file in the same location and browser profile if you want to resume. Browser saves can disappear when site data is cleared.
+[Download Mad Max v1.0.0](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0.0) for the offline player, cartridge ROM, checksum and screenshots. The Christmas cartridge matches [the tagged source](https://github.com/joethehuman/Mad-Max/tree/v1.0.0) at `2bca1a8`.
+
+**Play offline** by downloading the standalone HTML asset or opening `v1.0.0/play.html` in the extracted `Mad Max v1.0.0` folder. Choose **Play with sound**. The player contains the verified cartridge and emulator. It keeps the RC5 save key for compatibility where the browser permits local-file storage. Keep the file in the same location and browser profile if you want to resume. Browser saves can disappear when site data is cleared.
 
 **Play the ROM** by opening the supplied `.gbc` in a Game Boy Color emulator. For a local ModRetro preview from this checkout, pass the exact ROM path to `node preview.mjs`. Without an argument it uses the current build. The player snapshots the cartridge and prints its SHA-256.
 
-**For print**, open `v1.0-rc5/Screenshots/index.html` in the complete package or `Screenshots/index.html` in the screenshots download. The six box options are spoiler-free. Booklet, cinema and personal images are grouped separately. Place the original PNGs at their 10:9 aspect ratio.
+**For print**, open `v1.0.0/Screenshots/index.html` inside the extracted `Mad Max v1.0.0` folder or `Screenshots/index.html` in the screenshots download. The six box options are spoiler-free. Booklet, cinema and personal images are grouped separately. Place the original PNGs at their 10:9 aspect ratio.
 
-Each track opens on its playable scene. Release the previous button and press A or Start to play. B returns to Track List, or to the title in developer mode. Resuming inside a level or retrying immediately skips the card. Build the checked-out candidate with `ASEPRITE=headless ./build.sh`. Verify the resulting `build/Mad Max.gbc` with the checks below.
+Each track opens on its playable scene. Release the previous button and press A or Start to play. B returns to Track List, or to the title in developer mode. Resuming inside a level or retrying immediately skips the card. Build the checked-out source with `ASEPRITE=headless ./build.sh`. Verify the resulting `build/Mad Max.gbc` with the checks below.
 
 ### Earlier candidates
 
+- [RC5](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc5) added [17 hand-drawn rock piles](art/ride/Rubble.png) to Track 01. Its source and ROM match the Christmas edition.
 - [RC4](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc4) updated the score for Tracks 01, 02, 03 and 05 and their cutscenes. Both storm runs kept their original arrangements.
 - [RC3](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc3) updated Eleven’s two films in Piggy Back.
 - [RC2](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc2) combined [track presentation](docs/RC2-A.md), [Piggy Back](docs/RC2-B.md) and [storm courses and puzzles](docs/RC2-C.md).
 - [RC1](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0-rc1) preserved the approved Batch 4 game at `3305e0d`. See its [verification notes](docs/Release-v1.0-rc1.md) and [Chromatic checklist](docs/Hardware-checklist.md).
-
-Reserve `v1.0.0` for the Christmas 2026 Edition after hardware approval.
 
 ## The cassette
 
@@ -45,14 +46,14 @@ Browser controls: arrows = D-pad; **Z** = A; **X** = B; **Enter** = Start; **Shi
 
 ## Building and testing
 
-To reproduce RC5 on a Mac with the ModRetro toolchain installed, start at the root of a clone containing the tag. Use a fresh directory so that generated art, film caches and batteries from earlier work cannot affect verification.
+To reproduce v1.0.0 on a Mac with the ModRetro toolchain installed, start at the root of a clone containing the tag. Use a fresh directory so that generated art, film caches and batteries from earlier work cannot affect verification.
 
 ```sh
 (
 set -eu
 dest="$(mktemp -d)"
-git rev-parse 'v1.0-rc5^{commit}'
-git archive --format=tar -o "$dest/source.tar" v1.0-rc5
+git rev-parse 'v1.0.0^{commit}'
+git archive --format=tar -o "$dest/source.tar" v1.0.0
 mkdir "$dest/source"
 tar -xf "$dest/source.tar" -C "$dest/source"
 cd "$dest/source"
@@ -62,7 +63,7 @@ cmp 'build/Mad Max.gbc' build/web/mad-max/mad-max.gbc
 )
 ```
 
-RC5 used GBDK-2020 4.5.0, SDCC 4.5.1 #15267, Python 3.13.12, PyBoy 2.7.0, Pillow 12.3.0 and NumPy 2.5.5. The script looks under `~/Library/Application Support/modretro-chromatic/toolchain/.local` for `gbdk` and `pyboy-venv`. The headless path uses the project's cel exporter. Running `./build.sh` directly uses the local Aseprite application. Both paths read the editable masters. Use the headless path above for the release comparison.
+The Christmas edition used GBDK-2020 4.5.0, SDCC 4.5.1 #15267, Python 3.13.12, PyBoy 2.7.0, Pillow 12.3.0 and NumPy 2.5.5. The script looks under `~/Library/Application Support/modretro-chromatic/toolchain/.local` for `gbdk` and `pyboy-venv`. The headless path uses the project's cel exporter. Running `./build.sh` directly uses the local Aseprite application. Both paths read the editable masters. Use the headless path above for the release comparison.
 
 The packed cartridge is `build/Mad Max.gbc`. Serve the development web export in `build/web/mad-max/` over HTTP. The standalone HTML in the release embeds this same ROM, Binjgb, settings and notices for direct offline use. The build checks the exact generated C file set in `tools/generated-c.list`, header, checksums, bank bounds, DMA alignment, film catalog, WRAM headroom and linked poses. If it reports stray files, keep your saves, move just `build/gen` aside and rerun the build. When generator inputs intentionally add or remove a translation unit, review and update the manifest from a clean build.
 
