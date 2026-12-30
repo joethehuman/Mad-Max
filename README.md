@@ -6,13 +6,11 @@ An unofficial *Stranger Things* fan game.
 
 ## [Christmas 2026 edition · v1.0.1](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0.1)
 
-**[Download the game and manual](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/mad-max-v1.0.1.zip)** · [Read the illustrated manual](docs/Mad-Max-Manual.pdf) (20 pages) · [Download PDF](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/Mad-Max-Manual.pdf)
+- **[Game ROM](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/mad-max-v1.0.1.gbc)** — Open the `.gbc` file in a Game Boy Color emulator or play on compatible hardware such as the ModRetro Chromatic.
+- **[Offline player](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/mad-max-v1.0.1-offline.html)** — Download the `.html` file and open it in a browser. It includes the game.
+- **[Illustrated manual](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/Mad-Max-Manual.pdf)** — 20-page PDF in reading order.
 
-The game is free. Unzip the download and open `Play.html` in a browser, or open the `.gbc` file in a Game Boy Color emulator. You can also play on compatible hardware such as the ModRetro Chromatic.
-
-[Offline player](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/mad-max-v1.0.1-offline.html) · [Cartridge ROM](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/mad-max-v1.0.1.gbc) · [Editable source](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/mad-max-v1.0.1-source.zip) · [Checksums](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/SHA256SUMS.txt) · [Licenses and credits](https://github.com/joethehuman/Mad-Max/releases/download/v1.0.1/LICENSES.txt)
-
-Choose **Play with sound**. Use the arrows to move, Z for A, X for B, Enter for Start and Shift for Select. Keep the HTML file in the same location and browser profile to resume. Browser storage can be cleared or disabled. The player keeps the original save key.
+In the offline player, choose **Play with sound**. Use the arrows to move, Z for A, X for B, Enter for Start and Shift for Select. Keep the HTML file in the same location and browser profile to resume. Browser storage can be cleared or disabled. The player keeps the original save key.
 
 The cassette dedication opens the game. Press A or Start to skip to the title. Choose **New Game** for a fresh tape. On each track, release the previous button and press A or Start to play. B returns to Track List. Resuming or retrying within a level skips the card.
 
@@ -50,7 +48,9 @@ Browser controls: arrows = D-pad; **Z** = A; **X** = B; **Enter** = Start; **Shi
 
 ## Building and testing
 
-Start in a fresh checkout or extract the **Editable source** ZIP above. The Christmas build used GBDK-2020 4.5.0 with SDCC 4.5.1 #15267, Python 3.13.12, PyBoy 2.7.0, Pillow 12.3.0 and NumPy 2.5.5. The film packer needs the `png2hicolorgb` tool in `gbdk/bin`.
+To build this release, check out `v1.0.1` or extract **Source code (zip)** from the [GitHub release](https://github.com/joethehuman/Mad-Max/releases/tag/v1.0.1).
+
+The Christmas build used GBDK-2020 4.5.0 with SDCC 4.5.1 #15267, Python 3.13.12, PyBoy 2.7.0, Pillow 12.3.0 and NumPy 2.5.5. The film packer needs the `png2hicolorgb` tool in `gbdk/bin`.
 
 If you have the ModRetro toolchain in its default location on macOS, go straight to the build step. Otherwise, create the following layout outside the source directory. Substitute the location of your unpacked [GBDK-2020 4.5.0](https://github.com/gbdk-2020/gbdk-2020/releases/tag/4.5.0) distribution.
 
